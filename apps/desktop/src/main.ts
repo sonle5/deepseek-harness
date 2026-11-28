@@ -1341,9 +1341,11 @@ async function main(): Promise<void> {
       mainWindow.webContents.setZoomLevel(level(mainWindow.webContents.getZoomLevel()))
     },
   })
-  // The role keeps Electron's Control+Command+F; its label follows the main window's state.
-  const fullScreenItem = (messages: DesktopMessages): MenuItemConstructorOptions => ({ role: 'togglefullscreen',
-    label: mainWindow?.isFullScreen() === true ? messages.exitFullScreenMenu : messages.enterFullScreenMenu })
+  // AppKit lists its own Enter Full Screen (Globe+F) in View and ignores NSFullScreenMenuItemEverywhere, so a visible
+  // item would duplicate it; this hidden one only adds Control+Command+F.
+  const fullScreenItem = (messages: DesktopMessages): MenuItemConstructorOptions => ({ label: messages.enterFullScreenMenu,
+    accelerator: 'Control+Command+F', visible: false, acceleratorWorksWhenHidden: true,
+    click: () => { if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.setFullScreen(!mainWindow.isFullScreen()) } })
   const macViewMenu = (messages: DesktopMessages): MenuItemConstructorOptions => ({ label: messages.viewMenu, submenu: [
     productCommand('sidebar.left.toggle', messages.toggleSidebarMenu),
     productCommand('sidebar.right.toggle', messages.toggleRightPanelMenu),
@@ -1365,7 +1367,6 @@ async function main(): Promise<void> {
     zoomItem(messages.actualSizeMenu, () => 0, 'Command+0'),
     zoomItem(messages.zoomInMenu, level => level + 0.5),
     zoomItem(messages.zoomOutMenu, level => level - 0.5),
-    { type: 'separator' },
     fullScreenItem(messages),
     ...composerSwitcher.available ? [{ type: 'separator' as const }, ...composerProductItems()] : [],
   ] })
@@ -1569,10 +1570,6 @@ async function main(): Promise<void> {
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
-    if (darwin) {
-      window.on('enter-full-screen', refreshApplicationMenu)
-      window.on('leave-full-screen', refreshApplicationMenu)
-    }
     // Closing hides: the page and the Host keep running, and the next show resumes the same document.
     window.on('close', (event) => {
       if (quitting || shellInstallerOwnsQuit || sessionEnding) return

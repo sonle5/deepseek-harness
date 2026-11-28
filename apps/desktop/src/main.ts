@@ -1341,7 +1341,9 @@ async function main(): Promise<void> {
       mainWindow.webContents.setZoomLevel(level(mainWindow.webContents.getZoomLevel()))
     },
   })
-  // AppKit appends Enter Full Screen (Control+Command+F) to this menu itself.
+  // The role keeps Electron's Control+Command+F; its label follows the main window's state.
+  const fullScreenItem = (messages: DesktopMessages): MenuItemConstructorOptions => ({ role: 'togglefullscreen',
+    label: mainWindow?.isFullScreen() === true ? messages.exitFullScreenMenu : messages.enterFullScreenMenu })
   const macViewMenu = (messages: DesktopMessages): MenuItemConstructorOptions => ({ label: messages.viewMenu, submenu: [
     productCommand('sidebar.left.toggle', messages.toggleSidebarMenu),
     productCommand('sidebar.right.toggle', messages.toggleRightPanelMenu),
@@ -1363,6 +1365,8 @@ async function main(): Promise<void> {
     zoomItem(messages.actualSizeMenu, () => 0, 'Command+0'),
     zoomItem(messages.zoomInMenu, level => level + 0.5),
     zoomItem(messages.zoomOutMenu, level => level - 0.5),
+    { type: 'separator' },
+    fullScreenItem(messages),
     ...composerSwitcher.available ? [{ type: 'separator' as const }, ...composerProductItems()] : [],
   ] })
   // Help links all point into the product repository: its README documents the product until it has its own site.
@@ -1371,6 +1375,8 @@ async function main(): Promise<void> {
   const documentationUrl = `${productRepositoryUrl}#readme`
   const newIssueUrl = `${productRepositoryUrl}/issues/new`
   const releasesUrl = `${productRepositoryUrl}/releases`
+  // The default model provider's service status.
+  const systemStatusUrl = 'https://status.deepseek.com/'
   // The running version's release page when its GitHub release exists, otherwise the releases list.
   const releaseNotesUrl = async (): Promise<string> => {
     const tag = encodeURIComponent(desktopReleaseTag(app.getVersion()))
@@ -1401,6 +1407,7 @@ async function main(): Promise<void> {
     { type: 'separator' },
     productCommand('feedback.open', messages.sendFeedbackMenu),
     { label: messages.reportIssueMenu, click: () => { openPublicPage(newIssueUrl) } },
+    { label: messages.systemStatusMenu, click: () => { openPublicPage(systemStatusUrl) } },
     { label: messages.troubleshootingMenu, submenu: [
       { label: messages.openLogsFolderMenu, click: () => {
         void shell.openPath(app.getPath('logs')).then((error) => { if (error !== '') console.error('desktop help: could not open logs', error) })
@@ -1562,6 +1569,10 @@ async function main(): Promise<void> {
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
+    if (darwin) {
+      window.on('enter-full-screen', refreshApplicationMenu)
+      window.on('leave-full-screen', refreshApplicationMenu)
+    }
     // Closing hides: the page and the Host keep running, and the next show resumes the same document.
     window.on('close', (event) => {
       if (quitting || shellInstallerOwnsQuit || sessionEnding) return

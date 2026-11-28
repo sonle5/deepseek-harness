@@ -19,6 +19,15 @@
         - button "Edit shortcut for Search sessions"
         - text: Search sessions Ctrl + Alt + K
       - listitem:
+        - button "Edit shortcut for Back"
+        - text: Back Ctrl + Alt + Shift + [
+      - listitem:
+        - button "Edit shortcut for Forward"
+        - text: Forward Ctrl + Alt + Shift + ]
+      - listitem:
+        - button "Edit shortcut for Find in conversation"
+        - text: Find in conversation Ctrl + Alt + F
+      - listitem:
         - button "Edit shortcut for Add workspace"
         - text: Add workspace Ctrl + Alt + O
       - listitem:

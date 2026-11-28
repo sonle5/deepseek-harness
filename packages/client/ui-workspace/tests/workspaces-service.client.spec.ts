@@ -1784,6 +1784,19 @@ describe('UiWorkspaceService', () => {
       expect(shown(b).session).toBe(sid('b'))
     })
 
+    it('records a subagent Session as its own view', () => {
+      const address: SubagentAddress = { parentSessionId: sid('a'), childSessionId: sid('child'), mode: 'continuable' }
+      const b = panelBench({ sessions: sessionState([summary('a')]) })
+      b.uiWorkspace.openSession(sid('a'))
+      b.uiWorkspace.openSession(address)
+      b.uiWorkspace.openSession(address)
+      b.uiWorkspace.goBack()
+      expect(shown(b).session).toBe(sid('a'))
+      b.uiWorkspace.goForward()
+      expect(shown(b).session).toBe(sid('child'))
+      expect(b.uiWorkspace.history.getSnapshot()).toEqual({ canGoBack: true, canGoForward: false })
+    })
+
     it('moves between two registered views', () => {
       const b = panelBench({ sessions: sessionState([summary('a')]) })
       const first = settingsView()

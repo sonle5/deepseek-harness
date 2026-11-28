@@ -730,7 +730,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
       this.visit(entry)
     } else if (this.ctx.layout.panelInfo.getSnapshot().activePanelId === null) {
       // Startup restoration and a superseding restore show the Session in place of the view recorded before it.
-      if (!this.replaying) this.visits.replace(entry)
+      this.visits.replace(entry)
       this.publishHistory()
     }
   }

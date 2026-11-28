@@ -813,7 +813,7 @@ describe('web e2e: macOS window drag coverage', () => {
       const { regions } = surface
       const y = button.y + button.height / 2
       expect(isDraggableAt(regions, seat.x + seat.width / 2, y), 'the inactive header controls behind the drawer').toBe(true)
-      expect(isDraggableAt(regions, (seat.x + seat.width + button.x) / 2, y), 'the gap before the close button').toBe(true)
+      expect(isDraggableAt(regions, button.x - 4, y), 'the gap before the close button').toBe(true)
       expect(isDraggableAt(regions, button.x + button.width / 2, y), 'the close button').toBe(false)
       expect(swallowedBoxes(surface)).toEqual([])
       await toggle.click()

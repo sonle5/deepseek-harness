@@ -12,17 +12,17 @@ export class NavigationHistory<T> {
   /** @param same - whether two entries name the same view; a visit equal to the current entry is not recorded. */
   constructor(private readonly same: (left: T, right: T) => boolean) {}
 
-  /** @returns the entry at the current position, or undefined before the first visit. */
+  /** The entry at the current position, or undefined before the first visit. */
   get current(): T | undefined {
     return this.entries[this.index]
   }
 
-  /** @returns whether an entry precedes the current one. */
+  /** Whether an entry precedes the current one. */
   get canGoBack(): boolean {
     return this.index > 0
   }
 
-  /** @returns whether an entry follows the current one. */
+  /** Whether an entry follows the current one. */
   get canGoForward(): boolean {
     return this.index < this.entries.length - 1
   }

@@ -428,9 +428,9 @@ describe.skipIf(MODE === 'record')('web e2e: App-only desktop onboarding', () =>
     await page.getByRole('button', { name: 'Continue', exact: true }).click()
     await page.getByRole('checkbox', { name: 'Office & creative work', exact: true }).waitFor()
     await snapshot('purpose-en-dark')
-    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.locator('[data-desktop-onboarding]').getByRole('button', { name: 'Back', exact: true }).click()
     await page.getByRole('button', { name: 'Continue', exact: true }).waitFor()
-    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.locator('[data-desktop-onboarding]').getByRole('button', { name: 'Back', exact: true }).click()
     await page.getByRole('button', { name: 'Get started', exact: true }).waitFor()
     expect(scaffold.ctx.settings.describe().find(row => row.ns === NS)?.value).not.toHaveProperty('creditFunded')
     bonusBalance = '0'

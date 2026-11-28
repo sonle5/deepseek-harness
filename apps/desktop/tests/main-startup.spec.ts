@@ -1453,8 +1453,8 @@ describe('desktop main startup', () => {
         [en.previousTabMenu, 'dsh-tab-previous', false], [en.nextTabMenu, 'dsh-tab-next', false], ['separator'],
         [en.findMenu, 'dsh-find-open', false], [en.backMenu, 'dsh-history-back', false],
         [en.forwardMenu, 'dsh-history-forward', false], ['separator'],
-        [en.actualSizeMenu, false, 'Command+0'], [en.zoomInMenu, false], [en.zoomOutMenu, false], ['separator'],
-        ['togglefullscreen']]
+        [en.actualSizeMenu, false, 'Command+0'], [en.zoomInMenu, false], [en.zoomOutMenu, false],
+        [en.enterFullScreenMenu, 'Control+Command+F']]
       : undefined)
     expect(submenu(en.helpMenu)).toEqual(platform === 'darwin'
       ? [[en.keyboardShortcutsMenu, 'dsh-shortcuts-open', false], ['separator'], [en.whatsNewMenu], [en.documentationMenu], ['separator'],
@@ -1529,19 +1529,20 @@ describe('desktop main startup', () => {
     expect(harness.openExternal).toHaveBeenLastCalledWith('https://status.deepseek.com/')
   })
 
-  it('labels the macOS full-screen item by the main window state', async () => {
+  it('toggles the main window full screen from a hidden macOS Control+Command+F item', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     await import('../src/main.ts')
     await harness.preparing.promise
-    const fullScreenItem = () => (harness.menu.buildFromTemplate.mock.lastCall![0]
+    const fullScreenItem = (harness.menu.buildFromTemplate.mock.lastCall![0]
       .find(item => item.label === en.viewMenu)!.submenu as MenuItemConstructorOptions[])
-      .find(item => item.role === 'togglefullscreen')!
-    expect(fullScreenItem()).toEqual({ role: 'togglefullscreen', label: en.enterFullScreenMenu })
+      .find(item => item.label === en.enterFullScreenMenu)!
+    expect(fullScreenItem).toMatchObject({ accelerator: 'Control+Command+F', visible: false, acceleratorWorksWhenHidden: true })
     const window = harness.windows[0]!
-    window.setFullScreen(true)
-    expect(fullScreenItem().label).toBe(en.exitFullScreenMenu)
-    window.setFullScreen(false)
-    expect(fullScreenItem().label).toBe(en.enterFullScreenMenu)
+    const click = fullScreenItem.click as () => void
+    click()
+    expect(window.isFullScreen()).toBe(true)
+    click()
+    expect(window.isFullScreen()).toBe(false)
   })
 
   it.each(['en-US', 'zh-CN'])('localizes macOS application commands without changing the application name (%s)', async (locale) => {

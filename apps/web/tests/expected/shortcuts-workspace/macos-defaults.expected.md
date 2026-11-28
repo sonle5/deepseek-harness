@@ -19,6 +19,15 @@
         - button "Edit shortcut for Search sessions"
         - text: Search sessions ⌥ ⌘ K
       - listitem:
+        - button "Edit shortcut for Back"
+        - text: Back ⌥ ⇧ ⌘ [
+      - listitem:
+        - button "Edit shortcut for Forward"
+        - text: Forward ⌥ ⇧ ⌘ ]
+      - listitem:
+        - button "Edit shortcut for Find in conversation"
+        - text: Find in conversation ⌥ ⌘ F
+      - listitem:
         - button "Edit shortcut for Add workspace"
         - text: Add workspace ⌥ ⌘ O
       - listitem:

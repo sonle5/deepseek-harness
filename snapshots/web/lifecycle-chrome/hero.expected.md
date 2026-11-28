@@ -1,5 +1,7 @@
 - button "New session": Nexus Superharness
 - button "Collapse sidebar"
+- button "Back"
+- button "Forward" [disabled]
 - button "New session": New Session
 - button "Search sessions"
 - navigation "Global panels":

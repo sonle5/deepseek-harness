@@ -1,5 +1,7 @@
 - button "新建会话": Nexus Superharness
 - button "收起侧边栏"
+- button "后退"
+- button "前进" [disabled]
 - button "新建会话": 新会话
 - button "搜索会话"
 - navigation "全局面板":

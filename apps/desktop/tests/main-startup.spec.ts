@@ -1453,11 +1453,12 @@ describe('desktop main startup', () => {
         [en.previousTabMenu, 'dsh-tab-previous', false], [en.nextTabMenu, 'dsh-tab-next', false], ['separator'],
         [en.findMenu, 'dsh-find-open', false], [en.backMenu, 'dsh-history-back', false],
         [en.forwardMenu, 'dsh-history-forward', false], ['separator'],
-        [en.actualSizeMenu, false, 'Command+0'], [en.zoomInMenu, false], [en.zoomOutMenu, false]]
+        [en.actualSizeMenu, false, 'Command+0'], [en.zoomInMenu, false], [en.zoomOutMenu, false],
+        [en.enterFullScreenMenu, 'Control+Command+F']]
       : undefined)
     expect(submenu(en.helpMenu)).toEqual(platform === 'darwin'
       ? [[en.keyboardShortcutsMenu, 'dsh-shortcuts-open', false], ['separator'], [en.whatsNewMenu], [en.documentationMenu], ['separator'],
-        [en.sendFeedbackMenu, 'dsh-feedback-open', false], [en.reportIssueMenu], [en.troubleshootingMenu]]
+        [en.sendFeedbackMenu, 'dsh-feedback-open', false], [en.reportIssueMenu], [en.systemStatusMenu], [en.troubleshootingMenu]]
       : undefined)
     const describeEdit = (items: MenuItemConstructorOptions[]): unknown[] => items.map(item => Array.isArray(item.submenu)
       ? [describeItem(item), describeEdit(item.submenu)]
@@ -1524,6 +1525,24 @@ describe('desktop main startup', () => {
     expect(copied.slice(0, 2)).toEqual([`${harness.app.name} ${harness.app.getVersion()}`, `Electron ${process.versions.electron}`])
     expect(copied[2]).toMatch(/^darwin /u)
     expect(copied).toHaveLength(4)
+    click(help, en.systemStatusMenu)
+    expect(harness.openExternal).toHaveBeenLastCalledWith('https://status.deepseek.com/')
+  })
+
+  it('toggles the main window full screen from a hidden macOS Control+Command+F item', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    const fullScreenItem = (harness.menu.buildFromTemplate.mock.lastCall![0]
+      .find(item => item.label === en.viewMenu)!.submenu as MenuItemConstructorOptions[])
+      .find(item => item.label === en.enterFullScreenMenu)!
+    expect(fullScreenItem).toMatchObject({ accelerator: 'Control+Command+F', visible: false, acceleratorWorksWhenHidden: true })
+    const window = harness.windows[0]!
+    const click = fullScreenItem.click as () => void
+    click()
+    expect(window.isFullScreen()).toBe(true)
+    click()
+    expect(window.isFullScreen()).toBe(false)
   })
 
   it.each(['en-US', 'zh-CN'])('localizes macOS application commands without changing the application name (%s)', async (locale) => {

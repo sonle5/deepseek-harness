@@ -264,6 +264,22 @@ test('gating checks a draft skipped are pending, never failing, so a draft gets 
   assert.deepEqual(ready, { failing: [], pending: [] })
 })
 
+test('a skip created after a real run of the same check does not hide that run’s verdict', () => {
+  // Replay of #96 at 65c863f127: a force-push and "ready for review" two seconds
+  // apart started two runs of the preview workflow. The run that still saw a draft
+  // skipped its job but got the higher check-run id.
+  const rest = allPassed().slice(0, -1)
+  const passed = run(GATING_CHECKS[3], 'completed', 'success')
+  const skipped = run(GATING_CHECKS[3], 'completed', 'skipped')
+  assert.deepEqual(ciGate([...rest, passed, skipped]), { failing: [], pending: [] })
+  const failed = run(GATING_CHECKS[3], 'completed', 'failure')
+  const skippedAfterFailure = run(GATING_CHECKS[3], 'completed', 'skipped')
+  assert.deepEqual(ciGate([...rest, failed, skippedAfterFailure]).failing.map(check => check.name), [GATING_CHECKS[3]])
+  const running = run(GATING_CHECKS[3], 'in_progress', null)
+  const skippedWhileRunning = run(GATING_CHECKS[3], 'completed', 'skipped')
+  assert.deepEqual(ciGate([...rest, running, skippedWhileRunning]).pending, [GATING_CHECKS[3]])
+})
+
 test('the issue sweep runs after the loop, so it sees a merge the loop made directly', () => {
   const workflow = readFileSync(new URL('../workflows/parity-loop.yml', import.meta.url), 'utf8')
   const job = workflow.slice(workflow.indexOf('\n  close-issues:\n'))

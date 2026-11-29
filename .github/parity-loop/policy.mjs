@@ -105,6 +105,12 @@ export const GATING_CHECK_APP = 'github-actions'
  * a skip is no verdict — nothing failed, and the job runs for real once the
  * pull request is marked ready. Counting it as failing would report four
  * failures on every draft push, which no fix or re-run can clear.
+ *
+ * A skip never replaces a run of the same name that did not skip. Run ids
+ * follow creation order, not the draft state each run saw: a push and "ready
+ * for review" in quick succession start two runs on one commit, and the run
+ * that saw the draft can get the higher id, then skip after the other run has
+ * concluded. Letting that skip win would leave the check pending forever.
  * @param {readonly {id: number, name: string, status: string, conclusion: string|null, html_url: string, app: {slug: string}|null}[]} checkRuns
  *   Check runs of the commit, in any order.
  * @param {readonly string[]} [gating] Names that must succeed.
@@ -114,7 +120,9 @@ export function ciGate(checkRuns, gating = GATING_CHECKS) {
   const latest = new Map()
   for (const run of checkRuns) {
     if (run.app?.slug !== GATING_CHECK_APP || !gating.includes(run.name)) continue
-    if ((latest.get(run.name)?.id ?? -1) < run.id) latest.set(run.name, run)
+    const kept = latest.get(run.name)
+    const skips = run => run.conclusion === 'skipped'
+    if (kept === undefined || (skips(run) === skips(kept) ? kept.id < run.id : skips(kept))) latest.set(run.name, run)
   }
   const failing = []
   const pending = []

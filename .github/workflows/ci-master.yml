@@ -55,7 +55,7 @@ jobs:
       DEEPSEEK_API_KEY_EXTERNAL: ${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}
       DSH_E2E_API_KEY: ${{ secrets.DSH_E2E_API_KEY }}
 
-  # Wine runs on master or develop pushes or an explicit suite=wine dispatch, independently of native standbys.
+  # Wine runs on master or develop pushes, a develop `loop-merged` repository_dispatch, or an explicit suite=wine dispatch, independently of native standbys.
   windows:
     if: ((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')
     runs-on: ubuntu-latest
@@ -140,8 +140,8 @@ jobs:
   # continuously proving that environment can take over a required lane if
   # the hosted pools degrade (the switch is then setting the writer-manageable
   # DSH_CI_FAILOVER_LINUX variable — see the failover runbook, no merge required).
-  # Push-triggered, so this lane always executes the base branch's own
-  # workflow definition. This workflow never listens to pull_request, so the
+  # Push- or `loop-merged`-dispatch-triggered, so this lane always executes
+  # the base or default branch's own workflow definition. This workflow never listens to pull_request, so the
   # drill does not appear in PR checks. No cache steps because the VM's
   # persistent pnpm store and tool caches make them redundant (and saving here
   # would poison the hosted cache namespace with self-hosted paths).
@@ -244,8 +244,8 @@ jobs:
   # VM, continuously proving that environment can take over the required
   # `windows` lane if the hosted pool degrades (the switch is setting the
   # writer-manageable DSH_CI_FAILOVER_WINDOWS variable — see the failover
-  # runbook, no merge required). Push-triggered, so this lane always executes
-  # the base branch's own workflow definition. This workflow never listens to
+  # runbook, no merge required). Push- or `loop-merged`-dispatch-triggered, so
+  # this lane always executes the base or default branch's own workflow definition. This workflow never listens to
   # pull_request, so the drill does not appear in PR checks. No cache steps
   # because the VM's persistent pnpm store and tool caches make them redundant
   # (and saving here would poison the hosted cache namespace with self-hosted

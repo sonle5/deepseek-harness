@@ -1,8 +1,8 @@
-- button "新建会话": Nexus Superharness
+- button "新会话": Nexus Superharness
 - button "收起侧边栏"
 - button "后退"
 - button "前进" [disabled]
-- button "新建会话": 新会话
+- button "新会话"
 - button "搜索会话"
 - navigation "全局面板":
   - button "插件"
@@ -15,7 +15,8 @@
 - tree "会话":
   - treeitem "workspace" [expanded]
   - treeitem "新会话" [selected]
-- button "账号菜单": 更多
+- button "账号菜单": 账号与余额
+- button "设置"
 - banner:
   - button "打开右侧边栏"
 - img "Nexus Superharness"

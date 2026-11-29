@@ -306,7 +306,7 @@ it.each([
         const rowHeights = () => dialog.getByRole('listitem').evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height))
         const heights = await rowHeights()
         expect(new Set(heights)).toEqual(new Set([42]))
-        await dialog.getByRole('button', { name: 'Edit shortcut for New Session', exact: true }).click()
+        await dialog.getByRole('button', { name: 'Edit shortcut for New thread', exact: true }).click()
         await expect.poll(() => page.evaluate(() => window.shortcutFixture.recording)).toBe(true)
         expect(await rowHeights()).toEqual(heights)
         const firstRecorder = dialog.getByRole('button', { name: 'Press a shortcut', exact: true })
@@ -325,7 +325,7 @@ it.each([
         await page.reload({ waitUntil: 'load' })
         await page.getByText('DONE', { exact: true }).waitFor()
         await openReference()
-        await dialog.getByRole('searchbox').fill('New Session')
+        await dialog.getByRole('searchbox').fill('New thread')
         const row = dialog.getByRole('listitem')
         await expect.poll(() => row.count()).toBe(1)
         await compareOrRefreshGolden(join(expected, `${platform}-copy-override.expected.md`), await row.ariaSnapshot(), mode)
@@ -343,9 +343,9 @@ it.each([
         await page.getByRole('treeitem').nth(1).click()
         await page.getByText('DONE', { exact: true }).waitFor()
         await openReference()
-        await dialog.getByRole('searchbox').fill('New Session')
+        await dialog.getByRole('searchbox').fill('New thread')
         for (const code of ['a', 'F1', 'ArrowLeft', 'Tab']) {
-          await dialog.getByRole('button', { name: 'Edit shortcut for New Session', exact: true }).click()
+          await dialog.getByRole('button', { name: 'Edit shortcut for New thread', exact: true }).click()
           const recorder = dialog.getByRole('button', { name: 'Press a shortcut', exact: true })
           await expect.poll(() => recorder.isEnabled()).toBe(true)
           await recorder.focus()
@@ -355,7 +355,7 @@ it.each([
             code: code === 'a' ? 'KeyA' : code, modifiers: [],
           })
         }
-        await dialog.getByRole('button', { name: 'Edit shortcut for New Session', exact: true }).click()
+        await dialog.getByRole('button', { name: 'Edit shortcut for New thread', exact: true }).click()
         const recorder = dialog.getByRole('button', { name: 'Press a shortcut', exact: true })
         await expect.poll(() => recorder.isEnabled()).toBe(true)
         await recorder.focus()

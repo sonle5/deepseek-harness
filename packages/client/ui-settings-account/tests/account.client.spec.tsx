@@ -189,7 +189,7 @@ it.each([en, zh])('offers settings, contact and sign-in from the signed-out acco
     useTheme={selector => selector(operations.hooks.theme.getSnapshot())} wide openOnboarding={() => {}} openSettings={openSettings}
     t={key => key in copy ? copy[key as AccountKey] : key} />)
   const trigger = screen.getByRole('button', { name: copy.menu })
-  expect(trigger.textContent).toBe(copy.more)
+  expect(trigger.textContent).toBe(copy.nav)
   expect(trigger.querySelector('svg')).not.toBeNull()
   fireEvent.click(trigger)
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([copy.settings, copy.contactUs, copy.signIn])
@@ -199,6 +199,25 @@ it.each([en, zh])('offers settings, contact and sign-in from the signed-out acco
   fireEvent.click(screen.getByRole('button', { name: copy.menu }))
   fireEvent.click(screen.getByRole('menuitem', { name: copy.contactUs }))
   expect(operations.contactUs).toHaveBeenCalledOnce()
+})
+
+it.each([true, false])('opens Settings from the sidebar foot without the menu when wide=%s', async (wide) => {
+  const openSettings = vi.fn()
+  const operations = operationsOf({ status: 'signed-out', attempt: null })
+  const { AccountMenu } = await import('../src/client/AccountMenu.tsx')
+  render(<AccountMenu {...({} as GlobalStandardProps)} {...operations} settingsOpen={false}
+    useAccount={selector => selector(operations.hooks.account.getSnapshot())}
+    useTheme={selector => selector(operations.hooks.theme.getSnapshot())} wide={wide} openOnboarding={() => {}} openSettings={openSettings}
+    settingsShortcut={{ keys: ['⌘', ','], aria: 'Meta+,' }} t={key => en[key as AccountKey]} />)
+  const settings = screen.queryByRole('button', { name: en.settings })
+  if (!wide) {
+    expect(settings).toBeNull()
+    return
+  }
+  expect(settings?.getAttribute('aria-keyshortcuts')).toBe('Meta+,')
+  fireEvent.click(settings!)
+  expect(openSettings).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('menu')).toBeNull()
 })
 
 it.each([true, false])('keeps the account inset local through sign-in changes with wide=%s', async (wide) => {

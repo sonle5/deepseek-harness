@@ -86,8 +86,8 @@ describe('Assembled liveshare viewer page', () => {
     expect(tree.querySelectorAll('[role="treeitem"]').length).toBeGreaterThan(0)
     // What it must not carry is any action this page cannot perform: no Session or Workspace
     // management entries, and no New Session affordance (the endpoints its access snapshot excludes).
-    expect(screen.queryByRole('button', { name: /^New session in / })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^New thread in / })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'New thread' })).toBeNull()
     const workspace = inputFixture.context().get('workspaces')?.list.getSnapshot().items[0]
     if (workspace === undefined) throw new Error('shared Workspace is not listed')
     const menus = inputFixture.context().get('contextMenus')

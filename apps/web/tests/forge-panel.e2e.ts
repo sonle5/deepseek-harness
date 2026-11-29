@@ -1391,7 +1391,7 @@ it.skipIf(MODE === 'record')('shows the local changes of the Session by scope an
   const position = await scrollport.evaluate(element => element.scrollTop)
   expect(position).toBeGreaterThan(0)
   const originalFile = await panelFile.elementHandle()
-  await page.getByRole('button', { name: /^(?:New session|新.*会话)$/ }).last().click()
+  await page.getByRole('button', { name: /^(?:New thread|新.*会话)$/ }).last().click()
   await expect.poll(() => view.isVisible()).toBe(false)
   await page.locator(`[data-row-key="session:${sessionId}"]`).click()
   await panelFile.getByText('export const n6 = 6', { exact: true }).first().waitFor({ timeout: 20_000 })
@@ -1516,7 +1516,7 @@ it.skipIf(MODE === 'record')('retains a wrapped code line and tree width across 
     expect(position.offset).toBe(-7)
     for (const destination of ['tab', 'session', 'tab', 'session']) {
       if (destination === 'tab') await page.getByRole('tab').filter({ hasText: '开始' }).click()
-      else await page.getByRole('button', { name: '新建会话', exact: true }).last().click()
+      else await page.getByRole('button', { name: '新会话', exact: true }).last().click()
       await expect.poll(() => view.isVisible()).toBe(false)
       await layout()
       expect(await scroll.evaluate(element => element.clientWidth)).toBe(0)

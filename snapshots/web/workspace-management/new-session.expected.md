@@ -1,9 +1,9 @@
-Before New Session
+Before New thread
 - tree "Sessions":
   - treeitem "New session regression" [expanded]
   - treeitem "Use the read tool twice now" [selected]
-After New Session
+After New thread
 - tree "Sessions":
   - treeitem "New session regression" [expanded]
-  - treeitem "New Session" [selected]
+  - treeitem "New thread" [selected]
   - treeitem "Use the read tool twice now"

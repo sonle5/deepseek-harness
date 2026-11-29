@@ -37,7 +37,7 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
         // Language-neutral on disk, localized in the hero chip. The chip's
         // aria-label is its fixed call to action, so the label is its text.
         await page.getByRole('button', { name: 'Choose workspace', exact: true })
-          .getByText('Default workspace', { exact: true }).waitFor()
+          .getByText('Default project', { exact: true }).waitFor()
         expect(scaffold.ctx.workspaceRegistry.list()).toHaveLength(1)
         const initialSession = scaffold.ctx.sessions.list()[0]!
         expect(scaffold.ctx.sessions.list()).toHaveLength(1)
@@ -82,11 +82,11 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
       })
       await page.goto(scaffold.authenticatedUrl)
       const trigger = page.getByRole('button', { name: 'Choose workspace', exact: true })
-      await trigger.getByText('Default workspace', { exact: true }).waitFor()
+      await trigger.getByText('Default project', { exact: true }).waitFor()
       await trigger.tap()
-      const defaultWorkspace = page.getByRole('menuitem', { name: 'Default workspace', exact: true })
+      const defaultWorkspace = page.getByRole('menuitem', { name: 'Default project', exact: true })
       const singleWorkspaceMenu = page.getByRole('menu').filter({ has: defaultWorkspace })
-      await singleWorkspaceMenu.getByRole('menuitem', { name: 'Add workspace…', exact: true }).waitFor()
+      await singleWorkspaceMenu.getByRole('menuitem', { name: 'Add project…', exact: true }).waitFor()
       const search = page.getByRole('searchbox', { name: 'Search workspaces', exact: true })
       expect(await search.count()).toBe(0)
       await page.keyboard.press('Escape')
@@ -102,8 +102,8 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
       expect(await trigger.getAttribute('aria-expanded')).toBe('true')
       expect(await trigger.evaluate(node => node.style.anchorName)).toBe(await card.evaluate(node => node.style.positionAnchor))
       const searchRow = card.locator('[data-search-field]').filter({ has: search })
-      const workspace = menu.getByRole('menuitem', { name: 'Default workspace', exact: true })
-      const add = menu.getByRole('menuitem', { name: 'Add workspace…', exact: true })
+      const workspace = menu.getByRole('menuitem', { name: 'Default project', exact: true })
+      const add = menu.getByRole('menuitem', { name: 'Add project…', exact: true })
       await expect.poll(async () => {
         const searchBox = await searchRow.boundingBox()
         const workspaceBox = await workspace.boundingBox()
@@ -123,7 +123,7 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
       await expect.poll(() => search.evaluate(element => element === document.activeElement)).toBe(true)
       await search.fill('default')
       await workspace.waitFor()
-      expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Default workspace', 'Add workspace…'])
+      expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Default project', 'Add project…'])
       const workspaceHeight = await workspace.evaluate(element => element.getBoundingClientRect().height)
       await search.fill('missing-workspace-name')
       const empty = card.getByRole('status').filter({ hasText: 'No matching workspaces' })

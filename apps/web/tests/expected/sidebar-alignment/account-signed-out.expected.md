@@ -1,12 +1,14 @@
 {
   "wide": {
     "height": 32,
-    "width": 264,
-    "footerCenterOffset": 0,
+    "width": 228,
+    "settingsWidth": 32,
+    "settingsRightOffset": 4,
+    "footerCenterOffset": -18,
     "leftOffset": -4,
-    "rightOffset": 4,
+    "rightOffset": -32,
     "paintedLeftOffset": -1,
-    "paintedRightOffset": 1
+    "paintedRightOffset": -35
   },
   "rail": {
     "height": 36,

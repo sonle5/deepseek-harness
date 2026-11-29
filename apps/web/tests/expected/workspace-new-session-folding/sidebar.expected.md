@@ -1,9 +1,9 @@
 - tree "Sessions":
-  - treeitem "{{workspace}} Workspace actions for {{workspace}} New session in {{workspace}}" [expanded]:
+  - treeitem "{{workspace}} Project actions for {{workspace}} New thread in {{workspace}}" [expanded]:
     - text: {{workspace}}
-    - button "Workspace actions for {{workspace}}"
-    - button "New session in {{workspace}}"
-  - treeitem "New Session" [selected]
+    - button "Project actions for {{workspace}}"
+    - button "New thread in {{workspace}}"
+  - treeitem "New thread" [selected]
   - treeitem "Untitled 1min"
   - treeitem "Untitled 1min"
   - treeitem "Untitled 1min"

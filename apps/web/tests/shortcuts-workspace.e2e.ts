@@ -129,7 +129,7 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     expect(scaffold.ctx.workspaceRegistry.archivedSessionIds).not.toContain(sourceId)
     expect((await readPersistedEvents(scaffold, sourceId)).length).toBeGreaterThan(0)
 
-    await bind('Add workspace')
+    await bind('Add project')
     await page.keyboard.press('Meta+Shift+Comma')
     const picker = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
     await picker.waitFor()
@@ -149,8 +149,8 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     const details = page.getByRole('button', { name: `Copy: ${workspace.path}`, exact: true })
     await workspaceRow.getByText(workspaceLabel, { exact: true }).hover()
     await details.waitFor()
-    await workspaceRow.getByRole('button', { name: `New session in ${workspaceLabel}`, exact: true }).hover()
-    const newSessionTooltip = page.getByRole('tooltip').filter({ hasText: 'New Session' })
+    await workspaceRow.getByRole('button', { name: `New thread in ${workspaceLabel}`, exact: true }).hover()
+    const newSessionTooltip = page.getByRole('tooltip').filter({ hasText: 'New thread' })
     await newSessionTooltip.waitFor()
     expect(await details.isVisible()).toBe(true)
     expect(await newSessionTooltip.evaluate(element => Number(getComputedStyle(element).zIndex)))
@@ -160,7 +160,7 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     await page.mouse.move(700, 100)
 
     const previousSessionIds = [...workspace.sessionIds]
-    await bind('New Session')
+    await bind('New thread')
     const newSessionCreated = page.waitForResponse('**/api/session/create')
     await page.keyboard.press('Meta+Shift+Comma')
     const newSessionResponse = await newSessionCreated
@@ -171,7 +171,7 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     expect(previousSessionIds).toEqual([newSessionId])
     expect(newSessionResponse.request().postDataJSON()).toHaveProperty('payload.args.request.sessionId', newSessionId)
     await page.locator(`[data-conversation-session="${newSessionId}"]`).waitFor()
-    await expect.poll(() => page.getByRole('treeitem', { selected: true }).textContent()).toContain('New Session')
+    await expect.poll(() => page.getByRole('treeitem', { selected: true }).textContent()).toContain('New thread')
     expect(workspace.sessionIds).toEqual(previousSessionIds)
 
     await bind('Open locally')
@@ -360,7 +360,7 @@ it.skipIf(mode === 'record').each([
     expect(await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).getAttribute('aria-keyshortcuts')).toBe(primary === 'Meta' ? 'Alt+Meta+B' : 'Control+Alt+B')
     if (platform === 'MacIntel') {
       await page.keyboard.press('Meta+Slash')
-      await reference.getByRole('button', { name: 'Edit shortcut for New Session', exact: true }).click()
+      await reference.getByRole('button', { name: 'Edit shortcut for New thread', exact: true }).click()
       const recorder = reference.getByRole('button', { name: 'Press a shortcut', exact: true })
       // Reproduce the macOS Dead-key payload through the real recorder and command owners.
       expect(await recorder.evaluate((element) => {

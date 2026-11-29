@@ -10,8 +10,8 @@
         - button "Edit shortcut for Open keyboard shortcuts"
         - text: Open keyboard shortcuts ⌘ /
       - listitem:
-        - button "Edit shortcut for New Session"
-        - text: New Session ⌥ ⌘ N
+        - button "Edit shortcut for New thread"
+        - text: New thread ⌥ ⌘ N
       - listitem:
         - button "Edit shortcut for Toggle left sidebar"
         - text: Toggle left sidebar ⌥ ⌘ B
@@ -28,8 +28,8 @@
         - button "Edit shortcut for Find in conversation"
         - text: Find in conversation ⌥ ⌘ F
       - listitem:
-        - button "Edit shortcut for Add workspace"
-        - text: Add workspace ⌥ ⌘ O
+        - button "Edit shortcut for Add project"
+        - text: Add project ⌥ ⌘ O
       - listitem:
         - button "Edit shortcut for Rename session"
         - text: Rename session ⌥ ⌘ G

@@ -1,20 +1,20 @@
-- button "New session": Nexus Superharness
+- button "New thread": Nexus Superharness
 - button "Collapse sidebar"
 - button "Back"
 - button "Forward" [disabled]
-- button "New session": New Session
+- button "New thread": New thread
 - button "Search sessions"
 - navigation "Global panels":
   - button "Plugins"
   - button "Automation tasks"
   - button "Unpin Automation tasks from sidebar"
   - button "More"
-- text: Workspaces
+- text: Projects
 - button "View options"
-- button "Add workspace"
+- button "Add project"
 - tree "Sessions":
   - treeitem "workspace" [expanded]
-  - treeitem "New Session" [selected]
+  - treeitem "New thread" [selected]
 - button "Account menu": More
 - banner:
   - button "Open right sidebar"

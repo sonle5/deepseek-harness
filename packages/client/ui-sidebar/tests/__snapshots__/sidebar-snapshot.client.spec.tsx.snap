@@ -75,7 +75,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
           style="display: contents;"
         >
           <button
-            aria-label="New session"
+            aria-label="New thread"
             class="newSession"
             type="button"
           >
@@ -183,7 +183,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
         style="display: contents;"
       >
         <button
-          aria-label="New session"
+          aria-label="New thread"
           class="brand wide"
           type="button"
         >
@@ -271,7 +271,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
           style="display: contents;"
         >
           <button
-            aria-label="New session"
+            aria-label="New thread"
             class="newSession"
             type="button"
           >
@@ -291,7 +291,7 @@ exports[`sidebar shell snapshots > renders Windows caption controls in expanded 
                 <span
                   class="newSessionLabel wide"
                 >
-                  New Session
+                  New thread
                 </span>
               </span>
             </span>
@@ -407,7 +407,7 @@ exports[`sidebar shell snapshots > renders the collapsed rail after the crossfad
           style="display: contents;"
         >
           <button
-            aria-label="New session"
+            aria-label="New thread"
             class="newSession"
             type="button"
           >
@@ -515,7 +515,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
         style="display: contents;"
       >
         <button
-          aria-label="New session"
+          aria-label="New thread"
           class="brand wide"
           type="button"
         >
@@ -603,7 +603,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
           style="display: contents;"
         >
           <button
-            aria-label="New session"
+            aria-label="New thread"
             class="newSession"
             type="button"
           >
@@ -623,7 +623,7 @@ exports[`sidebar shell snapshots > renders the expanded column (wordmark, capsul
                 <span
                   class="newSessionLabel wide"
                 >
-                  New Session
+                  New thread
                 </span>
               </span>
             </span>
@@ -717,7 +717,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
         style="display: contents;"
       >
         <button
-          aria-label="新建会话"
+          aria-label="新会话"
           class="brand wide"
           type="button"
         >
@@ -805,7 +805,7 @@ exports[`sidebar shell snapshots > renders the expanded column in the default lo
           style="display: contents;"
         >
           <button
-            aria-label="新建会话"
+            aria-label="新会话"
             class="newSession"
             type="button"
           >

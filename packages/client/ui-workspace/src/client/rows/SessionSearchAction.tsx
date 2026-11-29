@@ -1,6 +1,6 @@
 /** The sidebar's Session search control, a `sidebar.session.action` layer beside New Session. */
 import clsx from 'clsx'
-import { IconSearchOutlineMedium, IconSearchOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconSearchOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SessionSearchActionProps } from '../contract/slots.ts'
 import css from './SessionSearchAction.module.css'
 
@@ -25,7 +25,7 @@ export function SessionSearchAction({ wide, requestSearch, useShortcuts, t, chil
           data-session-search-trigger=""
           onClick={requestSearch}
         >
-          {wide ? <IconSearchOutlineMedium size={14} /> : <IconSearchOutlineRegular size={18} />}
+          <IconSearchOutlineRegular size={wide ? 16 : 18} />
         </button>
       </Tooltip>
     </>

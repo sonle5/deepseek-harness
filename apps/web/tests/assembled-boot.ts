@@ -331,7 +331,7 @@ export function mountAssembledApp(options: AssembledBootOptions = {}): Assembled
  */
 export async function createAssembledSessionComposer(remote: AssembledRemote): Promise<HTMLElement> {
   const tree = await screen.findByRole('tree', { name: 'Sessions' }, { timeout: 10_000 })
-  const start = tree.querySelector<HTMLButtonElement>('button[aria-label="New session in fixture"]')
+  const start = tree.querySelector<HTMLButtonElement>('button[aria-label="New thread in fixture"]')
   if (start === null) throw new Error('fixture Workspace new-session action missing')
   const previousCalls = remote.mock.log.calls('session/create').length
   fireEvent.click(start)

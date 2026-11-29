@@ -10,8 +10,8 @@
         - button "Edit shortcut for Open keyboard shortcuts"
         - text: Open keyboard shortcuts Ctrl + /
       - listitem:
-        - button "Edit shortcut for New Session"
-        - text: New Session Ctrl + Alt + N
+        - button "Edit shortcut for New thread"
+        - text: New thread Ctrl + Alt + N
       - listitem:
         - button "Edit shortcut for Toggle left sidebar"
         - text: Toggle left sidebar Ctrl + Alt + B
@@ -28,8 +28,8 @@
         - button "Edit shortcut for Find in conversation"
         - text: Find in conversation Ctrl + Alt + F
       - listitem:
-        - button "Edit shortcut for Add workspace"
-        - text: Add workspace Ctrl + Alt + O
+        - button "Edit shortcut for Add project"
+        - text: Add project Ctrl + Alt + O
       - listitem:
         - button "Edit shortcut for Rename session"
         - text: Rename session Ctrl + Alt + G

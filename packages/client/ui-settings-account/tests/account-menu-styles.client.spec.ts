@@ -9,7 +9,7 @@ it('insets only the account root without resizing the settings carrier', () => {
   expect(css).toMatch(/\.root\s*\{[^}]*flex: 1;[^}]*min-width: 0;/)
 })
 
-it('includes padding and borders in the 44px account and 32px More rows', () => {
+it('includes padding and borders in the 44px account and 32px signed-out rows', () => {
   const trigger = css.match(/\.trigger\s*\{([^}]+)\}/)?.[1]
   expect(trigger).toContain('box-sizing: border-box;')
   expect(trigger).toContain('height: 44px;')

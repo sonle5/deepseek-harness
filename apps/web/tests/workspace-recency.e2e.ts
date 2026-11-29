@@ -123,7 +123,7 @@ describe('web e2e: workspace recency', () => {
     await pick('Manual')
     await expect.poll(titles).toEqual(TITLES)
     await pick('Last updated')
-    await pick('WorkSpace')
+    await pick('Project')
     await pick('Manual')
     const reconnectWarningStart = tripwire.warnings.length
     holdWorkspace = true
@@ -133,9 +133,9 @@ describe('web e2e: workspace recency', () => {
     // Session titles can fall back to the workspace name while reconnect projections reload.
     await page.locator('[role="treeitem"][aria-expanded]')
       .filter({ has: page.getByText(workspaceTitle, { exact: true }) }).hover()
-    await page.getByRole('button', { name: `New session in ${workspaceTitle}` }).click()
+    await page.getByRole('button', { name: `New thread in ${workspaceTitle}` }).click()
     await pick('In one list')
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New thread', ...TITLES])
     await expect.poll(() => page.evaluate(() => {
       const { sessionId } = JSON.parse(localStorage.getItem('dsh.sessions.current')!) as { sessionId: string }
       const { sessionOrderByAccount } = JSON.parse(localStorage.getItem('dsh.workspace.view.v5')!) as {
@@ -145,14 +145,14 @@ describe('web e2e: workspace recency', () => {
     })).toBe(true)
     holdWorkspace = false
     releaseWorkspace!()
-    await pick('WorkSpace')
+    await pick('Project')
     acknowledgeReloadConnectionLoss(tripwire, reconnectWarningStart)
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New thread', ...TITLES])
     await compareOrRefreshGolden(
       join(SNAPSHOT_DIR, 'manual-blank.expected.md'),
       await captureSidebar(), MODE,
     )
-    const blank = page.getByRole('treeitem').filter({ has: page.getByText('New Session', { exact: true }) })
+    const blank = page.getByRole('treeitem').filter({ has: page.getByText('New thread', { exact: true }) })
     await expect.poll(() => blank.getAttribute('draggable')).toBe('false')
     const blankWarningStart = tripwire.warnings.length
     const selectedRowKey = await blank.getAttribute('data-row-key')
@@ -179,12 +179,12 @@ describe('web e2e: workspace recency', () => {
     }
     await page.locator(`[data-row-key="${selectedRowKey}"][aria-selected="true"]`)
       .waitFor({ state: 'visible', timeout: 30_000 })
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New thread', ...TITLES])
     acknowledgeReloadConnectionLoss(tripwire, blankWarningStart)
     await pick('Last updated')
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New thread', ...TITLES])
     await pick('Manual')
-    await expect.poll(titles).toEqual(['New Session', ...TITLES])
+    await expect.poll(titles).toEqual(['New thread', ...TITLES])
     await assertFixtureInventory(SNAPSHOT_DIR, ['sidebar.expected.md', 'manual-blank.expected.md'])
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])

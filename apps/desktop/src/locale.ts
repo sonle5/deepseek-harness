@@ -50,7 +50,7 @@ export const en = {
   composerStandaloneNoticeDetail: 'Nexus Composer is also open as a separate app. Composer in Superharness is read-only until you quit it. Quit the separate Nexus Composer and turn off its Launch at login setting.',
   composerStandaloneNoticeOutdated: 'That version of Nexus Composer is too old to hand over; update it or quit it.',
   viewMenu: 'View',
-  newSessionMenu: 'New Session',
+  newSessionMenu: 'New Thread',
   openWorkspaceMenu: 'Open Workspace…',
   toggleSidebarMenu: 'Toggle Sidebar',
   toggleRightPanelMenu: 'Toggle Right Panel',

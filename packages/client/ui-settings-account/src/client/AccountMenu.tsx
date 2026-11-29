@@ -1,7 +1,8 @@
 /** Sidebar account launcher and locally authoritative sign-out action. */
 import { useEffect, useRef, useState } from 'react'
 import {
-  Toast, Menu, IconEllipsisOutlineMedium, IconPaperPlaneOutlineRegular, IconSettingsOutlineRegular, IconUserOutlineRegular,
+  Toast, Menu, Tooltip, IconPaperPlaneOutlineRegular, IconSettingsOutlineMedium, IconSettingsOutlineRegular, IconUserOutlineMedium,
+  IconUserOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AccountSectionInjected } from './AccountSection.tsx'
@@ -15,7 +16,7 @@ import css from './AccountMenu.module.css'
 /** Account launcher composed by the settings shell. */
 export type AccountMenuProps = PropsRuntime<'settings.launcher'> & PropsLocale<'settings.account'> & InjectFace<AccountSectionInjected>
 
-/** The signed-in label stays empty while the profile loads.
+/** The signed-in label stays empty while the profile loads; the wide row also offers Settings directly.
  * @param props - sidebar geometry, settings navigation and account operations.
  * @returns account menu launcher.
  */
@@ -71,8 +72,8 @@ export function AccountMenu({
           ? <span className={css.avatar} data-avatar-status={account.avatar?.status}>
             <AccountAvatar avatar={account.avatar} avatarFailed={avatarFailed} />
           </span>
-          : <IconEllipsisOutlineMedium size={14} />}
-        {wide && <span className={css.label}>{signedIn ? label : t('more')}</span>}
+          : <IconUserOutlineMedium size={14} />}
+        {wide && <span className={css.label}>{signedIn ? label : t('nav')}</span>}
       </button>}
       items={[
         { id: 'settings', label: t('settings'), icon: <IconSettingsOutlineRegular size={14} />,
@@ -88,6 +89,12 @@ export function AccountMenu({
         else if (id === 'signin') beginSignIn()
         else void requestSignOut()
       }} />
+    {wide && <Tooltip label={t('settings')} shortcutKeys={settingsShortcut?.keys} side="top" delayMs={500}>
+      <button type="button" className={css.settings} aria-label={t('settings')} aria-keyshortcuts={settingsShortcut?.aria}
+        onClick={() => { openSettings() }}>
+        <IconSettingsOutlineMedium size={16} />
+      </button>
+    </Tooltip>}
     {account.loginVisible && !account.onboarding && <SignInDialog account={account} colorScheme={colorScheme}
       start={start} cancel={cancel} t={t}
       close={() => { showLogin(false) }} useApiKey={() => { showLogin(false); openOnboarding('deepseek-official') }} />}

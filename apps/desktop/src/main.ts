@@ -1376,8 +1376,6 @@ async function main(): Promise<void> {
   const documentationUrl = `${productRepositoryUrl}#readme`
   const newIssueUrl = `${productRepositoryUrl}/issues/new`
   const releasesUrl = `${productRepositoryUrl}/releases`
-  // The default model provider's service status.
-  const systemStatusUrl = 'https://status.deepseek.com/'
   // The running version's release page when its GitHub release exists, otherwise the releases list.
   const releaseNotesUrl = async (): Promise<string> => {
     const tag = encodeURIComponent(desktopReleaseTag(app.getVersion()))
@@ -1408,7 +1406,6 @@ async function main(): Promise<void> {
     { type: 'separator' },
     productCommand('feedback.open', messages.sendFeedbackMenu),
     { label: messages.reportIssueMenu, click: () => { openPublicPage(newIssueUrl) } },
-    { label: messages.systemStatusMenu, click: () => { openPublicPage(systemStatusUrl) } },
     { label: messages.troubleshootingMenu, submenu: [
       { label: messages.openLogsFolderMenu, click: () => {
         void shell.openPath(app.getPath('logs')).then((error) => { if (error !== '') console.error('desktop help: could not open logs', error) })

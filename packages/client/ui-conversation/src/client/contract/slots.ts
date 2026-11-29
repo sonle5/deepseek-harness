@@ -521,6 +521,8 @@ export interface ConversationInjected {
    * with a submission in flight stays where it is.
    */
   moveDraft: WorkspaceSessionAdopter
+  /** Whether the Host that runs this page's tasks is this computer; fixed for the page lifetime. */
+  hostIsLocal: boolean
   /** Session-addressed composer block source, or the stable absent source. */
   hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
 }

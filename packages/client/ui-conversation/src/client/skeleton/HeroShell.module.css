@@ -135,6 +135,21 @@
   color: var(--dsw-alias-label-caption);
 }
 
+/* Run location: a static caption leading the strip, on the workspace chip's
+   28px line and 8px inset so both labels share the strip's text axis. */
+.runLocation {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 8px;
+  color: var(--dsw-alias-label-caption);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 /* Dialog field: 44 tall on the modal's 332 content column, hairline
    border, pad 14/7, 14/22 wt400 primary text, caption placeholder. Focus
    keeps the resting border (design shows no focus ring). */

@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "SQLite ストレージ",
-    "description": "Harness のストレージサービスに SQLite のキーと値の保存バックエンドを提供します。"
+    "description": "Nexus Superharness のストレージサービスに SQLite のキーと値の保存バックエンドを提供します。"
   }
 }

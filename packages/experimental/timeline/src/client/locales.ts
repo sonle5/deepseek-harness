@@ -137,7 +137,7 @@ export const en = {
   settingsReadOnly: 'This profile’s configuration is read only.',
   language: 'Task and report language',
   languageHint:
-    'Applies to new task text and reports. Follow app uses the Harness display language. Follow chat lets the agent choose the language from the conversation.',
+    'Applies to new task text and reports. Follow app uses the Nexus Superharness display language. Follow chat lets the agent choose the language from the conversation.',
   progressDecimalsHint: 'Sets the number of decimal places shown for progress.',
   segmentedProgressHint: 'Shows completed, active, pending and blocked work as separate parts of the progress bar.',
   replaceTodoHint: 'Uses Timeline task trees in place of Todo tools in this profile.',
@@ -362,7 +362,7 @@ export const zh: Record<TimelineKey, string> = {
   settingsUnavailable: '时间线设置不可用，请启用插件后重新连接',
   settingsReadOnly: '当前配置为只读',
   language: '任务与报告语言',
-  languageHint: '用于新任务文本和报告。跟随应用时使用 Harness 的界面语言，跟随对话时由智能体根据对话选择语言',
+  languageHint: '用于新任务文本和报告。跟随应用时使用 Nexus Superharness 的界面语言，跟随对话时由智能体根据对话选择语言',
   progressDecimalsHint: '设置进度显示的小数位数',
   segmentedProgressHint: '在进度条中分别显示已完成、进行中、待开始和已阻塞的工作',
   replaceTodoHint: '在当前配置的会话中，用时间线任务树替代待办工具',
@@ -581,7 +581,7 @@ export const ja: Record<TimelineKey, string> = {
   settingsReadOnly: 'このプロファイルの設定は読み取り専用です。',
   language: 'タスクとレポートの言語',
   languageHint:
-    '新しいタスクのテキストとレポートに適用します。アプリに従う場合は Harness の表示言語を使います。会話に従う場合は、エージェントが会話に合わせて言語を選びます。',
+    '新しいタスクのテキストとレポートに適用します。アプリに従う場合は Nexus Superharness の表示言語を使います。会話に従う場合は、エージェントが会話に合わせて言語を選びます。',
   progressDecimalsHint: '進捗の表示に使う小数点以下の桁数を設定します。',
   segmentedProgressHint: '完了、進行中、未着手、ブロック中の作業を進捗バーの別々の区画で表示します。',
   replaceTodoHint: 'このプロファイルで Todo ツールの代わりにタイムラインのタスクツリーを使います。',
@@ -648,7 +648,7 @@ export const ja: Record<TimelineKey, string> = {
   annotationRequest:
     '安全な区切りでユーザーのメッセージに対応してください。返信参照を使って timeline_reply で結果を保存し、作業を続けてください。',
   taskControls: '作業の操作',
-  taskControlsHint: '安全な区切りで計画の変更を依頼します。実行の停止には Harness の停止を使います。',
+  taskControlsHint: '安全な区切りで計画の変更を依頼します。実行の停止には Nexus Superharness の停止を使います。',
   pausePending: '一時停止の確認待ち',
   resumePending: '続行の確認待ち',
   retryPause: '一時停止を再依頼',
@@ -809,7 +809,7 @@ export const es: Record<TimelineKey, string> = {
   settingsReadOnly: 'La configuración de este perfil es de solo lectura.',
   language: 'Idioma de tareas e informes',
   languageHint:
-    'Se aplica al texto nuevo de las tareas y a los informes. Seguir la app usa el idioma de Harness. Seguir la conversación deja que el agente elija el idioma según la conversación.',
+    'Se aplica al texto nuevo de las tareas y a los informes. Seguir la app usa el idioma de Nexus Superharness. Seguir la conversación deja que el agente elija el idioma según la conversación.',
   progressDecimalsHint: 'Define el número de decimales que se muestran en el progreso.',
   segmentedProgressHint: 'Separa el trabajo completado, activo, pendiente y bloqueado en la barra de progreso.',
   replaceTodoHint: 'Usa los árboles de tareas de Timeline en lugar de las herramientas Todo en este perfil.',
@@ -878,7 +878,7 @@ export const es: Record<TimelineKey, string> = {
     'En un punto seguro, atiende el mensaje del usuario. Guarda el resultado con timeline_reply y la referencia de respuesta. Después, continúa el trabajo.',
   taskControls: 'Controles de trabajo',
   taskControlsHint:
-    'Solicita cambiar el plan en un punto seguro. Usa Detener en Harness para detener la sesión.',
+    'Solicita cambiar el plan en un punto seguro. Usa Detener en Nexus Superharness para detener la sesión.',
   pausePending: 'Pausa solicitada',
   resumePending: 'Continuación solicitada',
   retryPause: 'Solicitar pausa otra vez',
@@ -1043,7 +1043,7 @@ export const fr: Record<TimelineKey, string> = {
   settingsReadOnly: 'La configuration de ce profil est en lecture seule.',
   language: 'Langue des tâches et des rapports',
   languageHint:
-    'S’applique aux nouveaux textes de tâches et rapports. Suivre l’app utilise la langue de Harness. Suivre la conversation laisse l’agent choisir la langue selon la conversation.',
+    'S’applique aux nouveaux textes de tâches et rapports. Suivre l’app utilise la langue de Nexus Superharness. Suivre la conversation laisse l’agent choisir la langue selon la conversation.',
   progressDecimalsHint: 'Définit le nombre de décimales affichées pour la progression.',
   segmentedProgressHint: 'Sépare le travail terminé, en cours, en attente et bloqué dans la barre de progression.',
   replaceTodoHint: 'Utilise les arbres de tâches de Timeline à la place des outils Todo dans ce profil.',
@@ -1112,7 +1112,7 @@ export const fr: Record<TimelineKey, string> = {
     'À un point sûr, traitez le message de l’utilisateur. Enregistrez le résultat avec timeline_reply et la référence de réponse, puis poursuivez le travail.',
   taskControls: 'Commandes de travail',
   taskControlsHint:
-    'Demande un changement du plan à un point sûr. Utilisez Arrêter dans Harness pour arrêter la session.',
+    'Demande un changement du plan à un point sûr. Utilisez Arrêter dans Nexus Superharness pour arrêter la session.',
   pausePending: 'Pause demandée',
   resumePending: 'Reprise demandée',
   retryPause: 'Redemander une pause',
@@ -1276,7 +1276,7 @@ export const de: Record<TimelineKey, string> = {
   settingsReadOnly: 'Die Konfiguration dieses Profils ist schreibgeschützt.',
   language: 'Sprache für Aufgaben und Berichte',
   languageHint:
-    'Gilt für neue Aufgabentexte und Berichte. Wie App übernimmt die Anzeigesprache von Harness. Wie Chat überlässt dem Agenten die Sprachwahl passend zum Chat.',
+    'Gilt für neue Aufgabentexte und Berichte. Wie App übernimmt die Anzeigesprache von Nexus Superharness. Wie Chat überlässt dem Agenten die Sprachwahl passend zum Chat.',
   progressDecimalsHint: 'Legt die Anzahl der Dezimalstellen für die Fortschrittsanzeige fest.',
   segmentedProgressHint: 'Zeigt abgeschlossene, laufende, ausstehende und blockierte Arbeit getrennt im Fortschrittsbalken.',
   replaceTodoHint: 'Verwendet die Aufgabenbäume der Zeitleiste anstelle der Todo-Werkzeuge in diesem Profil.',
@@ -1346,7 +1346,7 @@ export const de: Record<TimelineKey, string> = {
     'Bearbeite die Nachricht des Benutzers an einem sicheren Punkt. Speichere das Ergebnis mit timeline_reply und der Antwortreferenz und setze dann die Arbeit fort.',
   taskControls: 'Arbeitssteuerung',
   taskControlsHint:
-    'Fordert eine Planänderung an einem sicheren Punkt an. Mit Stopp in Harness beenden Sie die Sitzungsausführung.',
+    'Fordert eine Planänderung an einem sicheren Punkt an. Mit Stopp in Nexus Superharness beenden Sie die Sitzungsausführung.',
   pausePending: 'Pause angefragt',
   resumePending: 'Fortsetzen angefragt',
   retryPause: 'Pause erneut anfragen',
@@ -1509,7 +1509,7 @@ export const ru: Record<TimelineKey, string> = {
   settingsReadOnly: 'Настройки этого профиля доступны только для чтения.',
   language: 'Язык задач и отчётов',
   languageHint:
-    'Применяется к новому тексту задач и отчётам. При выборе языка приложения используется язык интерфейса Harness. При выборе языка чата агент сам выбирает язык по содержанию чата.',
+    'Применяется к новому тексту задач и отчётам. При выборе языка приложения используется язык интерфейса Nexus Superharness. При выборе языка чата агент сам выбирает язык по содержанию чата.',
   progressDecimalsHint: 'Задаёт число знаков после запятой для отображения прогресса.',
   segmentedProgressHint: 'Разделяет завершённую, активную, ожидающую и заблокированную работу на шкале прогресса.',
   replaceTodoHint: 'Использует деревья задач Timeline вместо инструментов Todo в этом профиле.',
@@ -1577,7 +1577,7 @@ export const ru: Record<TimelineKey, string> = {
     'В безопасной точке обработайте сообщение пользователя. Сохраните результат через timeline_reply с указанным идентификатором, затем продолжите работу.',
   taskControls: 'Управление работой',
   taskControlsHint:
-    'Запрашивает изменение плана в безопасной точке. Для остановки сеанса используйте кнопку остановки Harness.',
+    'Запрашивает изменение плана в безопасной точке. Для остановки сеанса используйте кнопку остановки Nexus Superharness.',
   pausePending: 'Ожидание паузы',
   resumePending: 'Ожидание продолжения',
   retryPause: 'Повторить запрос паузы',
@@ -1736,7 +1736,7 @@ export const pt: Record<TimelineKey, string> = {
   settingsReadOnly: 'A configuração deste perfil é somente leitura.',
   language: 'Idioma das tarefas e dos relatórios',
   languageHint:
-    'Vale para novos textos de tarefas e relatórios. Seguir o app usa o idioma de exibição do Harness. Seguir a conversa deixa o agente escolher o idioma de acordo com a conversa.',
+    'Vale para novos textos de tarefas e relatórios. Seguir o app usa o idioma de exibição do Nexus Superharness. Seguir a conversa deixa o agente escolher o idioma de acordo com a conversa.',
   progressDecimalsHint: 'Define o número de casas decimais exibidas no progresso.',
   segmentedProgressHint: 'Mostra separadamente o trabalho concluído, ativo, pendente e bloqueado na barra de progresso.',
   replaceTodoHint: 'Usa as árvores de tarefas da linha do tempo no lugar das ferramentas Todo neste perfil.',
@@ -1805,7 +1805,7 @@ export const pt: Record<TimelineKey, string> = {
     'Em um ponto seguro, trate a mensagem do usuário. Salve o resultado com timeline_reply e a referência da resposta. Depois, continue o trabalho.',
   taskControls: 'Controles de trabalho',
   taskControlsHint:
-    'Solicita uma mudança de plano num ponto seguro. Use Parar no Harness para parar a execução da sessão.',
+    'Solicita uma mudança de plano num ponto seguro. Use Parar no Nexus Superharness para parar a execução da sessão.',
   pausePending: 'Pausa solicitada',
   resumePending: 'Continuação solicitada',
   retryPause: 'Solicitar pausa novamente',

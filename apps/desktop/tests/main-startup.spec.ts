@@ -1458,7 +1458,7 @@ describe('desktop main startup', () => {
       : undefined)
     expect(submenu(en.helpMenu)).toEqual(platform === 'darwin'
       ? [[en.keyboardShortcutsMenu, 'dsh-shortcuts-open', false], ['separator'], [en.whatsNewMenu], [en.documentationMenu], ['separator'],
-        [en.sendFeedbackMenu, 'dsh-feedback-open', false], [en.reportIssueMenu], [en.systemStatusMenu], [en.troubleshootingMenu]]
+        [en.sendFeedbackMenu, 'dsh-feedback-open', false], [en.reportIssueMenu], [en.troubleshootingMenu]]
       : undefined)
     const describeEdit = (items: MenuItemConstructorOptions[]): unknown[] => items.map(item => Array.isArray(item.submenu)
       ? [describeItem(item), describeEdit(item.submenu)]
@@ -1525,8 +1525,6 @@ describe('desktop main startup', () => {
     expect(copied.slice(0, 2)).toEqual([`${harness.app.name} ${harness.app.getVersion()}`, `Electron ${process.versions.electron}`])
     expect(copied[2]).toMatch(/^darwin /u)
     expect(copied).toHaveLength(4)
-    click(help, en.systemStatusMenu)
-    expect(harness.openExternal).toHaveBeenLastCalledWith('https://status.deepseek.com/')
   })
 
   it('toggles the main window full screen from a hidden macOS Control+Command+F item', async () => {

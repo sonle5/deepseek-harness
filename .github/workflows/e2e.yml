@@ -39,6 +39,10 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master, develop]
+  # Loop merges use GITHUB_TOKEN and push no workflow; Parity loop dispatches
+  # this event for them (see parity-loop.yml).
+  repository_dispatch:
+    types: [loop-merged]
   pull_request:
   schedule:
     # 00:17 UTC nightly = 08:17 Asia/Shanghai — off the top-of-hour cron stampede.

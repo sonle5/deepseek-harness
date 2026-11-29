@@ -3,6 +3,10 @@ name: CI master
 on:
   push:
     branches: [master, develop]
+  # Loop merges use GITHUB_TOKEN and push no workflow; Parity loop dispatches
+  # this event for them (see parity-loop.yml).
+  repository_dispatch:
+    types: [loop-merged]
   workflow_dispatch:
     inputs:
       suite:
@@ -41,7 +45,7 @@ jobs:
 
   # These native runtime carriers are post-merge checks; release keeps all targets.
   python-runtime:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+    if: (github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
     name: python runtime / macOS and Linux ARM64
     uses: ./.github/workflows/build-exe-for-python-sdk.yml
     with:
@@ -53,7 +57,7 @@ jobs:
 
   # Wine runs on master or develop pushes or an explicit suite=wine dispatch, independently of native standbys.
   windows:
-    if: (github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')
+    if: ((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')
     runs-on: ubuntu-latest
     name: windows node 24 / wine
     timeout-minutes: 15
@@ -143,14 +147,15 @@ jobs:
   # would poison the hosted cache namespace with self-hosted paths).
   serial-linux-selfhosted:
     if: >-
-      github.event_name == 'push'
+      (github.event_name == 'push' || github.event_name == 'repository_dispatch')
       && (github.ref == 'refs/heads/master'
         || github.ref == 'refs/heads/develop' && vars.DSH_CI_FAILOVER_LINUX == 'selfhosted')
     name: serial / linux (self-hosted standby)
     runs-on: [self-hosted, linux, x64, vm-backup]
     steps:
       # DSH_ARCHIVE_BASE_REF below compares the frozen-archive gate against
-      # github.event.before, so full history is required: depth 2 would miss it
+      # github.event.before (HEAD^, the merge's base, for a loop-merged dispatch),
+      # so full history is required: depth 2 would miss it
       # on multi-commit or force pushes; full fetch is cheap here because
       # checkout resolves against the VM's local mirror.
       - uses: actions/checkout@v7.0.1
@@ -187,7 +192,7 @@ jobs:
 
       - name: Run complete unsharded primary Node CI serially
         env:
-          DSH_ARCHIVE_BASE_REF: ${{ github.event.before }}
+          DSH_ARCHIVE_BASE_REF: ${{ github.event.before || 'HEAD^' }}
           DSH_COVERAGE_MAX_WORKERS: '1'
           DSH_E2E_MAX_WORKERS: '1'
           DSH_GATE_CONCURRENCY: '1'
@@ -247,7 +252,7 @@ jobs:
   # paths).
   serial-windows:
     if: >-
-      github.event_name == 'push'
+      (github.event_name == 'push' || github.event_name == 'repository_dispatch')
       && (github.ref == 'refs/heads/master'
         || github.ref == 'refs/heads/develop' && vars.DSH_CI_FAILOVER_WINDOWS == 'selfhosted')
     name: serial / windows (self-hosted standby)

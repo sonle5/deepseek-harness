@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { createRequire } from 'node:module'
 import { afterEach, expect, it } from 'vitest'
-import { deduplicateStagedWorkspacePackages, materializeStagedLinks } from './build-exe-for-python-sdk-staging.ts'
+import { deduplicateStagedWorkspacePackages, materializeStagedLinks, removeStagedTestSuites } from './build-exe-for-python-sdk-staging.ts'
 
 const temporaryDirectories: string[] = []
 const directoryLinkType = process.platform === 'win32' ? 'junction' : 'dir'
@@ -119,4 +119,29 @@ it('rejects invalid deployment metadata before removing any package', async () =
     expect(existsSync(duplicate)).toBe(true)
     expect(existsSync(outside)).toBe(true)
   }
+})
+
+it('removes third-party test suites and keeps runtime files and first-party packages', async () => {
+  const staging = await fixture('dsh-python-staging-tests-')
+  const modules = join(staging, 'node_modules')
+  const kept = [
+    join(modules, 'qs', 'lib', 'index.js'),
+    join(modules, 'testing-lib', 'index.js'),
+    join(modules, '@deepseek-ai', 'dsh-cua-macos', 'native', 'tests', 'swift', 'main.swift'),
+  ]
+  const removed = [
+    join(modules, 'qs', 'test', 'parse.js'),
+    join(modules, '@protobufjs', 'base64', 'tests', 'index.js'),
+    join(modules, 'zod', 'src', 'v4', 'classic', 'tests', 'string.test.ts'),
+    join(modules, 'app', 'node_modules', 'fast-uri', '__tests__', 'uri.js'),
+  ]
+  for (const file of [...kept, ...removed]) {
+    await mkdir(join(file, '..'), { recursive: true })
+    await writeFile(file, '')
+  }
+
+  await removeStagedTestSuites(staging)
+
+  for (const file of kept) expect(existsSync(file)).toBe(true)
+  for (const file of removed) expect(existsSync(join(file, '..'))).toBe(false)
 })

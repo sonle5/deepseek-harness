@@ -46,7 +46,11 @@ name: Parity loop
 # also sees a merge `loop` just made itself — including when the approval that
 # releases an auto-merge is recorded (a `workflow_run` of
 # `weighted-approval-review-event`, which a reviewer's own review starts), and
-# on demand.
+# on demand. The same sweep then sends a `loop-merged` `repository_dispatch`
+# when a loop merge is still the head of develop, which starts the post-merge
+# workflows (CI master, e2e, sandbox, release, release-vendor) that the merge's
+# own push did not; a dispatch event, unlike a push, does start workflows when
+# `GITHUB_TOKEN` sends it.
 on:
   pull_request_target:
     types:
@@ -103,7 +107,8 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      # `POST /dispatches` requires write access to contents.
+      contents: write
       issues: write
       pull-requests: read
     # One sweep at a time, so two runs cannot both close and comment on the same issue.

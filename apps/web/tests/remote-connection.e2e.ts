@@ -709,7 +709,7 @@ describe('web e2e: one-use QR browser login', () => {
       if (screenshots !== undefined) await page.screenshot({ path: join(screenshots, 'both-desktop-light.png') })
       await linkSection.getByRole('button', { name: '复制链接', exact: true }).click()
       await page.getByText('链接已复制', { exact: true }).waitFor()
-      await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '关闭', exact: true }).click()
+      await page.getByRole('dialog', { name: '设置', exact: true }).getByRole('button', { name: '返回应用', exact: true }).click()
       expect(await page.getByRole('dialog', { name: '设置', exact: true }).count()).toBe(0)
       expect(await page.getByText('链接已复制', { exact: true }).count()).toBe(1)
       await remoteSettings(page)

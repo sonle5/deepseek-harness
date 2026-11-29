@@ -144,7 +144,7 @@ async function choosePreferences(page: Page): Promise<void> {
   const details = dialog.getByText('Work details', { exact: true }).locator('../..')
   await details.getByRole('button').click()
   await page.getByRole('menuitem', { name: 'Standard', exact: true }).click()
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Back to app', exact: true }).click()
 }
 
 /** Open the latest Turn's process group and expand its reasoning until the group body caps its height. */

@@ -479,7 +479,7 @@ it('overlays the conversation and closes after navigation without losing its sid
       expect(settingsBox.y).toBeGreaterThanOrEqual(0)
       expect(settingsBox.x + settingsBox.width).toBeLessThanOrEqual(390)
       expect(settingsBox.y + settingsBox.height).toBeLessThanOrEqual(844)
-      const closeSettings = settings.getByRole('button', { name: 'Close', exact: true })
+      const closeSettings = settings.getByRole('button', { name: 'Back to app', exact: true })
       const closeBox = (await closeSettings.boundingBox())!
       expect(closeBox.y).toBeGreaterThanOrEqual(0)
       expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(844)

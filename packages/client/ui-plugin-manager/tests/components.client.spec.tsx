@@ -164,6 +164,7 @@ function renderTab(
     useResource: unusedStandardHook,
     ...allowAllAccess,
     useContextMenu: contextMenuHook(),
+    useFactorySlot: unusedStandardHook,
   }
   const navigation = createNavigationStore().create()
   const props: PluginManagerPageProps = {

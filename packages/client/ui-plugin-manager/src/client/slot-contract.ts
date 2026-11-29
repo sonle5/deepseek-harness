@@ -21,6 +21,13 @@
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import type { BundleInfo } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { PluginManagerFace } from './manager-store.ts'
+import type { PluginHeaderLayoutFace } from './header-scroll.ts'
+import type { createNavigationStore } from './navigation-store.ts'
+import type { ClientSyncFace } from './PluginManagerPage.tsx'
+
+/** The face every Plugins page occurrence receives from the plugin manager. */
+export type PluginManagerPageInjected = PluginManagerFace & PluginHeaderLayoutFace & ClientSyncFace
 
 /** The view the page asks a configuration entry for. */
 export interface PluginConfigViewProps {
@@ -130,6 +137,32 @@ export interface PluginAddActionsProps {
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface SlotFactoryMap {
+    /**
+     * The Plugins page, rendered by the sidebar's Plugins panel and by the
+     * Plugins section of Settings. Every occurrence shares one navigation
+     * store, so both show the same list, bundle, or tab. Declares the
+     * `plugins.*` slots below.
+     */
+    'plugins.manager': {
+      scope: 'root'
+      store: ReturnType<typeof createNavigationStore>
+      inject: PluginManagerPageInjected
+      locale: 'pluginManager'
+      children: {
+        'plugins.add.actions': { kind: 'list'; scope: 'root' }
+        'plugins.tab': { kind: 'list'; scope: 'root' }
+        'plugins.item': { kind: 'list'; scope: 'root' }
+        'plugins.bundle.activation': { kind: 'keyed'; scope: 'root' }
+        'plugins.bundle.config': { kind: 'keyed'; scope: 'root' }
+        'plugins.row.config': { kind: 'keyed'; scope: 'root' }
+        'plugins.detail.actions': { kind: 'list'; scope: 'root' }
+        'plugins.detail.badge': { kind: 'list'; scope: 'root' }
+        'plugins.detail.section': { kind: 'list'; scope: 'root' }
+      }
+    }
+  }
+
   interface SlotMap {
     /** Additional MenuItemButton rows after installation: 72px high, with a title and a description capped at two lines. */
     'plugins.add.actions': { kind: 'list'; scope: 'root'; owner: PluginAddActionsProps }

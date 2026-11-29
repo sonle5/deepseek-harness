@@ -855,7 +855,7 @@ else process.exit(1);
     await settings.getByRole('switch', { name: 'Show coding view' }).click()
     await expect.poll(() => settings.getByRole('switch', { name: 'Show coding view' }).getAttribute('aria-checked')).toBe('true')
     await successShot(page, 'developer-tools-setting')
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await settings.getByRole('button', { name: 'Back to app', exact: true }).click()
     await expect.poll(() => iframe.getAttribute('sandbox')).toBe('allow-scripts')
     expect(await iframe.getAttribute('sandbox')).toBe('allow-scripts')
     expect(await iframe.evaluate((node) => {

@@ -95,7 +95,7 @@ describe.skipIf(MODE === 'record')('web e2e: recorded collapse timing', () => {
       await expect.poll(() => scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value, UI_WAIT)
         .toMatchObject({ transcriptView: choice.toLowerCase() })
     }
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Back to app', exact: true }).click()
   }
 
   async function capture(name: string): Promise<void> {

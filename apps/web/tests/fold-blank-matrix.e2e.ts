@@ -444,7 +444,7 @@ async function choosePreferences(page: Page, scenario: Case): Promise<void> {
   const details = dialog.getByText('Work details', { exact: true }).locator('../..')
   await details.getByRole('button').click()
   await page.getByRole('menuitem', { name: scenario.mode, exact: true }).click()
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Back to app', exact: true }).click()
 }
 
 async function expandSeededSteps(page: Page, root: string, scenario: Case): Promise<void> {

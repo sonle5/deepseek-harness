@@ -45,7 +45,7 @@ const SEAT_CONTENT: Record<string, string> = {
   'settings.notice': 'Account notice',
   'settings.header': 'Settings Title',
   'settings.action': 'Open configuration file',
-  'settings.close': 'Close',
+  'settings.close': 'Back to app',
 }
 
 type AttentionSnapshot = Parameters<Parameters<SettingsRootComponentProps['useSessionStatus']>[0]>[0]
@@ -61,6 +61,7 @@ function mount({
   desktopUpdate = { failed: false, opening: false },
   onboardingActive = true,
   mainView = true,
+  pages = [],
   rows = [
     { id: 'general', order: 0, label: 'General' },
     { id: 'models', order: 10, label: 'Models' },
@@ -78,6 +79,8 @@ function mount({
   desktopUpdate?: DesktopUpdateView
   onboardingActive?: boolean
   mainView?: boolean
+  /** Section ids a `settings.page` entry claims. */
+  pages?: string[]
   rows?: Row[]
   steps?: Step[]
 } = {}) {
@@ -89,8 +92,10 @@ function mount({
   const connectionListeners = new Set<() => void>()
   const reconnect = vi.fn()
   const renderSlot = vi.fn(
-    ((key: string, _owner: unknown, opts?: { only?: string; fallback?: import('react').ReactNode }) =>
-      SEAT_CONTENT[key] ?? opts?.fallback) as SettingsRootComponentProps['renderSlot'],
+    ((key: string, _owner: unknown, opts?: { only?: string; entryKey?: string; fallback?: import('react').ReactNode }) =>
+      key === 'settings.page'
+        ? pages.includes(opts?.entryKey ?? '') ? <div data-testid={`page-${opts?.entryKey}`} /> : opts?.fallback
+        : SEAT_CONTENT[key] ?? opts?.fallback) as SettingsRootComponentProps['renderSlot'],
   )
   const renderFactorySlot = vi.fn(
     ((name: string, factoryProps: { id: string }) =>
@@ -308,15 +313,15 @@ describe('SettingsPanel chrome seats', () => {
     expect(screen.getByRole('dialog', { name: 'Settings Title' })).toBeTruthy()
   })
 
-  it('names the close button through the visually-hidden close seat text', () => {
+  it('names the back control through its visible seat text', () => {
     mount()
     openPanel()
-    const close = screen.getByRole('button', { name: 'Close' })
-    expect(close.hasAttribute('aria-label')).toBe(false)
-    expect(close.textContent).toContain('Close')
+    const back = screen.getByRole('button', { name: 'Back to app' })
+    expect(back.hasAttribute('aria-label')).toBe(false)
+    expect(back.textContent).toContain('Back to app')
   })
 
-  it('renders header actions before the shell-owned close control', () => {
+  it('renders header actions in the content column', () => {
     const { renderSlot } = mount()
     openPanel()
     expect(screen.getByText('Open configuration file')).toBeTruthy()
@@ -325,21 +330,20 @@ describe('SettingsPanel chrome seats', () => {
 })
 
 describe('SettingsPanel close paths', () => {
-  it('closes via the header button and restores trigger focus', async () => {
+  it('closes via the back control and restores trigger focus', async () => {
     mount()
     const trigger = openPanel()
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to app' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     await vi.waitFor(() => { expect(document.activeElement).toBe(trigger) })
   })
 
-  it('closes via a mask click and restores trigger focus', async () => {
+  it('fills the window without a mask beside the page', () => {
     mount()
-    const trigger = openPanel()
+    openPanel()
     const dialog = screen.getByRole('dialog')
-    fireEvent.click(dialog.parentElement!.firstElementChild!)
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await vi.waitFor(() => { expect(document.activeElement).toBe(trigger) })
+    expect(dialog.parentElement).toBe(document.body)
+    expect(dialog.previousElementSibling?.contains(screen.getByRole('button', { name: 'Settings' }))).toBe(true)
   })
 
   it('closes via document-level Escape, restores trigger focus, and unhooks the listener', async () => {
@@ -372,8 +376,8 @@ describe('SettingsPanel close paths', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reference control' }))
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     const settings = screen.getByRole('dialog', { name: 'Settings Title' })
-    expect(settings.parentElement?.parentElement).toBe(document.body)
-    expect(reference.parentElement!.compareDocumentPosition(settings.parentElement!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(settings.parentElement).toBe(document.body)
+    expect(reference.parentElement!.compareDocumentPosition(settings)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'General' }))
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Settings Title' })).toBeNull()
@@ -414,6 +418,17 @@ describe('SettingsPanel navigation', () => {
     expect(new Set(glyphs.slice(0, 6)).size).toBe(6)
     expect(glyphs[5]).toBe('dsw-icon-remote-connection-outline-medium')
     expect(glyphs[6]).toBe(glyphs[0])
+  })
+
+  it('shows a claimed section through its page entry, without the section column', () => {
+    const { renderSlot } = mount({ pages: ['models'] })
+    openPanel()
+    fireEvent.click(screen.getByRole('button', { name: 'Models' }))
+    expect(screen.getByTestId('page-models')).toBeTruthy()
+    expect(screen.queryByTestId('section-models')).toBeNull()
+    expect(renderSlot).toHaveBeenLastCalledWith('settings.page', { close: expect.any(Function) as () => void }, expect.objectContaining({ entryKey: 'models' }))
+    fireEvent.click(screen.getByRole('button', { name: 'General' }))
+    expect(screen.getByTestId('section-general')).toBeTruthy()
   })
 
   it('switches the rendered section on nav click', () => {

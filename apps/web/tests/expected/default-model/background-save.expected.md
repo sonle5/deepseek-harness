@@ -1,6 +1,7 @@
+- text: 本机
 - button "选择工作区": workspace
 - button "标准模式"
-- textbox "描述你想要构建的内容"
+- textbox "描述任务"
 - button "添加文件或调用指令"
 - button "访问模式，当前：工作区内修改": 工作区内修改
 - button "选择模型，当前 Acme Large": Acme Large

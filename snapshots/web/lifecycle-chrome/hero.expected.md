@@ -20,10 +20,10 @@
 - banner:
   - button "Open right sidebar"
 - img "Nexus Superharness"
-- text: What should we build?
+- text: What should we build? This computer
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Describe what you want to build":
+- textbox "Describe a task":
   - paragraph
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write

@@ -109,8 +109,8 @@ export const GATING_CHECK_APP = 'github-actions'
  * A skip never replaces a run of the same name that did not skip. Run ids
  * follow creation order, not the draft state each run saw: a push and "ready
  * for review" in quick succession start two runs on one commit, and the run
- * that saw the draft can get the higher id, then skip after the other run has
- * concluded. Letting that skip win would leave the check pending forever.
+ * that saw the draft can get the higher id. Letting that skip win would leave
+ * the check pending forever.
  * @param {readonly {id: number, name: string, status: string, conclusion: string|null, html_url: string, app: {slug: string}|null}[]} checkRuns
  *   Check runs of the commit, in any order.
  * @param {readonly string[]} [gating] Names that must succeed.

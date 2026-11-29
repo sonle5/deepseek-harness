@@ -265,7 +265,7 @@ test('gating checks a draft skipped are pending, never failing, so a draft gets 
 })
 
 test('a skip created after a real run of the same check does not hide that run’s verdict', () => {
-  // Replay of #96 at 65c863f127: a force-push and "ready for review" two seconds
+  // Replay of #96: a force-push and "ready for review" two seconds
   // apart started two runs of the preview workflow. The run that still saw a draft
   // skipped its job but got the higher check-run id.
   const rest = allPassed().slice(0, -1)

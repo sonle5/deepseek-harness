@@ -52,15 +52,28 @@ describe('Chat-only command visibility', () => {
   })
 })
 
-it('hides system prompts but shows context injections', () => {
-  const prompt: ChatNode<'system-prompt'> = { ...placement, kind: 'system-prompt', data: { text: 'system instructions' } }
-  const context: ChatNode<'context'> = {
+function context(source: unknown): ChatNode<'context'> {
+  return {
     ...placement, kind: 'context',
     data: {
-      kind: 'context', seq: 1, time: 0, content: [{ type: 'text', text: 'context' }], source: null,
+      kind: 'context', seq: 1, time: 0, content: [{ type: 'text', text: 'context' }], source,
       producer: { role: 'inject', label: null }, form: null,
     },
   }
+}
+
+it('hides system prompts but shows context injections', () => {
+  const prompt: ChatNode<'system-prompt'> = { ...placement, kind: 'system-prompt', data: { text: 'system instructions' } }
   expect(isVisibleChatNode(prompt)).toBe(false)
-  expect(isVisibleChatNode(context)).toBe(true)
+  expect(isVisibleChatNode(context(null))).toBe(true)
 })
+
+it.each(['runtime-context', 'time-context'])('hides the per-step %s snapshot', (kind) => {
+  expect(isVisibleChatNode(context({ kind, form: 'snapshot', sections: [] }))).toBe(false)
+})
+
+it.each(['tool-jobs', 'session-reference', 'agent-instructions', 'skill-invocation', 'tool-registry'])(
+  'keeps the %s injection visible', (kind) => {
+    expect(isVisibleChatNode(context({ kind }))).toBe(true)
+  },
+)

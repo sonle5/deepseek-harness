@@ -1,9 +1,18 @@
 /** Chat-only row visibility; durable events and trajectory inspection remain intact. */
 import type { ChatNode } from './chat-nodes.ts'
 
+/** Message sources the harness injects into every step without a user action. */
+const AMBIENT_CONTEXT_SOURCES: ReadonlySet<string> = new Set(['runtime-context', 'time-context'])
+
+function isAmbientContext(source: unknown): boolean {
+  if (typeof source !== 'object' || source === null) return false
+  const kind = (source as { kind?: unknown }).kind
+  return typeof kind === 'string' && AMBIENT_CONTEXT_SOURCES.has(kind)
+}
+
 /**
- * Exclude system prompts, permission commands, and normal Team toggle receipts.
- * Failed Team toggles remain visible.
+ * Exclude system prompts, runtime and time context snapshots, permission
+ * commands, and normal Team toggle receipts. Failed Team toggles remain visible.
  * @param node - projected Chat node.
  * @returns whether the node contributes a visible Chat row.
  */
@@ -15,6 +24,7 @@ export function isVisibleChatNode(node: ChatNode): boolean {
       if (selection === 'on' || selection === 'off') return false
     }
   }
+  if (node.kind === 'context' && isAmbientContext(node.data.source)) return false
   return node.visibility === 'visible'
     && node.kind !== 'system-prompt'
 }

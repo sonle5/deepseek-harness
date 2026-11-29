@@ -334,7 +334,7 @@ class SingleExeBuild {
       for await (const file of glob('node_modules/**/{README*.md,CHANGELOG*.md,HISTORY*.md,*.map,*.d.ts,*.d.mts,*.d.cts}', {
         cwd: this.staging, exclude: ['node_modules/**/assets/**'],
       })) await rm(join(this.staging, file), { force: true })
-      await removeStagedTestSuites(this.staging)
+      for (const directory of await removeStagedTestSuites(this.staging)) console.log(`build-exe-for-python-sdk: removed ${directory}`)
     }
   }
 

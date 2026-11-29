@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { gatesForMode } from '../run-gates.ts'
 
 const root = resolve(import.meta.dirname, '../..')
-const masterPush = "github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')"
+const masterPush = "(github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')"
 const runtimeBuilder = './.github/workflows/build-exe-for-python-sdk.yml'
 
 interface Job {
@@ -102,7 +102,8 @@ describe('master-only platform scheduling', () => {
   it('runs all three deferred carriers on master pushes and reports a skipped live API test', () => {
     const master = workflow('ci-master.yml')
     expect(master.on.push).toEqual({ branches: ['master', 'develop'] })
-    expect(Object.keys(master.on).sort()).toEqual(['push', 'workflow_dispatch'])
+    expect(Object.keys(master.on).sort()).toEqual(['push', 'repository_dispatch', 'workflow_dispatch'])
+    expect(master.on.repository_dispatch).toEqual({ types: ['loop-merged'] })
     const runtime = master.jobs['python-runtime']!
     expect(runtime).toMatchObject({
       if: masterPush,
@@ -130,7 +131,7 @@ describe('master-only platform scheduling', () => {
     const master = workflow('ci-master.yml')
     const wine = master.jobs.windows!
     expect(wine).toMatchObject({
-      if: "(github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')",
+      if: "((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')",
       'runs-on': 'ubuntu-latest',
     })
     expect(wine.needs).toBeUndefined()

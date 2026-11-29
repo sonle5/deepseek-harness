@@ -78,7 +78,7 @@ function SettingsPanel({ rows, renderSlot, renderFactorySlot, activeId, onSelect
         <div className={css.sidebarHead} data-window-drag>
           <button type="button" className={css.back} onClick={onClose}>
             <IconChevronLeftOutlineRegular size={16} aria-hidden="true" />
-            <span className={css.backLabel}>{renderSlot('settings.close', {})}</span>
+            {renderSlot('settings.close', {})}
           </button>
         </div>
         <div className={css.navTitle} id={titleId} tabIndex={-1}

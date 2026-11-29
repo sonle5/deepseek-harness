@@ -18,7 +18,7 @@ import { PluginRefreshToast, type PluginRefreshToastFace } from '../src/client/P
 import { PluginsPanelIcon } from '../src/client/PluginsPanelIcon.tsx'
 import type { PluginManagerFace } from '../src/client/manager-store.ts'
 import type { createNavigationStore } from '../src/client/navigation-store.ts'
-import { PluginsManagerOutlet } from '../src/client/PluginsManagerOutlet.tsx'
+import { PluginsPanelOutlet, PluginsSettingsOutlet } from '../src/client/PluginsManagerOutlet.tsx'
 import type { ClientSyncFace } from '../src/client/PluginManagerPage.tsx'
 
 usePinnedBrowserLanguages('zh-CN')
@@ -158,21 +158,21 @@ describe('ui-plugin-manager browser plugin', () => {
     const removeRoot = declare(b.slots)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const navigation = navigationOf(b.slots)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'list' } })
     b.ctx.pluginNavigation.openBundle('dsh-navigation-test')
     expect(b.panelInfo.getSnapshot().activePanelId).toBe(PANEL_ID)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
     b.selectPanel(null)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'list' } })
     b.selectPanel(PANEL_ID)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
-    navigation.actions.setView({ kind: 'more' })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    navigation.actions.setView('panel', { kind: 'more' })
     b.selectPanel(null)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'list' } })
     b.ctx.pluginNavigation.openBundle('dsh-navigation-test')
     removeRoot()
     b.selectPanel(null)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
   })
 
   it('opens the Plugins list from another panel and resets bundle details without opening installation', async () => {
@@ -185,15 +185,15 @@ describe('ui-plugin-manager browser plugin', () => {
 
     b.ctx.pluginNavigation.openList()
     expect(b.panelInfo.getSnapshot().activePanelId).toBe(PANEL_ID)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'list' } })
     expect(face.hooks.pluginManager.getSnapshot().install.open).toBe(false)
 
     b.ctx.pluginNavigation.openBundle('dsh-navigation-test')
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
-    navigation.actions.setTab('fixture-discover')
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
+    navigation.actions.setTab('panel', 'fixture-discover')
     b.ctx.pluginNavigation.openList()
     expect(b.panelInfo.getSnapshot().activePanelId).toBe(PANEL_ID)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'list' } })
     expect(face.hooks.pluginManager.getSnapshot().install.open).toBe(false)
     expect(b.list).not.toHaveBeenCalled()
   })
@@ -218,17 +218,21 @@ describe('ui-plugin-manager browser plugin', () => {
     expect(render(createElement(entry.component as () => null)).container.childElementCount).toBe(0)
     const page = b.slots.entries('settings.page')[0]!
     expect(page.options).toMatchObject({ key: PANEL_ID })
-    expect(page.component).toBe(PluginsManagerOutlet)
-    // Both positions render the one Factory, so they show the same navigation.
-    expect(b.slots.entries('main')[0]!.component).toBe(PluginsManagerOutlet)
+    expect(page.component).toBe(PluginsSettingsOutlet)
+    // Both positions render the one Factory, each naming its own navigation.
+    expect(b.slots.entries('main')[0]!.component).toBe(PluginsPanelOutlet)
     const renderFactorySlot = vi.fn(() => null)
-    render(<PluginsManagerOutlet renderFactorySlot={renderFactorySlot as never} />)
-    expect(renderFactorySlot).toHaveBeenCalledWith('plugins.manager', {})
+    render(<PluginsSettingsOutlet renderFactorySlot={renderFactorySlot as never} />)
+    expect(renderFactorySlot).toHaveBeenCalledWith('plugins.manager', { position: 'settings' })
+    render(<PluginsPanelOutlet renderFactorySlot={renderFactorySlot as never} />)
+    expect(renderFactorySlot).toHaveBeenLastCalledWith('plugins.manager', { position: 'panel' })
     const navigation = navigationOf(b.slots)
-    navigation.actions.setView({ kind: 'more' })
-    // Leaving the Plugins panel resets the one shared view, which Settings shows as well.
+    navigation.actions.setView('panel', { kind: 'more' })
+    navigation.actions.setView('settings', { kind: 'package', name: 'dsh-navigation-test' })
+    // Leaving the Plugins panel resets the panel's view only; Settings keeps its own.
     b.selectPanel(null)
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().settings).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
     // The page reads this page's client synchronization from the module system and retries through it.
     const sync = pageFace(b.slots)
     expect(sync.hooks.clientSync).toBe(b.clientSync)
@@ -325,8 +329,8 @@ describe('ui-plugin-manager browser plugin', () => {
     b.ctx.pluginNavigation.openBundle('dsh-navigation-test')
     expect(b.selectPanel).toHaveBeenCalledWith(PANEL_ID)
     const entry = b.slots.entries('main')[0]!
-    expect(navigationOf(b.slots).getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
-    expect(entry.component).toBe(PluginsManagerOutlet)
+    expect(navigationOf(b.slots).getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-navigation-test' } })
+    expect(entry.component).toBe(PluginsPanelOutlet)
     expect(entry.options).toMatchObject({ key: PANEL_ID })
     expect(manager(b.slots).component).toBe(PluginManagerPage)
     expect(manager(b.slots).options.locale).toBe(NS)

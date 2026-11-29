@@ -186,6 +186,34 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(linkConsole.warnings).toEqual([])
   })
 
+  it('opens one Add plugin dialog from Settings while the Plugins panel stays mounted under it', async () => {
+    const both = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: ZH_BROWSER_LOCALE })
+    onTestFinished(() => both.close())
+    onTestFailed(() => saveSettingsFailureShot(both, 'settings-plugins-over-panel'))
+    const bothConsole = watchConsole(both)
+    await both.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await both.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
+    const panel = both.locator('[data-plugin-panel]')
+    await panel.getByRole('heading', { name: '插件', exact: true }).waitFor({ timeout: 10_000 })
+    await openSettings(both, 'zh')
+    const dialog = both.getByRole('dialog', { name: '设置', exact: true })
+    await dialog.getByRole('button', { name: '插件管理', exact: true }).click()
+    const settingsPage = dialog.locator('[data-plugin-panel]')
+    await settingsPage.getByRole('heading', { name: '插件', exact: true }).waitFor({ timeout: 10_000 })
+    // The sidebar panel's page is still mounted beneath Settings.
+    expect(await panel.count()).toBe(2)
+    await settingsPage.getByRole('button', { name: '添加插件', exact: true }).click()
+    const install = both.getByRole('dialog', { name: '添加插件', exact: true })
+    await install.waitFor({ timeout: 5_000 })
+    expect(await install.count()).toBe(1)
+    // Escape closes the one install dialog and leaves Settings open.
+    await both.keyboard.press('Escape')
+    await expect.poll(() => install.count(), { timeout: 5_000 }).toBe(0)
+    expect(await dialog.count()).toBe(1)
+    expect(bothConsole.pageErrors).toEqual([])
+    expect(bothConsole.warnings).toEqual([])
+  })
+
   it('scrolls overflowing section navigation independently of the title and settings content', async () => {
     const overflowPage = await browser.newPage({ viewport: { width: 1280, height: 768 }, locale: ZH_BROWSER_LOCALE })
     onTestFinished(() => overflowPage.close())

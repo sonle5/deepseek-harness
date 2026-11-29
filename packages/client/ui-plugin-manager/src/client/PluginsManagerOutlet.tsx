@@ -4,12 +4,21 @@ import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from './slot-contract.ts'
 
 /**
- * Render the shared Plugins page.
- * @param props - the position's Factory render share.
- * @returns the `plugins.manager` occurrence.
+ * Render the Plugins page in the sidebar's Plugins panel.
+ * @param props - the panel's Factory render share.
+ * @returns the panel's `plugins.manager` occurrence.
  */
-export function PluginsManagerOutlet({ renderFactorySlot }: PropsRenderFactories): ReactNode {
-  return renderFactorySlot('plugins.manager', {})
+export function PluginsPanelOutlet({ renderFactorySlot }: PropsRenderFactories): ReactNode {
+  return renderFactorySlot('plugins.manager', { position: 'panel' })
+}
+
+/**
+ * Render the Plugins page in the Plugins section of Settings.
+ * @param props - the Settings page's Factory render share.
+ * @returns the Settings `plugins.manager` occurrence.
+ */
+export function PluginsSettingsOutlet({ renderFactorySlot }: PropsRenderFactories): ReactNode {
+  return renderFactorySlot('plugins.manager', { position: 'settings' })
 }
 
 /**

@@ -169,6 +169,7 @@ function renderTab(
   const navigation = createNavigationStore().create()
   const props: PluginManagerPageProps = {
     createHeaderRef: vi.fn(() => vi.fn()),
+    position: 'panel',
     useStore: bindSnapshotSelector(navigation), actions: navigation.actions,
     ...standard,
     t,
@@ -210,10 +211,12 @@ function renderTab(
     },
   }
   let showPage = true
+  let showSettings = false
   let currentT = t
   const contents = () => (
     <>
       {showPage ? <PluginManagerPage {...props} t={currentT} /> : null}
+      {showSettings ? <PluginManagerPage {...props} position="settings" t={currentT} /> : null}
       <PluginRefreshToast usePluginManager={props.usePluginManager} dismissNotice={actions.dismissNotice} t={currentT} />
     </>
   )
@@ -223,6 +226,7 @@ function renderTab(
     setTabs: (next: readonly PluginTab[]) => { act(() => { tabLedger.set(next) }) },
     hidePage: () => { showPage = false; rerender(contents()) },
     showPage: () => { showPage = true; rerender(contents()) },
+    showSettings: (shown: boolean) => { showSettings = shown; rerender(contents()) },
     props,
     unmount,
     store,
@@ -277,7 +281,7 @@ describe('PluginManagerPage', () => {
     expect(screen.getByRole('tablist').closest('header')?.closest('[data-plugin-bar]')).not.toBeNull()
     expect(document.querySelector('[data-plugin-group="bundles"]')).not.toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Discover' }))
-    expect(navigation.getSnapshot().tab).toBe('discover')
+    expect(navigation.getSnapshot().panel.tab).toBe('discover')
     expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(screen.getByRole('tab', { name: 'Discover' }).id)
     expect(screen.getByRole('tabpanel').closest('[data-plugin-body]')).not.toBeNull()
     expect(document.querySelector('[data-plugin-group="bundles"]')).toBeNull()
@@ -287,18 +291,18 @@ describe('PluginManagerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discover update' }))
     expect(actions.openGitUpdate).toHaveBeenCalledWith({ packageName: 'dsh-a', version: '1.1.0', spec: 'git+https://git.example/o/a.git#bbbbbbb' })
     fireEvent.click(screen.getByRole('button', { name: 'Discover open' }))
-    expect(navigation.getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-better-sidebar', returnTab: 'discover' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'installed', view: { kind: 'package', name: 'dsh-better-sidebar', returnTab: 'discover' } })
     expect(document.querySelector('[data-plugin-detail="dsh-better-sidebar"]')).not.toBeNull()
     // A detail page hides the tabs; its back button returns to the tab that opened it.
     expect(screen.queryByRole('tablist')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-    expect(navigation.getSnapshot()).toEqual({ tab: 'discover', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'discover', view: { kind: 'list' } })
     expect(screen.getByRole('tab', { name: 'Discover' }).getAttribute('aria-selected')).toBe('true')
     // A contributed tab that leaves the ledger falls back to Installed.
-    act(() => { navigation.actions.setView({ kind: 'list' }); navigation.actions.setTab('discover') })
+    act(() => { navigation.actions.setView('panel', { kind: 'list' }); navigation.actions.setTab('panel', 'discover') })
     setTabs([])
     expect(document.querySelector('[data-plugin-group="bundles"]')).not.toBeNull()
-    expect(navigation.getSnapshot().tab).toBe('installed')
+    expect(navigation.getSnapshot().panel.tab).toBe('installed')
     // A contributed tab that returns can be selected again.
     setTabs([{ id: 'discover', label: 'Discover' }])
     fireEvent.click(screen.getByRole('tab', { name: 'Discover' }))
@@ -311,7 +315,7 @@ describe('PluginManagerPage', () => {
     expect(screen.getByRole('tabpanel', { name: 'Discover' })).toBeTruthy()
     // Enable now publishes the new bundle's mark; the mark scrolls to a visible card and selects no page.
     set({ highlight: 'dsh-better-sidebar' })
-    expect(navigation.getSnapshot().tab).toBe('discover')
+    expect(navigation.getSnapshot().panel.tab).toBe('discover')
     expect(screen.getByRole('tabpanel', { name: 'Discover' })).toBeTruthy()
   })
 
@@ -343,18 +347,18 @@ describe('PluginManagerPage', () => {
     set({ status: 'ready', packages: [] })
     expect(screen.getByRole('tabpanel', { name: en.installedTab }).textContent).toBe(en.empty)
     set({ packages: [pkg({ name: inspector, official: true, optional: true, installed: false, enabled: false })] })
-    act(() => { navigation.actions.setView({ kind: 'more' }) })
+    act(() => { navigation.actions.setView('panel', { kind: 'more' }) })
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByRole('tabpanel')).toBeNull()
-    act(() => { navigation.actions.setView({ kind: 'list' }) })
+    act(() => { navigation.actions.setView('panel', { kind: 'list' }) })
     fireEvent.click(screen.getByRole('tab', { name: 'Discover' }))
     fireEvent.click(screen.getByRole('button', { name: 'Discover open' }))
     expect(document.querySelector(`[data-plugin-detail="${inspector}"]`)).not.toBeNull()
     // An official plugin of the More list opened from Discover returns to Discover, not to the More list.
     fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-    expect(navigation.getSnapshot()).toEqual({ tab: 'discover', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'discover', view: { kind: 'list' } })
     fireEvent.click(screen.getByRole('tab', { name: en.installedTab }))
-    act(() => { navigation.actions.setView({ kind: 'more' }) })
+    act(() => { navigation.actions.setView('panel', { kind: 'more' }) })
     fireEvent.click(screen.getByRole('button', { name: en.openDetail.replace('{name}', inspector) }))
     fireEvent.click(screen.getByRole('button', { name: en.backToPackage.replace('{name}', en.moreTitle) }))
     expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
@@ -370,16 +374,16 @@ describe('PluginManagerPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Discover' }))
     fireEvent.click(screen.getByRole('button', { name: 'Discover open' }))
     fireEvent.click(screen.getByRole('button', { name: en.configureRow.replace('{name}', 'dsh-better-sidebar') }))
-    expect(navigation.getSnapshot().view).toEqual({ kind: 'row', name: 'dsh-better-sidebar', rowId: 'sidebar', returnTab: 'discover' })
+    expect(navigation.getSnapshot().panel.view).toEqual({ kind: 'row', name: 'dsh-better-sidebar', rowId: 'sidebar', returnTab: 'discover' })
     fireEvent.click(screen.getByRole('button', { name: en.backToPackage.replace('{name}', 'dsh-better-sidebar') }))
-    expect(navigation.getSnapshot().view).toEqual({ kind: 'package', name: 'dsh-better-sidebar', returnTab: 'discover' })
+    expect(navigation.getSnapshot().panel.view).toEqual({ kind: 'package', name: 'dsh-better-sidebar', returnTab: 'discover' })
     fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-    expect(navigation.getSnapshot()).toEqual({ tab: 'discover', view: { kind: 'list' } })
+    expect(navigation.getSnapshot().panel).toEqual({ tab: 'discover', view: { kind: 'list' } })
     // A calling tab that left the ledger while the page was open falls back to Installed.
     fireEvent.click(screen.getByRole('button', { name: 'Discover open' }))
     setTabs([])
     fireEvent.click(screen.getByRole('button', { name: en.backToList }))
-    expect(navigation.getSnapshot().tab).toBe('installed')
+    expect(navigation.getSnapshot().panel.tab).toBe('installed')
     expect(document.querySelector('[data-plugin-group="bundles"]')).not.toBeNull()
   })
 
@@ -478,6 +482,24 @@ describe('PluginManagerPage', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: en.installSpecLabel }))
   })
 
+  it('shows one install dialog and keeps separate navigation while Settings covers the Plugins panel', () => {
+    const b = renderTab({ packages: [pkg()] })
+    b.showSettings(true)
+    expect(b.navigation.getSnapshot().settingsShown).toBe(true)
+    b.set({ install: { ...IDLE_INSTALL, open: true } })
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    b.set({ install: IDLE_INSTALL })
+    const [, settingsCard] = screen.getAllByRole('button', { name: en.openDetail.replace('{name}', 'dsh-better-sidebar') })
+    fireEvent.click(settingsCard!)
+    expect(b.navigation.getSnapshot().settings.view).toEqual({ kind: 'package', name: 'dsh-better-sidebar' })
+    expect(b.navigation.getSnapshot().panel.view).toEqual({ kind: 'list' })
+    // Leaving Settings returns the dialogs to the panel and starts the next Settings visit at the list.
+    b.showSettings(false)
+    expect(b.navigation.getSnapshot()).toMatchObject({ settingsShown: false, settings: { view: { kind: 'list' } } })
+    b.set({ install: { ...IDLE_INSTALL, open: true } })
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+
   it('keeps primary installation and mouse-selected creation on separate buttons', () => {
     const createPlugin = vi.fn()
     const { actions } = renderTab({}, {}, {
@@ -523,17 +545,17 @@ describe('PluginManagerPage', () => {
 
   it('opens the requested bundle after its inventory arrives and falls back when it is absent', () => {
     const b = renderTab({ status: 'loading' })
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'dsh-better-sidebar' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'dsh-better-sidebar' }) })
     b.set({ status: 'ready', packages: [pkg()] })
     expect(document.querySelector('[data-plugin-detail="dsh-better-sidebar"]')).not.toBeNull()
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'missing' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'missing' }) })
     expect(document.querySelector('[data-plugin-detail]')).toBeNull()
     expect(document.querySelector('[data-plugin-package="dsh-better-sidebar"]')).not.toBeNull()
   })
 
   it('shows a bundle\'s detail document first among its sections, and its failures with a retry', () => {
     const b = renderTab({ packages: [pkg()] })
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'dsh-better-sidebar' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'dsh-better-sidebar' }) })
     expect(b.actions.loadDetail).toHaveBeenCalledWith('dsh-better-sidebar', '0.16.0', 'en', false)
     expect(screen.getByRole('status', { name: en.detailLoading })).toBeTruthy()
     const key = bundleDetailKey('dsh-better-sidebar', '0.16.0', 'en')
@@ -567,15 +589,15 @@ describe('PluginManagerPage', () => {
       { name: 'dsh-missing', installed: false, official: false, availability: 'missing', optional: false, removable: true, enabled: true, error: { code: 'unknown-plugin' }, rows: [] },
     ] })
     const facts = (): string[] => [...document.querySelectorAll('[data-plugin-source] dt, [data-plugin-source] dd')].map(node => node.textContent)
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'dsh-better-sidebar' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'dsh-better-sidebar' }) })
     expect(within(document.querySelector('[data-plugin-source]') as HTMLElement).getByRole('heading').textContent).toBe(en.sourceTitle)
     expect(facts()).toEqual([en.sourceSpec, 'github:someone/dsh-better-sidebar', en.sourceVersion, '0.16.0'])
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'dsh-official' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'dsh-official' }) })
     expect(facts()).toEqual([en.sourceSpec, en.sourceBuiltIn])
     // A profile dependency the installation also supplies loads the installation's copy.
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'dsh-shadowed' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'dsh-shadowed' }) })
     expect(facts()).toEqual([en.sourceSpec, en.sourceBuiltIn])
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'dsh-missing' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'dsh-missing' }) })
     expect(facts()).toEqual([en.sourceSpec, en.sourceNotInstalled])
     // A bundle whose files are not installed is read from the npm file CDNs.
     expect(b.actions.loadDetail).toHaveBeenLastCalledWith('dsh-missing', undefined, 'en', true)
@@ -584,7 +606,7 @@ describe('PluginManagerPage', () => {
   it('preserves the requested bundle through StrictMode effect replay and page remounts', () => {
     const b = renderTab({ packages: [pkg()] })
     b.unmount()
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'dsh-better-sidebar' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'dsh-better-sidebar' }) })
     const view = render(<StrictMode><PluginManagerPage {...b.props} /></StrictMode>)
     expect(document.querySelector('[data-plugin-detail="dsh-better-sidebar"]')).not.toBeNull()
     view.unmount()
@@ -839,9 +861,9 @@ describe('PluginManagerPage', () => {
     expect(within(detail).getByText(en.statusBeta)).toBeTruthy()
     fireEvent.click(within(detail).getByRole('switch', { name: en.enableToggle.replace('{name}', name) }))
     expect(b.actions.setEnabled).toHaveBeenCalledExactlyOnceWith(name, !enabled)
-    act(() => { b.navigation.actions.setView({ kind: 'package', name }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name }) })
     expect(document.querySelector(`[data-plugin-detail="${name}"]`)).not.toBeNull()
-    act(() => { b.navigation.actions.setView({ kind: 'row', name, rowId: 'sidebar' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'row', name, rowId: 'sidebar' }) })
     expect(document.querySelector('[data-plugin-row-detail]')).not.toBeNull()
     expect(b.actions.setRowEnabled).not.toHaveBeenCalled()
     expect(b.actions.uninstall).not.toHaveBeenCalled()
@@ -897,7 +919,7 @@ describe('PluginManagerPage', () => {
       })],
     })
     expect(document.querySelector(`[data-plugin-package="${hidden}"]`)).toBeNull()
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: hidden }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: hidden }) })
     expect(document.querySelector(`[data-plugin-detail="${hidden}"]`)).toBeNull()
   })
 
@@ -1457,7 +1479,7 @@ describe('PluginManagerPage', () => {
       expect(card()).toBeNull()
       expect(document.querySelector('[data-plugin-detail]')).toBeNull()
       expect(document.querySelector('[data-plugin-group="more"]')).toBeNull()
-      act(() => { navigation.actions.setView({ kind: 'more' }) })
+      act(() => { navigation.actions.setView('panel', { kind: 'more' }) })
       set({ packages: [other, { ...entry, installed: true, availability: 'profile' }] })
       expect(card()).not.toBeNull()
     })
@@ -1565,20 +1587,21 @@ describe('PluginManagerPage', () => {
     it('returns a held-back bundle opened outside the lists to the list that shows it', () => {
       const name = '@deepseek-ai/dsh-experimental-session-titles-bundle'
       const b = renderTab({ packages: [pkg({ name, official: true, enabled: false })] })
-      act(() => { b.navigation.actions.setView({ kind: 'package', name }) })
+      act(() => { b.navigation.actions.setView('panel', { kind: 'package', name }) })
       expect(document.querySelector(`[data-plugin-detail="${name}"]`)).toBeTruthy()
       fireEvent.click(screen.getByRole('button', { name: en.backToPackage.replace('{name}', en.moreTitle) }))
       expect(screen.getByRole('heading', { name: en.moreTitle, level: 1 })).toBeTruthy()
       b.set({ packages: [pkg({ name, official: true, enabled: true })] })
-      act(() => { b.navigation.actions.setView({ kind: 'package', name }) })
+      act(() => { b.navigation.actions.setView('panel', { kind: 'package', name }) })
       fireEvent.click(screen.getByRole('button', { name: en.backToList }))
       expect(screen.getByRole('heading', { name: en.title, level: 1 })).toBeTruthy()
     })
 
     it('starts on the main list when the navigation store is recreated', () => {
       const first = createNavigationStore().create()
-      first.actions.setView({ kind: 'more' })
-      expect(createNavigationStore().create().getSnapshot()).toEqual({ tab: 'installed', view: { kind: 'list' } })
+      first.actions.setView('panel', { kind: 'more' })
+      const list = { tab: 'installed', view: { kind: 'list' } }
+      expect(createNavigationStore().create().getSnapshot()).toEqual({ panel: list, settings: list, settingsShown: false })
     })
 
     it('counts an official plugin as content: the empty line waits for a page with nothing at all', () => {
@@ -2630,7 +2653,7 @@ describe('PluginManagerPage', () => {
     const b = renderTab({ packages: [pkg()] }, { items: [{ id: 'bash', label: 'Shell' }] }, {
       'plugins.item:bash': view => view === 'page' ? <input aria-label="Draft setting" defaultValue="original" /> : null,
     })
-    act(() => { b.navigation.actions.setView({ kind: 'item', id: 'bash' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'item', id: 'bash' }) })
     const draft = screen.getByRole('textbox', { name: 'Draft setting' })
     fireEvent.change(draft, { target: { value: 'unsaved change' } })
     b.set({ highlight: 'dsh-better-sidebar' })
@@ -2638,7 +2661,7 @@ describe('PluginManagerPage', () => {
     expect(draft).toHaveProperty('value', 'unsaved change')
 
     b.hidePage()
-    act(() => { b.navigation.actions.setView({ kind: 'package', name: 'dsh-better-sidebar' }) })
+    act(() => { b.navigation.actions.setView('panel', { kind: 'package', name: 'dsh-better-sidebar' }) })
     b.showPage()
     expect(document.querySelector('[data-plugin-detail="dsh-better-sidebar"]')).not.toBeNull()
   })
@@ -3013,7 +3036,7 @@ describe('registry versions and updates', () => {
   const detail = (): HTMLElement => document.querySelector('[data-plugin-detail]') as HTMLElement
   const section = (): HTMLElement => document.querySelector('[data-plugin-versions]') as HTMLElement
   const open = (navigation: ReturnType<typeof renderTab>['navigation']) => {
-    act(() => { navigation.actions.setView({ kind: 'package', name: 'dsh-better-sidebar' }) })
+    act(() => { navigation.actions.setView('panel', { kind: 'package', name: 'dsh-better-sidebar' }) })
   }
 
   it('checks once on opening, offers the newest installable version, and lists newer versions when unfolded', () => {

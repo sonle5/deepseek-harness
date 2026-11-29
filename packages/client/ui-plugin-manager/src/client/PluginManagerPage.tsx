@@ -8,7 +8,7 @@
  * the page declares.
  */
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { PluginInstallFailureKind, Registry } from '@deepseek-ai/dsh-api-remotes/client'
 import {
@@ -26,6 +26,7 @@ import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { EXTENSION_BUNDLES, HIDDEN_BUNDLES, MORE_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { localizedValues, TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { rowConfigKey, type OfficialItem, type SettingsSectionItem } from './config-ledger.ts'
+import type { PluginsView } from './navigation-store.ts'
 import { INSTALL_GIT_EXAMPLE, INSTALL_PATH_EXAMPLE, type PluginManagerLocaleKey } from './locales.ts'
 import {
   bundleBusy, asksMirror, githubRecoveryRegistry, isInstallPending, offeredRegistries, rowKey, updateCandidate,
@@ -1578,7 +1579,7 @@ function ConfirmDialog({ name, t, onConfirm, onCancel }: {
 
 /** Render the plugin manager: the official plugins and installed bundles, their pages, the install dialog, and the confirmation. */
 export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
-  const { t, ensure, renderSlot, resolveText } = props
+  const { t, ensure, renderSlot, resolveText, position } = props
   const configurations = props.useConfigurations(snapshot => snapshot.view?.namespaces)
   const formFor = (id: string): ConfigPageForm | undefined => {
     if (!configurations?.some(view => view.ns === id)) return undefined
@@ -1587,12 +1588,22 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   }
   const state = props.usePluginManager(snapshot => snapshot)
   const ledger = props.useConfigLedger(snapshot => snapshot)
-  // What is open; a package that leaves the list (uninstalled) drops back to the cards.
-  const view = props.useStore(state => state.view), { setView, setTab } = props.actions
+  // What is open at this position; a package that leaves the list (uninstalled) drops back to the cards.
+  const view = props.useStore(state => state[position].view)
+  const { enterSettings, leaveSettings } = props.actions
+  const setView = useCallback((next: PluginsView) => { props.actions.setView(position, next) }, [props.actions, position])
+  const setTab = useCallback((next: string) => { props.actions.setTab(position, next) }, [props.actions, position])
+  // The panel stays mounted under Settings; one occurrence shows the shared dialogs and notices so they open once.
+  const ownsShared = props.useStore(state => position === 'settings' || !state.settingsShown)
+  useEffect(() => {
+    if (position !== 'settings') return
+    enterSettings()
+    return leaveSettings
+  }, [position, enterSettings, leaveSettings])
   const tabs = props.usePluginTabs(snapshot => snapshot)
   const bundleDetails = props.useBundleDetails(snapshot => snapshot)
   const language = props.useLocale(snapshot => snapshot.active)
-  const selectedTab = props.useStore(state => state.tab)
+  const selectedTab = props.useStore(state => state[position].tab)
   // A contributed tab that left the ledger falls back to Installed, and stays there when it returns.
   const tab = tabs.some(item => item.id === selectedTab) ? selectedTab : INSTALLED_TAB
   useEffect(() => { if (tab !== selectedTab) setTab(tab) }, [tab, selectedTab, setTab])
@@ -1796,7 +1807,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
             ) : null}
           </div>
         ) : null}
-        {state.notice === null || noticeLine === null
+        {!ownsShared || state.notice === null || noticeLine === null
           ? null
           : (
             <Toast
@@ -1910,7 +1921,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
             },
           }, { entryKey: activated.name }) : null}
       </div>
-      {state.update === null ? null : (
+      {!ownsShared || state.update === null ? null : (
         <UpdateDialog
           update={state.update}
           title={updatePkg === undefined ? state.update.packageName : packageText(updatePkg, resolveText).title}
@@ -1920,23 +1931,25 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
           onToggleOutput={props.toggleUpdateOutput}
         />
       )}
-      <InstallDialog
-        install={state.install}
-        t={t}
-        onClose={props.closeInstall}
-        onEditSpec={props.editInstallSpec}
-        onRun={props.runInstall}
-        onCancel={props.cancelInstall}
-        onReconcile={props.reconcileInstall}
-        onToggleDetails={props.toggleInstallDetails}
-        onEnableNow={() => { setActivation(state.install.installed); props.enableInstalled() }}
-        onApproveBuilds={props.approveBuildsAndRetry}
-        onToggleRegistry={props.toggleRegistryOptions}
-        onChooseRegistry={props.chooseRegistry}
-        onChangeRegistry={props.changeRegistry}
-        onUseGithubMirror={props.useGithubMirror}
-      />
-      {state.confirm === null
+      {ownsShared ? (
+        <InstallDialog
+          install={state.install}
+          t={t}
+          onClose={props.closeInstall}
+          onEditSpec={props.editInstallSpec}
+          onRun={props.runInstall}
+          onCancel={props.cancelInstall}
+          onReconcile={props.reconcileInstall}
+          onToggleDetails={props.toggleInstallDetails}
+          onEnableNow={() => { setActivation(state.install.installed); props.enableInstalled() }}
+          onApproveBuilds={props.approveBuildsAndRetry}
+          onToggleRegistry={props.toggleRegistryOptions}
+          onChooseRegistry={props.chooseRegistry}
+          onChangeRegistry={props.changeRegistry}
+          onUseGithubMirror={props.useGithubMirror}
+        />
+      ) : null}
+      {!ownsShared || state.confirm === null
         ? null
         : (
           <ConfirmDialog

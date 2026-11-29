@@ -29,7 +29,7 @@ import { PluginManagerPage } from './PluginManagerPage.tsx'
 import { createPluginHeaderRef } from './header-scroll.ts'
 import { PluginRefreshToast, type PluginRefreshToastFace } from './PluginRefreshToast.tsx'
 import { PluginsPanelIcon } from './PluginsPanelIcon.tsx'
-import { PluginsManagerOutlet, PluginsSettingsEntry } from './PluginsManagerOutlet.tsx'
+import { PluginsPanelOutlet, PluginsSettingsEntry, PluginsSettingsOutlet } from './PluginsManagerOutlet.tsx'
 import { configLedgerSource } from './config-ledger.ts'
 import { tabLedgerSource } from './tab-ledger.ts'
 import { PluginManagerController } from './manager-store.ts'
@@ -129,7 +129,7 @@ export function apply(ctx: ClientContext): void {
         dismissNotice: face.dismissNotice,
       }),
     }, PluginRefreshToast))
-    // The page is one Factory with one navigation store, rendered by the sidebar panel and by Settings alike.
+    // The page is one Factory rendered by the sidebar panel and by Settings; its one store keeps each position's navigation.
     const handle = createNavigationStore(), instance = handle.create()
     const store: typeof handle = { ...handle, create: () => instance }
     yield ctx.slots.registerFactory({
@@ -165,23 +165,22 @@ export function apply(ctx: ClientContext): void {
     yield ctx.slots.inject('settings.page', () => ctx.slots.register({
       name: 'settings.page',
       key: PANEL_ID,
-    }, PluginsManagerOutlet))
+    }, PluginsSettingsOutlet))
     yield ctx.slots.inject('main', function* () {
-      yield ctx.slots.register({ name: 'main', key: PANEL_ID }, PluginsManagerOutlet)
+      yield ctx.slots.register({ name: 'main', key: PANEL_ID }, PluginsPanelOutlet)
       yield ctx.layout.panelInfo.subscribe(() => {
-        if (ctx.layout.panelInfo.getSnapshot().activePanelId !== PANEL_ID) instance.actions.setView({ kind: 'list' })
+        if (ctx.layout.panelInfo.getSnapshot().activePanelId !== PANEL_ID) instance.actions.setView('panel', { kind: 'list' })
       })
       const openList = (): void => {
         ctx.layout.selectPanel(PANEL_ID)
-        instance.actions.setTab('installed')
-        instance.actions.setView({ kind: 'list' })
+        instance.actions.reset('panel')
       }
       const disposeNavigation = ctx.reflect.provide('pluginNavigation', {
         openList,
         openBundle: (packageName: string) => {
           ctx.layout.selectPanel(PANEL_ID)
-          instance.actions.setTab('installed')
-          instance.actions.setView({ kind: 'package', name: packageName })
+          instance.actions.setTab('panel', 'installed')
+          instance.actions.setView('panel', { kind: 'package', name: packageName })
         },
       })
       yield () => { void disposeNavigation() }

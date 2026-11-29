@@ -23,7 +23,7 @@ import type { BundleInfo } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PluginManagerFace } from './manager-store.ts'
 import type { PluginHeaderLayoutFace } from './header-scroll.ts'
-import type { createNavigationStore } from './navigation-store.ts'
+import type { createNavigationStore, PluginsPosition } from './navigation-store.ts'
 import type { ClientSyncFace } from './PluginManagerPage.tsx'
 
 /** The face every Plugins page occurrence receives from the plugin manager. */
@@ -140,12 +140,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
     /**
      * The Plugins page, rendered by the sidebar's Plugins panel and by the
-     * Plugins section of Settings. Every occurrence shares one navigation
-     * store, so both show the same list, bundle, or tab. Declares the
-     * `plugins.*` slots below.
+     * Plugins section of Settings. Each `position` keeps its own list, bundle,
+     * and tab selection in the one navigation store; while the Settings
+     * occurrence is mounted, it alone shows the install, update, and confirm
+     * dialogs and notices. Declares the `plugins.*` slots below.
      */
     'plugins.manager': {
       scope: 'root'
+      props: { readonly position: PluginsPosition }
       store: ReturnType<typeof createNavigationStore>
       inject: PluginManagerPageInjected
       locale: 'pluginManager'

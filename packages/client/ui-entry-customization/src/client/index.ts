@@ -9,7 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { EntryMenuContent, type EntryMenuInjected, type EntryRegion } from './EntryMenuContent.tsx'
+import { EntryMenuContent, ViewMenuContent, type EntryMenuInjected, type EntryRegion } from './EntryMenuContent.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -23,7 +23,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 export const inject = ['slots', 'locale', 'uiWorkspace']
 
 /**
- * Register the same menu rows into each region's More menu.
+ * Register folded View rows into the Conversation More menu, and entry, discovery, and creation rows into the sidebar menus.
  * @param ctx - Browser context with slot, locale, and Workspace services, and the optional plugin navigation.
  */
 export function apply(ctx: Context): void {
@@ -56,9 +56,8 @@ export function apply(ctx: Context): void {
     inject: () => injected('sidebar'),
   }, EntryMenuContent))
   ctx.slots.inject('conversation.session.header.views.actions', () => ctx.slots.register({
-    name: 'conversation.session.header.views.actions', id: 'entry-customization', locale: 'entryCustomization',
-    inject: () => injected('conversation'),
-  }, EntryMenuContent))
+    name: 'conversation.session.header.views.actions', id: 'entry-customization',
+  }, ViewMenuContent))
   ctx.slots.inject('sidebar.right.tab.guide.actions', () => ctx.slots.register({
     name: 'sidebar.right.tab.guide.actions', id: 'entry-customization', locale: 'entryCustomization',
     inject: () => injected('rightbar'),

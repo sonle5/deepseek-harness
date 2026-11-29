@@ -10,7 +10,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
-import { EntryMenuContent } from '../src/client/EntryMenuContent.tsx'
+import { EntryMenuContent, ViewMenuContent } from '../src/client/EntryMenuContent.tsx'
 import { en } from '../src/client/locales.ts'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -45,8 +45,8 @@ function content(overrides: Partial<ContentProps> = {}) {
 }
 
 describe('More menu rows', () => {
-  it.each(['rightbar'] as const)('shows only discovery and creation in %s regardless of entries', (region) => {
-    const b = content({ region, entries: [
+  it('shows only discovery and creation in rightbar regardless of entries', () => {
+    const b = content({ region: 'rightbar', entries: [
       { id: 'notes', label: 'Notes', pinned: true, active: true },
       { id: 'tasks', label: 'Tasks', pinned: false },
     ] })
@@ -74,6 +74,17 @@ describe('More menu rows', () => {
     expect(b.onOpen).not.toHaveBeenCalled()
   })
 
+  it('marks the active unpinned sidebar entry with a check', () => {
+    const b = content({ entries: [
+      { id: 'notes', label: 'Notes', pinned: false, active: true },
+      { id: 'tasks', label: 'Tasks', pinned: false },
+    ] })
+    const current = b.view.getByRole('menuitem', { name: 'Notes' })
+    expect(current.getAttribute('aria-current')).toBe('page')
+    expect(current.querySelector('svg')?.previousElementSibling?.textContent).toBe('Notes')
+    expect(b.view.getByRole('menuitem', { name: 'Tasks' }).hasAttribute('aria-current')).toBe(false)
+  })
+
   it('returns focus to More after keyboard pinning without opening the entry', async () => {
     const b = content()
     b.view.unmount()
@@ -93,32 +104,21 @@ describe('More menu rows', () => {
     expect(b.onOpen).not.toHaveBeenCalled()
   })
 
-  it.each([true, false])('opens folded Views and marks the active View with plugin navigation present=%s', (browsable) => {
-    const b = content({ region: 'conversation',
-      usePluginNavigation: select => select(browsable),
-      entries: [
-        { id: 'notes', label: 'Notes', pinned: true, active: true },
-        { id: 'tasks', label: 'Tasks', pinned: true, active: false },
-      ],
-    })
-    expect(b.view.getAllByRole('menuitem').map(row => row.textContent))
-      .toEqual(['Notes', 'Tasks', ...(browsable ? ['Browse other plugins'] : []), 'Create your plugin'])
-    const currentRow = b.view.getByRole('menuitem', { name: 'Notes' })
+  it('opens folded Views, marks the active View, and offers no plugin actions', () => {
+    const callbacks = { onOpen: vi.fn<(id: string) => void>(), onDismiss: vi.fn<() => void>() }
+    const view = render(<div role="menu"><ViewMenuContent {...callbacks} entries={[
+      { id: 'notes', label: 'Notes', pinned: true, active: true },
+      { id: 'tasks', label: 'Tasks', pinned: true, active: false },
+    ]} /></div>)
+    expect(view.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['Notes', 'Tasks'])
+    const currentRow = view.getByRole('menuitem', { name: 'Notes' })
     expect(currentRow.getAttribute('aria-current')).toBe('page')
     expect(currentRow.querySelector('svg')?.previousElementSibling?.textContent).toBe('Notes')
-    expect(b.view.getByRole('menuitem', { name: 'Tasks' }).hasAttribute('aria-current')).toBe(false)
-    expect(b.view.getAllByRole('separator')).toHaveLength(1)
-    fireEvent.click(b.view.getByRole('menuitem', { name: 'Tasks' }))
-    expect(b.onOpen).toHaveBeenCalledExactlyOnceWith('tasks')
-    expect(b.onDismiss.mock.invocationCallOrder[0]).toBeLessThan(b.onOpen.mock.invocationCallOrder[0]!)
-    expect(b.onPinnedChange).not.toHaveBeenCalled()
-  })
-
-  it.each([true, false])('keeps actions unseparated for an empty roster with plugin navigation present=%s', (browsable) => {
-    const b = content({ region: 'conversation', entries: [], usePluginNavigation: select => select(browsable) })
-    expect(b.view.getAllByRole('menuitem').map(row => row.textContent))
-      .toEqual([...(browsable ? ['Browse other plugins'] : []), 'Create your plugin'])
-    expect(b.view.queryByRole('separator')).toBeNull()
+    expect(view.getByRole('menuitem', { name: 'Tasks' }).hasAttribute('aria-current')).toBe(false)
+    expect(view.queryByRole('separator')).toBeNull()
+    fireEvent.click(view.getByRole('menuitem', { name: 'Tasks' }))
+    expect(callbacks.onOpen).toHaveBeenCalledExactlyOnceWith('tasks')
+    expect(callbacks.onDismiss.mock.invocationCallOrder[0]).toBeLessThan(callbacks.onOpen.mock.invocationCallOrder[0]!)
   })
 
   it.each(['sidebar', 'rightbar'] as const)('keeps only creation in %s without plugin navigation', (region) => {
@@ -139,7 +139,7 @@ function Frame({ renderSlot }: PropsRenderSlots<Seats>) {
   return <>
     {SEATS.map(seat => <div key={seat} role="menu" aria-label={seat}>
       {renderSlot(seat, {
-        entries: seat === 'conversation.session.header.views.actions' ? [] : entries,
+        entries,
         onOpen: (id) => { setOpened(`${seat}:${id}`) },
         onPinnedChange: (_id, next) => { setPinned(next) },
         onDismiss: () => {},
@@ -203,14 +203,22 @@ describe('More menu registrations', () => {
 
   it('registers one row set per region and removes all of them when the plugin unloads', async () => {
     const b = await bench()
+    const rows = {
+      'sidebar.panellist.actions': ['Browse other plugins', 'Create your plugin'],
+      'conversation.session.header.views.actions': ['Notes'],
+      'sidebar.right.tab.guide.actions': ['Browse other plugins', 'Create your plugin'],
+    }
     for (const seat of SEATS) {
       expect(b.runtime.slots.entries(seat).map(entry => entry.options.id)).toEqual(['entry-customization'])
       expect(within(b.view.getByRole('menu', { name: seat })).getAllByRole('menuitem').map(row => row.textContent))
-        .toEqual(['Browse other plugins', 'Create your plugin'])
+        .toEqual(rows[seat])
     }
     const sidebar = within(b.view.getByRole('menu', { name: 'sidebar.panellist.actions' }))
     fireEvent.click(sidebar.getByRole('menuitem', { name: 'Browse other plugins' }))
     expect(b.openList).toHaveBeenCalledExactlyOnceWith()
+    fireEvent.click(within(b.view.getByRole('menu', { name: 'conversation.session.header.views.actions' }))
+      .getByRole('menuitem', { name: 'Notes' }))
+    expect(b.view.getByTestId('opened').textContent).toBe('conversation.session.header.views.actions:notes')
     await b.plugin.dispose()
     for (const seat of SEATS) {
       expect(b.runtime.slots.entries(seat)).toEqual([])
@@ -220,10 +228,8 @@ describe('More menu registrations', () => {
 
   it.each([
     ['en', 'sidebar.panellist.actions', 'Create a Nexus Superharness plugin with a left sidebar entry.'],
-    ['en', 'conversation.session.header.views.actions', 'Create a Nexus Superharness conversation view plugin.'],
     ['en', 'sidebar.right.tab.guide.actions', 'Create a Nexus Superharness plugin with a right sidebar entry.'],
     ['zh', 'sidebar.panellist.actions', '创建一个带左侧栏入口的 Nexus Superharness 插件。'],
-    ['zh', 'conversation.session.header.views.actions', '创建一个 Nexus Superharness 会话视图插件。'],
     ['zh', 'sidebar.right.tab.guide.actions', '创建一个带右侧栏入口的 Nexus Superharness 插件。'],
   ] as const)('starts an unsent %s Creator draft from %s', async (language, seat, prompt) => {
     const b = await bench(language)
@@ -236,7 +242,6 @@ describe('More menu registrations', () => {
 
   it.each([
     ['sidebar.panellist.actions', 'sidebar'],
-    ['conversation.session.header.views.actions', 'conversation'],
     ['sidebar.right.tab.guide.actions', 'rightbar'],
   ] as const)('reports both footer actions of %s as the %s region before acting', async (seat, region) => {
     const b = await bench()

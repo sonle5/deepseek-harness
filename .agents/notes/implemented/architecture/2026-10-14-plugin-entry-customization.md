@@ -12,11 +12,11 @@ The feature ships in `release/dsh-0.2.1` and is later merged back to master with
 
 ## Decision
 
-Each region keeps and persists its own list of unpinned entries and filters its own entry buttons with it. Each region draws its own More button, opens a menu with the shared `Menu` component, and renders its actions slot inside that menu. The default-loaded plugin package `ui-entry-customization` registers the same menu-content component into the three actions slots: the entry list with pin buttons, Browse other plugins, and Create your plugin. This follows the Plugins page's Add plugin menu, where the page draws the button and menu and `ui-agent-preset` adds Create plugin through `plugins.add.actions`. Entries cannot be reordered.
+Each region keeps and persists its own list of unpinned entries and filters its own entry buttons with it. Each region draws its own More button, opens a menu with the shared `Menu` component, and renders its actions slot inside that menu. The default-loaded plugin package `ui-entry-customization` registers the same menu-content component into the two sidebar actions slots: the entry list with pin buttons, Browse other plugins, and Create your plugin. Its Conversation registration lists only folded Views, and the Conversation header omits More while no View is folded, so the View switcher offers no plugin discovery. This follows the Plugins page's Add plugin menu, where the page draws the button and menu and `ui-agent-preset` adds Create plugin through `plugins.add.actions`. Entries cannot be reordered.
 
 ### User-visible behavior
 
-- The left sidebar, the Conversation header, and the right sidebar guide each have a More button. Its menu lists the region's customizable entries. Selecting an entry name opens the entry; its pin button shows or hides the entry in the region; the bottom of the menu has Browse other plugins (opens the Plugins main list) and Create your plugin (opens a new or reused blank Session with the Creator preset and fills in the region's prompt without sending it).
+- The left sidebar, the Conversation header, and the right sidebar guide each have a More button. Its menu lists the region's customizable entries. Selecting an entry name opens the entry; its pin button shows or hides the entry in the region; the bottom of the sidebar menus has Browse other plugins (opens the Plugins main list) and Create your plugin (opens a new or reused blank Session with the Creator preset and fills in the region's prompt without sending it).
 - Entries appear in registration order, as in the release; they cannot be reordered.
 - Default entries always show and never appear in the menu: Plugins in the left sidebar, Chat in the Conversation header, and Files in the right sidebar.
 - Pin state survives page reloads and is shared by every Session.
@@ -133,4 +133,4 @@ Right-sidebar ids use `kind` instead of `providerId`: when an extension takes ov
 - The actions slots sit inside the More menus, so other plugins can add menu items but cannot place arbitrary controls beside the entries.
 - The right-sidebar key reserves `sidebar.right.tab.guide.list`; a later list slot for guide entries must use that name for saved pin state to carry over.
 - When an extension takes over a kind and uses different guide entry ids, existing pin state does not match the new entries.
-- With the plugin loaded by default, Web goldens that record the left navigation, the Conversation header tab bar, or the right sidebar guide include a More button.
+- With the plugin loaded by default, Web goldens that record the left navigation or the right sidebar guide include a More button; Conversation header goldens include one only while a View is folded.

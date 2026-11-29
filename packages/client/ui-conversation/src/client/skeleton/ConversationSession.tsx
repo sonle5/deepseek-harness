@@ -255,7 +255,7 @@ export function ConversationSessionHeader({
               </button>
             ))}
           </div>
-          {hasEntryActions && (
+          {hasEntryActions && moreTabs.length > 0 && (
             <ViewsMoreMenu
               label={t('session.moreViews')}
               current={currentInMore}

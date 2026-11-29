@@ -8,7 +8,6 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More conversation views"
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
 - status: Completed
@@ -35,7 +34,6 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More conversation views"
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
 - status: Completed

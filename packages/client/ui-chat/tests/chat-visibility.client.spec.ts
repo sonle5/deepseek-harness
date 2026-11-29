@@ -68,7 +68,7 @@ it('hides system prompts but shows context injections', () => {
   expect(isVisibleChatNode(context(null))).toBe(true)
 })
 
-it.each(['runtime-context', 'time-context'])('hides the per-step %s snapshot', (kind) => {
+it.each(['runtime-context', 'time-context'])('hides the ambient %s snapshot', (kind) => {
   expect(isVisibleChatNode(context({ kind, form: 'snapshot', sections: [] }))).toBe(false)
 })
 

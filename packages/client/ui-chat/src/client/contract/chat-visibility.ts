@@ -1,7 +1,7 @@
 /** Chat-only row visibility; durable events and trajectory inspection remain intact. */
 import type { ChatNode } from './chat-nodes.ts'
 
-/** Message sources the harness injects into every step without a user action. */
+/** Ambient harness snapshots of runtime and clock state, added without a user action. */
 const AMBIENT_CONTEXT_SOURCES: ReadonlySet<string> = new Set(['runtime-context', 'time-context'])
 
 function isAmbientContext(source: unknown): boolean {

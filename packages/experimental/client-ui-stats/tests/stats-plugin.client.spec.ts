@@ -27,6 +27,7 @@ import type {
 import { TARGET } from '../src/client/stats-definition.ts'
 import { eventMetrics } from '../src/client/stats-event.ts'
 import { StatsView } from '../src/client/StatsView.tsx'
+import { countsSummary } from '../src/client/StatsTable.tsx'
 import {
   EMPTY_STATS_SNAPSHOT, statsViewDefinition, registerStatsConversationView,
 } from '../src/client/stats-snapshot-builder.ts'
@@ -538,8 +539,18 @@ describe('locale dictionaries', () => {
     expect(Object.keys(en).sort()).toEqual(Object.keys(zh).sort())
     expect(Object.values(en).every(value => value !== '')).toBe(true)
     expect(en['view.stats']).toBe('Statistics')
-    expect(en['summary']).toContain('{turns}')
     expect(en['loadOlder']).toBe('Load earlier')
+  })
+})
+
+describe('counts summary', () => {
+  it('selects the singular or plural turn and step forms by count', () => {
+    const tEn = makeTranslate(en)
+    expect(countsSummary(1, 1, tEn)).toBe('1 turn · 1 step')
+    expect(countsSummary(1, 2, tEn)).toBe('1 turn · 2 steps')
+    expect(countsSummary(2, 1, tEn)).toBe('2 turns · 1 step')
+    expect(countsSummary(0, 0, tEn)).toBe('0 turns · 0 steps')
+    expect(countsSummary(1, 3, makeTranslate(zh))).toBe('1 轮 · 3 步')
   })
 })
 

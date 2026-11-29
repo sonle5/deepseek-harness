@@ -16,9 +16,11 @@ function fixture() {
   trailing.append(label)
   row.append(tools, trailing)
   document.body.append(row)
-  const sizes = { row: 400, tools: 180, trailing: 220 }
+  const sizes = { row: 400, tools: 180, trailing: 220, permissionText: 0 }
   row.getBoundingClientRect = () => new DOMRect(0, 0, sizes.row, 36)
-  tools.getBoundingClientRect = () => new DOMRect(0, 0, tools.hidden ? 0 : sizes.tools, 28)
+  tools.getBoundingClientRect = () => new DOMRect(0, 0, tools.hidden
+    ? 0
+    : sizes.tools + (row.hasAttribute('data-permission-compact') ? 0 : sizes.permissionText), 28)
   trailing.getBoundingClientRect = () => new DOMRect(0, 0,
     row.hasAttribute('data-model-compact') ? 70 : sizes.trailing, 28)
   const observe = vi.fn()
@@ -48,6 +50,46 @@ describe('composer control row measurement', () => {
     expect(row.hasAttribute('data-model-compact')).toBe(false)
     sizes.row -= 0.25
     resize()
+    expect(row.hasAttribute('data-model-compact')).toBe(true)
+  })
+
+  it('collapses the permission text only when the collapsed model text still overflows', async () => {
+    const { row, tools, sizes, resize } = fixture()
+    expect(row.hasAttribute('data-permission-compact')).toBe(false)
+    sizes.permissionText = 140
+    tools.append('Workspace Write')
+    await Promise.resolve()
+    expect(row.hasAttribute('data-model-compact')).toBe(true)
+    expect(row.hasAttribute('data-permission-compact')).toBe(true)
+    sizes.row = 432
+    resize()
+    expect(row.hasAttribute('data-model-compact')).toBe(true)
+    expect(row.hasAttribute('data-permission-compact')).toBe(false)
+    sizes.row = 600
+    resize()
+    expect(row.hasAttribute('data-model-compact')).toBe(false)
+    expect(row.hasAttribute('data-permission-compact')).toBe(false)
+  })
+
+  it('keeps the collapse attributes untouched while a resize leaves the decision unchanged', async () => {
+    const { row, tools, sizes, resize } = fixture()
+    sizes.permissionText = 140
+    tools.append('Workspace Write')
+    await Promise.resolve()
+    const writes: string[] = []
+    const watch = new MutationObserver((records) => { writes.push(...records.map(record => record.attributeName!)) })
+    watch.observe(row, { attributes: true })
+    onTestFinished(() => { watch.disconnect() })
+    for (const width of [399, 396, 392]) {
+      sizes.row = width
+      resize()
+    }
+    await Promise.resolve()
+    expect(writes).toEqual([])
+    sizes.row = 432
+    resize()
+    await Promise.resolve()
+    expect(writes).toEqual(['data-permission-compact'])
     expect(row.hasAttribute('data-model-compact')).toBe(true)
   })
 

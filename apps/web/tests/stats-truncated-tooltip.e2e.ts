@@ -4,7 +4,7 @@ import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { createSystemMessage } from '@deepseek-ai/dsh-llm'
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
-import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole, webSnapshotMode, type WebScaffold } from './scaffold.ts'
 import { newEnglishPage, saveFailureShot } from './support.ts'
 
@@ -92,7 +92,15 @@ describe('web e2e: truncated composer statistics', () => {
     const cut = () => label.evaluate(element => element.scrollWidth > element.clientWidth)
     expect(await cut()).toBe(false)
 
+    // A narrow composer moves the reading whole onto its own dock row.
     await page.setViewportSize({ width: 334, height: 900 })
+    await expect.poll(() => usagePill.evaluate(element => element.getBoundingClientRect().width)).toBeLessThan(300)
+    expect(await cut()).toBe(false)
+    // Only a dock narrower than one whole reading cuts it off.
+    const squeeze = await page.addStyleTag({ content: '[data-composer-dock] { max-width: 120px !important; }' })
+    onTestFinished(async () => {
+      await squeeze.evaluate((node) => { node.parentNode?.removeChild(node) })
+    })
     await expect.poll(cut).toBe(true)
     await usagePill.hover()
     await expect.poll(() => tooltip.textContent()).toBe(USAGE_READING)

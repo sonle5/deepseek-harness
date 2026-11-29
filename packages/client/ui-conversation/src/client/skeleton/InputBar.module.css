@@ -10,17 +10,21 @@
   padding: 0 var(--dsh-composer-side-clearance) 4px;
 }
 
-/* The dock reserves one statistics row before its readings arrive, so the
-   projections landing never change the composer height, and the hero card
-   sits where the first message leaves it. The row height matches the
-   readings: a 20px secondary line plus 1px block padding (ui-chat StatsPills
-   `.pill`, ContextMeter `.trigger`). A minimum, not a fixed height, so taller
-   readings still size the row. */
+/* The dock reserves one statistics row before its readings arrive, so
+   readings that fit on one row never change the composer height when the
+   projections land, and the hero card sits where the first message leaves
+   it. The row height matches the readings: a 20px secondary line plus 1px
+   block padding (ui-chat StatsPills `.pill`, ContextMeter `.trigger`). A
+   minimum, not a fixed height, so taller or wrapped readings still size the
+   dock. */
 .dock {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  /* Readings that cannot share the card's width move to another row whole
+     instead of shrinking into an ellipsis. */
+  gap: 0 12px;
   max-width: 100%;
   min-height: calc(22px + var(--dsh-content-font-delta-secondary, 0px));
   padding-top: 4px;
@@ -254,16 +258,17 @@
   gap: 12px;
   padding: 4px 8px 8px;
   min-width: 0;
-  /* Size container so the chips inside can collapse to icon-only when the
-     card runs out of row width (PermissionSelect @container rule). Anonymous
-     on purpose: CSS modules hash container-name per module, so a name declared
-     here can never match a query in another module's sheet. */
+  /* Size container for the compact gaps below. */
   container-type: inline-size;
 }
 
 .row[data-model-compact] {
   --dsh-composer-model-text-display: none;
   --dsh-composer-model-icon-display: block;
+}
+
+.row[data-permission-compact] {
+  --dsh-composer-permission-text-display: none;
 }
 
 .tools,

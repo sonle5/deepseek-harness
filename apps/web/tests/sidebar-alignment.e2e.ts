@@ -188,7 +188,7 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
     expect(tripwire.warnings).toEqual([])
   })
 
-  it.each(['Search sessions', 'View options', 'Add workspace'])('keeps the %s tooltip visible across its full bounds', async (name) => {
+  it.each(['Search sessions', 'View options', 'Add project'])('keeps the %s tooltip visible across its full bounds', async (name) => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-toolbar-tooltip'))
     const trigger = page.getByRole('button', { name, exact: true })
     await trigger.hover()
@@ -543,10 +543,18 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
         const newSession = document.querySelector(collapsed ? 'button[class*="newSession"]' : '[class*="newSessionRow"]')
         if (newSession === null) throw new Error('New session reference is missing')
         const reference = newSession.getBoundingClientRect()
-        const footer = element.closest('[class*="footArea"]')?.getBoundingClientRect()
+        const footArea = element.closest('[class*="footArea"]')
+        const footer = footArea?.getBoundingClientRect()
         if (footer === undefined) throw new Error('Account footer is missing')
+        // Wide, the Settings button beside the launcher closes the foot row at the reference's right edge.
+        const settings = footArea?.querySelector('button[aria-label="Settings"]') ?? null
+        if (!collapsed && settings === null) throw new Error('Settings button is missing')
+        const settingsRect = collapsed ? undefined : settings?.getBoundingClientRect()
         return {
           height: button.height, width: button.width,
+          ...(settingsRect === undefined ? {} : {
+            settingsWidth: settingsRect.width, settingsRightOffset: settingsRect.right - reference.right,
+          }),
           footerCenterOffset: (button.left + button.right - footer.left - footer.right) / 2,
           leftOffset: button.left - reference.left, rightOffset: button.right - reference.right,
           paintedLeftOffset: button.left + Number.parseFloat(style.borderLeftWidth) - reference.left,
@@ -556,9 +564,11 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
       const wide = await measure()
       expect(wide.height).toBe(signedIn ? 44 : 32)
       expect(wide.leftOffset).toBe(signedIn ? -2 : -4)
-      expect(wide.rightOffset).toBe(signedIn ? 2 : 4)
       expect(wide.paintedLeftOffset).toBe(signedIn ? -2 : -1)
-      expect(wide.paintedRightOffset).toBe(signedIn ? 2 : 1)
+      // The 32px Settings button and its 4px gap take the end of the row the launcher used to fill.
+      expect(wide.settingsWidth).toBe(32)
+      expect(wide.settingsRightOffset).toBe(signedIn ? 2 : 4)
+      expect(wide.rightOffset).toBe((signedIn ? 2 : 4) - 36)
       await page.getByRole('button', { name: 'Collapse sidebar', exact: true }).click()
       await expect.poll(() => accountButton.getAttribute('data-collapsed')).toBe('true')
       await expect.poll(async () => {

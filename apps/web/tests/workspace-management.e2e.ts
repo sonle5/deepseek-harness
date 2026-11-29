@@ -285,7 +285,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     const dialog = page.getByRole('dialog', { name: 'Delete project' })
     await dialog.waitFor({ timeout: 10_000 })
     const copy = await dialog.textContent()
-    expect(copy).toContain('workspace list')
+    expect(copy).toContain('project list')
     expect(copy).toContain('folder and session logs will be kept')
     expect(copy).toContain('sessions will appear under Ungrouped')
     await dialog.getByRole('button', { name: 'Delete project' }).click()

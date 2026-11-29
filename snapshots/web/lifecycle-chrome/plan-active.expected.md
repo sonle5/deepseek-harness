@@ -2,7 +2,7 @@
 - button "Collapse sidebar"
 - button "Back"
 - button "Forward" [disabled]
-- button "New thread": New thread
+- button "New thread"
 - button "Search sessions"
 - navigation "Global panels":
   - button "Plugins"
@@ -15,7 +15,8 @@
 - tree "Sessions":
   - treeitem "workspace" [expanded]
   - treeitem "New thread" [selected]
-- button "Account menu": More
+- button "Account menu": Account
+- button "Settings"
 - banner:
   - button "Open right sidebar"
 - img "Nexus Superharness"

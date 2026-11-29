@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-entry-customization/README.md
 /:
-  en: 57416280d387ea2b
-  zh: f9b97e610116bf59
+  en: 30694512322a8c9b
+  zh: ad22fe5569c7ceef
 /deepseek-ai-dsh-client-ui-entry-customization:
   en: ab35194f4a9dafce
   zh: 7e9e57fde518c3d7
 /deepseek-ai-dsh-client-ui-entry-customization/summary:
-  en: 589199344fe3dd70
-  zh: e5e3003c5c4d9479
+  en: 66c02bf7fa002943
+  zh: 4971cda49fd0fac2
 /deepseek-ai-dsh-client-ui-entry-customization/table-of-contents:
   en: 76368b6b1da79c80
   zh: 52384aee991ac542
 /deepseek-ai-dsh-client-ui-entry-customization/use-this-package:
-  en: 38c78ee0aa7349e6
-  zh: 911a68fd90e71ae4
+  en: 9212713851f5fd58
+  zh: 423c79765bade0d8
 /deepseek-ai-dsh-client-ui-entry-customization/understand-the-implementation:
-  en: cbde7d9e17be4db1
-  zh: c768e2bdb98727ba
+  en: e6cd193c5c085021
+  zh: f77a0a131b555a31
 /deepseek-ai-dsh-client-ui-entry-customization/model-experience:
   en: b891f311c09d536f
   zh: 68c0f41fbfed0d73

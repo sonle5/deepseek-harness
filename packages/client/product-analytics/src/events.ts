@@ -63,7 +63,7 @@ export type SidebarAnalyticsEntry = 'new_session' | 'plugin' | 'cron' | 'more'
 export type SidebarAnalyticsPosition = 'sidebar' | 'sidebar_more' | 'titlebar'
 
 /** Entry-customization menu regions. */
-export type EntryAnalyticsRegion = 'sidebar' | 'conversation' | 'rightbar'
+export type EntryAnalyticsRegion = 'sidebar' | 'rightbar'
 
 /** Built-in presets, independent of localized names and custom preset identifiers. */
 export type AnalyticsPreset = 'creator' | 'ptc' | 'minimal' | 'standard'

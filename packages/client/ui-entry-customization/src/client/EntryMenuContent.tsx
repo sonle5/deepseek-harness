@@ -1,13 +1,14 @@
-/** Folded Conversation Views, plugin discovery while reachable, and creation. */
+/** More menu rows: folded Conversation Views, or region entries followed by plugin discovery and creation. */
 import {
   Button, IconCheckOutlineRegular, IconPinOutlineRegular, IconPluginPinwheelOutlineRegular, IconPlusOutlineRegular, MenuItemButton, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import css from './EntryMenu.module.css'
 
-/** Navigation region whose More menu hosts one registration. */
-export type EntryRegion = 'sidebar' | 'conversation' | 'rightbar'
+/** Navigation region whose More menu ends with plugin discovery and creation. */
+export type EntryRegion = 'sidebar' | 'rightbar'
 
 /** Region identity and footer actions injected into each registration. */
 export interface EntryMenuInjected {
@@ -23,41 +24,61 @@ export interface EntryMenuInjected {
   readonly createPlugin: () => void
 }
 
-// The three region owners declare the same fields; the sidebar's slot names them.
+/** A folded View row's fields; the Conversation header owns the list and the callbacks. */
+type ViewMenuContentProps = Pick<PropsRuntime<'conversation.session.header.views.actions'>, 'entries' | 'onOpen' | 'onDismiss'>
+
+/**
+ * Render the Views folded out of the Conversation header, marking the active one.
+ * @param props - Folded Views, selection, and dismissal from the header.
+ * @returns One menu row per folded View.
+ */
+export function ViewMenuContent({ entries, onOpen, onDismiss }: ViewMenuContentProps) {
+  return <>
+    {entries.map(entry => <MenuItemButton key={entry.id} current={entry.active === true}
+      onSelect={() => { onDismiss(); onOpen(entry.id) }}>
+      <span className={css.entryName}>
+        <span className={css.entryTitle}>{entry.label}</span>
+        {entry.active === true && <IconCheckOutlineRegular size={16} className={css.activeMark} />}
+      </span>
+    </MenuItemButton>)}
+  </>
+}
+
+// The two region owners declare the same fields; the sidebar's slot names them.
 type EntryMenuContentProps = PropsRuntime<'sidebar.panellist.actions'>
   & PropsRenderFactories & PropsLocale<'entryCustomization'> & InjectFace<EntryMenuInjected>
 
 /**
- * Render unpinned sidebar entries or folded Conversation Views, followed by discovery and Creator actions.
+ * Render unpinned sidebar entries, followed by discovery and Creator actions.
  * @param props - Owner dismissal callback, injected actions, and localized copy.
  * @returns Menu rows for the region's More menu.
  */
 export function EntryMenuContent({
   entries, onOpen, onPinnedChange, region, onDismiss, usePluginNavigation, browsePlugins, createPlugin, t, renderFactorySlot,
 }: EntryMenuContentProps) {
-  const moreEntries = region === 'sidebar' ? entries.filter(entry => !entry.pinned) : region === 'conversation' ? entries : []
+  const moreEntries = region === 'sidebar' ? entries.filter(entry => !entry.pinned) : []
   const browsable = usePluginNavigation(present => present)
   return <>
-    {moreEntries.map(entry => <div key={entry.id} className={region === 'sidebar' ? css.sidebarEntry : undefined}>
-      <MenuItemButton current={entry.active === true} icon={region === 'sidebar' ? (
+    {moreEntries.map(entry => <div key={entry.id} className={css.sidebarEntry}>
+      <MenuItemButton current={entry.active === true} icon={(
         <span className={css.entryIcon} aria-hidden="true">
           {renderFactorySlot('sidebar.panel.icon', { id: entry.id, size: 16, active: entry.active === true })}
         </span>
-      ) : undefined}
+      )}
       onSelect={() => { onDismiss(); onOpen(entry.id) }}>
         <span className={css.entryName}>
           <span className={css.entryTitle}>{entry.label}</span>
           {entry.active === true && <IconCheckOutlineRegular size={16} className={css.activeMark} />}
         </span>
       </MenuItemButton>
-      {region === 'sidebar' && <span className={css.pinAnchor}>
+      <span className={css.pinAnchor}>
         <Tooltip label={t('pinTooltip')} side="bottom" align="end" delayMs={500} portal>
           <Button size="sm" role="menuitem" className={css.pinButton} aria-label={t('pin', { name: entry.label })}
             onClick={() => { onDismiss(); onPinnedChange(entry.id, true) }}>
             <IconPinOutlineRegular size={14} />
           </Button>
         </Tooltip>
-      </span>}
+      </span>
     </div>)}
     {browsable && <MenuItemButton separatorBefore={moreEntries.length > 0} icon={<IconPluginPinwheelOutlineRegular size={16} />}
       onSelect={() => { onDismiss(); browsePlugins() }}>

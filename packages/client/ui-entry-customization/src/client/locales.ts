@@ -5,7 +5,6 @@ export const en = {
   install: 'Browse other plugins',
   create: 'Create your plugin',
   'createPrompt.sidebar': 'Create a Nexus Superharness plugin with a left sidebar entry.',
-  'createPrompt.conversation': 'Create a Nexus Superharness conversation view plugin.',
   'createPrompt.rightbar': 'Create a Nexus Superharness plugin with a right sidebar entry.',
 } as const
 
@@ -16,7 +15,6 @@ export const zh: Record<keyof typeof en, string> = {
   install: '浏览更多插件',
   create: '创建你的插件',
   'createPrompt.sidebar': '创建一个带左侧栏入口的 Nexus Superharness 插件。',
-  'createPrompt.conversation': '创建一个 Nexus Superharness 会话视图插件。',
   'createPrompt.rightbar': '创建一个带右侧栏入口的 Nexus Superharness 插件。',
 }
 
@@ -27,7 +25,6 @@ export const ja = {
   'install': '他のプラグインを探す',
   'create': 'プラグインを作成',
   'createPrompt.sidebar': '左サイドバーにエントリを持つ Nexus Superharness プラグインを作成します。',
-  'createPrompt.conversation': 'Nexus Superharness 会話ビュープラグインを作成します。',
   'createPrompt.rightbar': '右サイドバーにエントリを持つ Nexus Superharness プラグインを作成します。',
 } satisfies Record<keyof typeof en, string>
 
@@ -38,7 +35,6 @@ export const es = {
   install: 'Explorar otros complementos',
   create: 'Crea tu complemento',
   'createPrompt.sidebar': 'Cree un complemento Nexus Superharness con una entrada en la barra lateral izquierda.',
-  'createPrompt.conversation': 'Cree un complemento de vista de conversación Nexus Superharness.',
   'createPrompt.rightbar': 'Cree un complemento Nexus Superharness con una entrada en la barra lateral derecha.',
 } satisfies Record<keyof typeof en, string>
 
@@ -49,7 +45,6 @@ export const fr = {
   install: "Parcourir d'autres plugins",
   create: 'Créez votre plugin',
   'createPrompt.sidebar': 'Créez un plugin Nexus Superharness avec une entrée dans la barre latérale gauche.',
-  'createPrompt.conversation': "Créez un plugin d'affichage de conversation Nexus Superharness.",
   'createPrompt.rightbar': 'Créez un plugin Nexus Superharness avec une entrée dans la barre latérale droite.',
 } satisfies Record<keyof typeof en, string>
 
@@ -60,7 +55,6 @@ export const de = {
   install: 'Durchsuchen Sie andere Plugins',
   create: 'Erstellen Sie Ihr Plugin',
   'createPrompt.sidebar': 'Erstellen Sie ein Superharness-Plugin mit einem Eintrag in der linken Seitenleiste.',
-  'createPrompt.conversation': 'Erstellen Sie ein Superharness-Plugin für die Konversationsansicht.',
   'createPrompt.rightbar': 'Erstellen Sie ein Superharness-Plugin mit einem Eintrag in der rechten Seitenleiste.',
 } satisfies Record<keyof typeof en, string>
 
@@ -71,7 +65,6 @@ export const ru = {
   install: 'Просмотрите другие плагины',
   create: 'Создайте свой плагин',
   'createPrompt.sidebar': 'Создайте плагин Nexus Superharness с записью на левой боковой панели.',
-  'createPrompt.conversation': 'Создайте плагин просмотра диалога Nexus Superharness.',
   'createPrompt.rightbar': 'Создайте плагин Nexus Superharness с записью на правой боковой панели.',
 } satisfies Record<keyof typeof en, string>
 
@@ -82,6 +75,5 @@ export const pt = {
   install: 'Procure outros plug-ins',
   create: 'Crie seu plug-in',
   'createPrompt.sidebar': 'Crie um plug-in Nexus Superharness com uma entrada na barra lateral esquerda.',
-  'createPrompt.conversation': 'Crie um plug-in de visualização de conversa Nexus Superharness.',
   'createPrompt.rightbar': 'Crie um plug-in Nexus Superharness com uma entrada na barra lateral direita.',
 } satisfies Record<keyof typeof en, string>

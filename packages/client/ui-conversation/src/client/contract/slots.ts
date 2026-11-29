@@ -279,7 +279,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
       scope: 'session'
       owner: ConversationHeaderCornerOwnerProps
     }
-    /** Rows of the View tab row's More menu; the header shows More only while this list has registrations. */
+    /**
+     * Rows of the View tab row's More menu; the header shows More only while this list has registrations
+     * and a View is outside the header.
+     */
     'conversation.session.header.views.actions': { kind: 'list'; scope: 'root'; owner: ConversationViewActionsOwnerProps }
     /** Registered Conversation target Views, rendered one at a time. */
     'conversation.view': { kind: 'list'; scope: 'session'; owner: ConvViewOwnerProps }

@@ -33,6 +33,7 @@ import { ActivityPill, UsagePill } from '../src/client/chat/StatsPills.tsx'
 import { createFlowMotion, type InputFoldDriver } from '../src/client/chat/flow-motion.ts'
 import { CHAT_FLOW_INJECT, CHAT_NODE_INJECT } from '../src/client/apply.ts'
 import { UserContent } from '../src/client/chat/UserContent.tsx'
+import type { TurnErrorRowInjected } from '../src/client/chat/MessageItem.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-conversation/client' {
   interface ConversationTurnDataMap {
@@ -127,11 +128,34 @@ describe('Chat apply wiring', () => {
       expect(notice.getSnapshot()).toBeNull()
       // The turn-error row carries neither a transient notice nor a chain child.
       const row = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'turn-error')!
-      expect(row.inject).toBeUndefined()
       expect(row.children).toBeUndefined()
     } finally {
       await b.runtime.dispose()
     }
+  })
+
+  it('opens Settings › Models from the turn-error row only while the settings shell provides navigation', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const row = b.runtime.slots.entries('conversation.chat.node').find(entry => entry.options.key === 'turn-error')!
+    const inject: ((...args: never[]) => Record<string, unknown>) | undefined = row.inject
+    if (inject === undefined) throw new Error('ui-chat registered the turn-error row without an inject face')
+    const raw = inject()
+    const face: TurnErrorRowInjected = {
+      hooks: raw.hooks as TurnErrorRowInjected['hooks'],
+      openModelSettings: raw.openModelSettings as TurnErrorRowInjected['openModelSettings'],
+    }
+    expect(face.hooks.settingsNavigation.getSnapshot()).toBe(false)
+    face.openModelSettings()
+    const openSection = vi.fn<(sectionId: string) => void>()
+    const navigation = b.runtime.ctx.plugin({ apply: (ctx: import('@deepseek-ai/cordis').Context) => {
+      ctx.provide('settingsNavigation', { openSection })
+    } })
+    await vi.waitFor(() => { expect(face.hooks.settingsNavigation.getSnapshot()).toBe(true) })
+    face.openModelSettings()
+    expect(openSection).toHaveBeenCalledExactlyOnceWith('models')
+    await navigation.dispose()
+    await vi.waitFor(() => { expect(face.hooks.settingsNavigation.getSnapshot()).toBe(false) })
   })
 
   it('contributes Chat View, node renderers, and stats', async () => {

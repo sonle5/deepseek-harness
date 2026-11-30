@@ -195,10 +195,23 @@ describe('ui-settings-general shell', () => {
     uiWorkspace.registerHistoryView('settings', { open: { getSnapshot: () => false, subscribe: () => () => {} }, show: vi.fn(), hide: vi.fn() })()
   }, COLD_BOOT_TIMEOUT_MS)
 
+  it('provides settingsNavigation, which opens the shell at the requested section', async ({ start }) => {
+    const c = await start()
+    const shell = (c.ctx.slots.entries('sidebar.settings')[0]!.store as ReturnType<typeof createSettingsShellStore>).create()
+    c.ctx.get('settingsNavigation')!.openSection('models')
+    expect(shell.getSnapshot()).toEqual({ open: true, activeId: 'models' })
+  }, COLD_BOOT_TIMEOUT_MS)
+
+  withoutSettingsAccess('provides no settingsNavigation while the current Peer may not read the settings description', async ({ start }) => {
+    const c = await start()
+    expect(c.ctx.get('settingsNavigation')).toBeUndefined()
+  }, COLD_BOOT_TIMEOUT_MS)
+
   it('unregisters the shell and collapses every child slot when its row unloads', async ({ start }) => {
     const c = await start()
     await c.unload(SELF)
     await c.flush()
+    expect(c.ctx.get('settingsNavigation')).toBeUndefined()
     expect(c.ctx.slots.entries('sidebar.settings')).toHaveLength(0)
     for (const name of CHILD_NAMES) expect(c.ctx.slots.spec(name)).toBeUndefined()
   })

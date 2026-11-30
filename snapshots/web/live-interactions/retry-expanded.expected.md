@@ -11,7 +11,6 @@
 - button "Copy"
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
-- button "Injected context" [expanded]
 - group:
   - status: Retried model request (1/5) · {{duration}}
 - button "Analysis completed" [expanded]

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { findProductNameViolations, localeSources } from './verify-product-name.ts'
+import { findProductNameViolations, localeSources, skillFrontmatter, skillSources } from './verify-product-name.ts'
 
 const roots: string[] = []
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
@@ -63,4 +63,40 @@ it('discovers every locale owner form and skips tests, specs and build output', 
     writeFileSync(resolve(root, file), '')
   }
   expect(localeSources(root)).toEqual([...owners].sort())
+})
+
+it('rejects the upstream name in skill frontmatter and admits it in the skill body', () => {
+  const skill = [
+    '---',
+    'name: dsh-doc',
+    'description: Use when a task needs facts about DeepSeek Harness (DSH) itself.',
+    '---',
+    '',
+    '# Answer questions about DSH',
+  ].join('\n')
+  expect(findProductNameViolations('packages/preset/agent-preset/skills/dsh-doc/SKILL.md', skillFrontmatter(skill))).toEqual([
+    { file: 'packages/preset/agent-preset/skills/dsh-doc/SKILL.md', line: 3, text: 'DeepSeek Harness' },
+    { file: 'packages/preset/agent-preset/skills/dsh-doc/SKILL.md', line: 3, text: 'DSH' },
+  ])
+  expect(skillFrontmatter('# DSH without frontmatter')).toBe('')
+})
+
+it('discovers packaged skill entries and skips tests and build output', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-product-name-skills-'))
+  roots.push(root)
+  const owners = [
+    'packages/preset/agent-preset/skills/dsh-doc/SKILL.md',
+    'packages/skill/skill-office/assets/office/SKILL.md',
+  ]
+  const ignored = [
+    'packages/preset/agent-preset/skills/dsh-doc/references/SKILL-notes.md',
+    'packages/preset/agent-preset/tests/fixtures/skills/x/SKILL.md',
+    'packages/preset/agent-preset/lib/skills/dsh-doc/SKILL.md',
+    'packages/preset/agent-preset/src/skills/x/SKILL.md',
+  ]
+  for (const file of [...owners, ...ignored]) {
+    mkdirSync(dirname(resolve(root, file)), { recursive: true })
+    writeFileSync(resolve(root, file), '')
+  }
+  expect(skillSources(root)).toEqual([...owners].sort())
 })

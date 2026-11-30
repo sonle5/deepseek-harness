@@ -1,7 +1,7 @@
 /**
- * The shipped dsh-doc skill: it is the package's only skill, renders below the pruner threshold, and
- * names exactly the files it ships; its templates parse and show their detail documents, and it never
- * bans reading DSH sources. The Web preset e2e measures whole-reference reads.
+ * The shipped dsh-doc skill: it is the package's only skill, its description fits the catalog uncut, it
+ * renders below the pruner threshold, and names exactly the files it ships; its templates parse and show
+ * their detail documents, and it never bans reading DSH sources. The Web preset e2e measures whole-reference reads.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -25,6 +25,8 @@ const skills = fileURLToPath(new URL('../skills/', import.meta.url))
  * code points; a skill result below it reaches the model intact.
  */
 const PRUNER_THRESHOLD_CHARS = 8192
+/** `dsh-tool-skill` shortens a catalog description above its default `catalogDescriptionMaxLength` of 500 characters. */
+const CATALOG_DESCRIPTION_MAX_LENGTH = 500
 /** Fixture read budget, independent of Plugin Manager deployment limits. */
 const TEST_DOCUMENT_MAX_BYTES = 1 << 20
 
@@ -58,6 +60,13 @@ describe('the shipped dsh-doc skill', () => {
     const ctx = await loadRoot(skills, test)
     expect((await ctx.skills.list()).map(entry => entry.name)).toEqual(['dsh-doc'])
     expect((await ctx.skills.get('dsh-doc'))?.content).toBe(body('dsh-doc').trim())
+  })
+
+  it('keeps its catalog description whole within the default catalog length', async (test) => {
+    const ctx = await loadRoot(skills, test)
+    const description = (await ctx.skills.get('dsh-doc'))?.description ?? ''
+    expect(description).toMatch(/Nexus Superharness/u)
+    expect(description.replaceAll(/\s+/gu, ' ').trim().length).toBeLessThanOrEqual(CATALOG_DESCRIPTION_MAX_LENGTH)
   })
 
   it('leaves repository skills without a second dsh-doc and wraps the packaged tool-design reference', async (test) => {

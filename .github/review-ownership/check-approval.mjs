@@ -383,7 +383,7 @@ export async function publishApprovalPhase({ event, api, checkApi = api, checkAp
 /**
  * Resolve the reviewed pull request from a completed run of the review-event workflow file.
  * @param {{event: unknown, api: (path: string, options?: {method?: string, body?: unknown}) => Promise<unknown>}} options Trusted workflow inputs.
- * @returns {Promise<Record<string, unknown> | null>} Event with a current pull request, or null after the PR closes or its head changes.
+ * @returns {Promise<Record<string, unknown> | null>} Event with a current pull request, or null after the PR closes unmerged or its head changes; a PR merged at the reviewed head is still evaluated.
  */
 export async function approvalEventFromWorkflowRun({ event, api }) {
   const repository = repositoryFromEvent(event)
@@ -405,7 +405,8 @@ export async function approvalEventFromWorkflowRun({ event, api }) {
   const pull = await api(`/repos/${repository}/pulls/${pullNumber}`)
   if (!isRecord(pull) || !isRecord(pull.head)) throw new Error(`pull request #${pullNumber} response is invalid`)
   if (!['open', 'closed'].includes(pull.state)) throw new Error('pull request has an invalid state')
-  if (pull.state === 'closed' || pull.head.sha !== expectedHeadSha) return null
+  // Auto-merge can merge the reviewed head before this run starts; its status still needs the review's decision.
+  if ((pull.state === 'closed' && pull.merged !== true) || pull.head.sha !== expectedHeadSha) return null
   return { ...event, pull_request: pull }
 }
 

@@ -72,6 +72,13 @@ function automaticSource(slots: SlotRegistry): ObservableSnapshot<boolean> {
   return (entry.inject as () => { hooks: { automatic: ObservableSnapshot<boolean> } })().hooks.automatic
 }
 
+/** Whether the Models section and the onboarding step hide developer details, in that order. */
+function hideDeveloperDetailsOf(slots: SlotRegistry): boolean[] {
+  const section = slots.entries('settings.section').find(candidate => candidate.options.id === 'models')!
+  const onboarding = slots.entries('settings.onboarding').find(candidate => candidate.options.id === 'deepseek-official')!
+  return [section, onboarding].map(entry => (entry.inject as () => { hideDeveloperDetails: boolean })().hideDeveloperDetails)
+}
+
 describe('ui-settings-models apply', () => {
   it('declares a live credential-onboarding switch without Host behavior', () => {
     expect(hostPlugin.Config({}).credentialOnboarding.get()).toBe(true)
@@ -106,6 +113,7 @@ describe('ui-settings-models apply', () => {
       await ctx.plugin({ inject: [...inject], apply }, { credentialOnboarding: ref }).await()
       const source = automaticSource(slots)
       expect(source.getSnapshot()).toBe(true)
+      expect(hideDeveloperDetailsOf(slots)).toEqual([false, false])
       const listener = vi.fn()
       const unsubscribe = source.subscribe(listener)
       value.set(false)
@@ -125,6 +133,7 @@ describe('ui-settings-models apply', () => {
       await ctx.plugin({ inject: [...inject], apply }, syncedConfig({ credentialOnboarding: true })).await()
       expect(slots.entries('settings.onboarding').map(entry => entry.options.id)).toEqual(['deepseek-official'])
       expect(automaticSource(slots).getSnapshot()).toBe(false)
+      expect(hideDeveloperDetailsOf(slots)).toEqual([true, true])
     } finally {
       await ctx.fiber.dispose()
     }

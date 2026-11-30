@@ -277,7 +277,8 @@ function piAiNamespaceWith(provider: string, profile: { [key: string]: JsonValue
 function renderPiAiEditor(
   provider: string,
   namespace: SettingsNamespaceView,
-  facts: Pick<ProviderEditorProps, 'defaultBaseURL' | 'baseURLEnv' | 'nativeAuth' | 'credential' | 'credentialChecks'> = {},
+  facts: Pick<ProviderEditorProps,
+    'defaultBaseURL' | 'baseURLEnv' | 'nativeAuth' | 'credential' | 'credentialChecks' | 'hideDeveloperDetails'> = {},
 ): void {
   render(<ProviderEditor provider={provider} displayName={provider}
     namespace={namespace} settingsPath={['providers', provider]} schema={settingsSchema}
@@ -314,7 +315,7 @@ function cardSeatCalls(
     ])
 }
 
-async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
+async function mountFace(scripted: ReturnType<typeof scriptedFace>, hideDeveloperDetails?: boolean) {
   const { face, update, mutate, set, unset } = scripted
   const ctx = ctxWith(face)
   const mirror = new SettingsDescribeMirror(ctx)
@@ -328,6 +329,7 @@ async function mountFace(scripted: ReturnType<typeof scriptedFace>) {
     schema: settingsSchema,
     t,
     renderSlot: renderSlot as unknown as ModelsSectionProps['renderSlot'],
+    ...hideDeveloperDetails === undefined ? {} : { hideDeveloperDetails },
   }
   const view = render(<ModelsSection {...injected} />)
   return { view, ctx, face, update, mutate, set, unset, controller, mirror, renderSlot }
@@ -341,13 +343,13 @@ async function mountSection(overrides: Parameters<typeof scriptedFace>[0] = {}) 
  * Mount for a user who cannot reach any provider yet: no credential is stored
  * anywhere, so the whole-section DeepSeek route owns the first-run setup card.
  */
-async function mountFirstRun(overrides: Parameters<typeof scriptedFace>[0] = {}) {
+async function mountFirstRun(overrides: Parameters<typeof scriptedFace>[0] = {}, hideDeveloperDetails?: boolean) {
   const scripted = scriptedFace(overrides)
   scripted.face.credentials.describe.mockImplementation((refs: string[]) =>
     Promise.resolve(remoteOk(
       Object.fromEntries(refs.map(ref => [ref, { configured: false, writable: true }])),
     )))
-  return mountFace(scripted)
+  return mountFace(scripted, hideDeveloperDetails)
 }
 
 /**
@@ -728,6 +730,34 @@ describe('ModelsSection', () => {
     expect(screen.getByText(en.add)).toBeTruthy()
   })
 
+  it('keeps variable names and route ids out of the desktop render until the help is opened', async () => {
+    const { view } = await mountFirstRun({}, true)
+    const visible = (): string => view.container.textContent
+    expect(screen.getByText('DeepSeek')).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>(en.keyInput).placeholder).toBe(en.keyPlaceholder)
+    expect(screen.getByText(en.keyMissing)).toBeTruthy()
+    fireEvent.click(screen.getByText(en.customized))
+    expect(screen.getByLabelText<HTMLInputElement>(en.baseUrl).placeholder).toBe(en.deepSeekBaseUrlDefault)
+    const attributes = [...view.container.querySelectorAll('[placeholder], [aria-label], [title]')]
+      .flatMap(element => ['placeholder', 'aria-label', 'title'].map(name => element.getAttribute(name) ?? ''))
+    for (const text of [visible(), ...attributes]) {
+      expect(text).not.toContain('DEEPSEEK_API_KEY')
+      expect(text).not.toContain('deepseek-official')
+      expect(text).not.toContain('.env')
+    }
+    // The explicit disclosure still names the variable and fallback order.
+    expect(authHelpText()).toContain('DEEPSEEK_API_KEY')
+  })
+
+  it('names desktop rows and the add card without route ids', async () => {
+    const { view } = await mountFace(scriptedFace(), true)
+    fireEvent.click(screen.getByRole('button', { name: providerCopy(en.editProvider, DEEPSEEK_TARGET, false) }))
+    expect(screen.getByLabelText<HTMLInputElement>(en.keyInput).placeholder).toBe(en.keyPlaceholder)
+    fireEvent.click(screen.getByText(en.add))
+    expect(screen.getByLabelText<HTMLInputElement>(en.keyInput).placeholder).toBe(en.keyPlaceholder)
+    expect(view.container.textContent).not.toContain('deepseek-official')
+  })
+
   it('leaves the unkeyed provider a plain row once another provider is usable', async () => {
     await mountSection()
     // openai's key is stored, so the user is not blocked and nothing on the
@@ -817,6 +847,8 @@ describe('ModelsSection', () => {
     expect(providerTargetLabel(target)).toBe('DeepSeek (deepseek-official)')
     expect(providerCopy(en.deleteTitle, target)).toBe('Delete DeepSeek (deepseek-official)?')
     expect(providerTargetLabel(OPENAI_TARGET)).toBe('openai')
+    expect(providerTargetLabel(target, false)).toBe('DeepSeek')
+    expect(providerCopy(en.deleteTitle, target, false)).toBe('Delete DeepSeek?')
   })
 
   it('names only changed fields instead of rebuilding the section', () => {
@@ -2617,6 +2649,38 @@ it.each([true, false, undefined])('shows the confirmed fallback state without as
   fireEvent.change(input, { target: { value: 'new-key' } })
   expect(screen.queryByText(hint)).toBeNull()
   expect(input.getAttribute('aria-describedby')).toBeNull()
+})
+
+it.each([
+  [true, en.keyEnvironmentDetected],
+  [false, en.keyMissing],
+  [undefined, en.keyFallbackUnchecked],
+])('states the environment fallback in plain words on desktop: %s', (configured, hint) => {
+  renderPiAiEditor('azure', wireNamespaces().find(view => view.ns === 'llm-pi-ai')!, {
+    nativeAuth: { env: ['AZURE_OPENAI_API_KEY'], oauth: false },
+    baseURLEnv: ['AZURE_OPENAI_BASE_URL'],
+    hideDeveloperDetails: true,
+    ...configured === undefined ? {} : { credentialChecks: { AZURE_OPENAI_API_KEY: { configured, writable: true } } },
+  })
+  const input = screen.getByLabelText<HTMLInputElement>(en.keyInput)
+  expect(input.placeholder).toBe(en.keyPlaceholder)
+  expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toBe(hint)
+  fireEvent.click(screen.getByText(en.customized))
+  expect(screen.getByLabelText<HTMLInputElement>(en.baseUrl).getAttribute('aria-describedby')).toBeNull()
+  expect(document.body.textContent).not.toMatch(/AZURE_OPENAI/)
+  expect(authHelpText()).toContain('AZURE_OPENAI_API_KEY')
+})
+
+it('stages a saved-key removal on desktop without naming the environment variable', () => {
+  renderPiAiEditor('openai', wireNamespaces().find(view => view.ns === 'llm-pi-ai')!, {
+    nativeAuth: { env: ['OPENAI_API_KEY'], oauth: false },
+    credentialChecks: { OPENAI_API_KEY: { configured: true, source: 'file', masked: '••••', writable: true } },
+    hideDeveloperDetails: true,
+  })
+  const input = screen.getByLabelText<HTMLInputElement>(en.keyInput)
+  fireEvent.keyDown(input, { key: 'Backspace' })
+  expect(screen.getByText(en.keyRemovePending)).toBeTruthy()
+  expect(document.body.textContent).not.toContain('OPENAI_API_KEY')
 })
 
 it('checks all native fallback names and displays a later configured source', () => {

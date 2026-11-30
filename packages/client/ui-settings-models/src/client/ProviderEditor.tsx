@@ -59,6 +59,12 @@ export interface ProviderEditorProps {
   /** Hide the title row (the add card renders its own provider select). */
   hideTitle?: boolean
   /**
+   * Keep route ids and environment-variable names out of the card's default
+   * view, as the desktop app does; the authentication help tooltip still
+   * discloses them on request.
+   */
+  hideDeveloperDetails?: boolean
+  /**
    * Whether the adapter reports this route as hand-declared — absent from its
    * installed catalog. Such a route carries its own wire protocol, chosen when
    * it was created and editable here for the same reason; a catalog route's
@@ -419,8 +425,10 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     const defaultInput = schema.getPath(fallback, ['defaultInput'])
     const baseURL = stringAt(fallback, 'baseURL') ?? props.defaultBaseURL
     const endpointEnv = props.baseURLEnv ?? []
+    const developerDetails = props.hideDeveloperDetails !== true
     const endpointHint = family === 'deepseek' ? t('deepSeekEndpointHint')
-      : baseURL === undefined && endpointEnv.length > 0 ? t('baseUrlEnvironment').replace('{env}', () => endpointEnv.join(', ')) : undefined
+      : developerDetails && baseURL === undefined && endpointEnv.length > 0
+        ? t('baseUrlEnvironment').replace('{env}', () => endpointEnv.join(', ')) : undefined
     // A named reference is the only credential the adapter reads for this
     // route. Without one, a catalog route authenticates the way the directory
     // reports, and a declared route sends no key at all.
@@ -445,14 +453,16 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
       ? undefined
       : keyText.length > 0 ? savedCredential ? t('keyReplacePending') : undefined
         : keyRemoval !== undefined ? keyRemoval.removed === true ? t('keyRemoveApplied')
-          : keyHint === undefined ? t('keyRemovePending')
+          : keyHint === undefined || !developerDetails ? t('keyRemovePending')
             : t('keyRemovePendingEnvironment').replace('{hint}', () => keyHint)
           : keyHint === undefined ? undefined
             : savedCredential
               ? t('keySaved')
-              : t(detectedRef === undefined ? missingRefs ? 'keyFallbackMissing' : 'keyFallbackUnchecked'
-                : detectedVisibleRef === undefined ? 'keyFallbackDetectedHidden' : 'keyFallbackDetected')
-                .replace('{hint}', () => detectedVisibleRef ?? keyHint)
+              : !developerDetails
+                ? t(detectedRef !== undefined ? 'keyEnvironmentDetected' : missingRefs ? 'keyMissing' : 'keyFallbackUnchecked')
+                : t(detectedRef === undefined ? missingRefs ? 'keyFallbackMissing' : 'keyFallbackUnchecked'
+                  : detectedVisibleRef === undefined ? 'keyFallbackDetectedHidden' : 'keyFallbackDetected')
+                  .replace('{hint}', () => detectedVisibleRef ?? keyHint)
     const keyHelp = visibleRefs.length === 0
       ? undefined
       : t('keyHelp').replace('{env}', () => visibleRefs.join(' / '))
@@ -463,7 +473,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     )
     // A provider with no native key authentication has no key for this field to store.
     const keylessNativeAuth = nativeAuth?.env.length === 0 && nativeAuth.oauth
-    const keyPlaceholder = keyHint === undefined || props.credentialRequired === true
+    const keyPlaceholder = keyHint === undefined || props.credentialRequired === true || !developerDetails
       ? t('keyPlaceholder')
       : t('keyPlaceholderFallback').replace('{hint}', () => keyHint)
     /** What both family editors take: the rows, whose layer owns them, and the two writes. */
@@ -556,7 +566,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
                 type="text"
                 value={stringAt(draft, 'baseURL') ?? ''}
                 placeholder={family === 'deepseek'
-                  ? t('deepSeekBaseUrl')
+                  ? t(developerDetails ? 'deepSeekBaseUrl' : 'deepSeekBaseUrlDefault')
                   : baseURL === undefined ? t(endpointEnv.length > 0 ? 'baseUrlConfigured' : 'baseUrlDefault')
                     : t('baseUrlPlaceholder').replace('{url}', () => baseURL)}
                 aria-describedby={endpointHint === undefined ? undefined : `${props.provider}-endpoint-hint`}
@@ -650,7 +660,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
         : (
           <div className={styles['editorHeader']}>
             <span className={styles['editorTitle']}>{props.displayName}</span>
-            {props.provider !== props.displayName
+            {props.provider !== props.displayName && props.hideDeveloperDetails !== true
               ? <span className={styles['editorRoute']}>{props.provider}</span>
               : null}
           </div>

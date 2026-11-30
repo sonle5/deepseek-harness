@@ -12,6 +12,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [master, develop]
+  # Loop merges use GITHUB_TOKEN and push no workflow; Parity loop dispatches
+  # this event for them (see parity-loop.yml).
+  repository_dispatch:
+    types: [loop-merged]
   workflow_dispatch:
 
 permissions:
@@ -36,7 +40,7 @@ jobs:
         || vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
         && github.repository == 'deepseek-harness/deepseek-harness'
         && github.actor != 'dependabot[bot]'
-        && ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'))
+        && (((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'))
           || (github.event_name == 'pull_request'
             && github.event.pull_request.head.repo.full_name == github.repository
             && github.event.pull_request.head.repo.fork == false
@@ -106,7 +110,7 @@ jobs:
       ${{ vars.DSH_CI_FAILOVER_LINUX == 'selfhosted'
         && github.repository == 'deepseek-harness/deepseek-harness'
         && github.actor != 'dependabot[bot]'
-        && ((github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'))
+        && (((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'))
           || (github.event_name == 'pull_request'
             && github.event.pull_request.head.repo.full_name == github.repository
             && github.event.pull_request.head.repo.fork == false

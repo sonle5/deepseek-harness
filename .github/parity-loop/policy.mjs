@@ -359,6 +359,31 @@ export function issuesToClose({ repository, pull, now }) {
 }
 
 /**
+ * `repository_dispatch` type that starts the post-merge workflows for a loop
+ * merge, which as a `GITHUB_TOKEN` merge starts no `push` workflow.
+ */
+export const LOOP_MERGED_EVENT = 'loop-merged'
+
+/**
+ * Choose the loop merge whose post-merge workflows still need a dispatch.
+ *
+ * A `repository_dispatch` run checks out the target branch's current head, so
+ * only a loop merge that is still that head qualifies, and a head that already
+ * has a dispatch run gets no second one. A newer push replaces the head and
+ * starts its own `push` workflows.
+ * @param {object} input Target branch head and recent merges.
+ * @param {string} input.head Commit SHA of the target branch head.
+ * @param {readonly {number: number, mergedBy: string|null, mergeCommit: string|null}[]} input.pulls
+ *   Merged pull requests into the target branch.
+ * @param {boolean} input.dispatched Whether a dispatch run for `head` already exists.
+ * @returns {number|null} Number of the pull request to dispatch for, or null.
+ */
+export function loopMergeToDispatch({ head, pulls, dispatched }) {
+  if (dispatched) return null
+  return pulls.find(pull => pull.mergedBy === LOOP_MERGER && pull.mergeCommit === head)?.number ?? null
+}
+
+/**
  * Read the reviewed pull request's number from a `workflow_run` event of the
  * `weighted-approval-review-event` workflow, whose run name is
  * `weighted-approval-review-event:<number>`.

@@ -13,6 +13,7 @@ import {
   failingChecksComment,
   GATING_CHECKS,
   issuesToClose,
+  loopMergeToDispatch,
   latestVerdicts,
   LOOP_MERGER,
   missingEvidenceWarning,
@@ -467,4 +468,17 @@ test('the reviewed pull request is read only from a review-event run name', () =
   assert.equal(reviewedPullNumber(run('weighted-approval-review-event:0')), null)
   assert.equal(reviewedPullNumber(run('weighted-approval-review-event:26 extra')), null)
   assert.equal(reviewedPullNumber({ pull_request: { number: 26 } }), null)
+})
+
+test('only a loop merge that is still the branch head gets one post-merge dispatch', () => {
+  const pulls = [
+    { number: 3, mergedBy: 'sonle5', mergeCommit: 'c3' },
+    { number: 2, mergedBy: 'github-actions', mergeCommit: 'c2' },
+  ]
+  assert.equal(loopMergeToDispatch({ head: 'c2', pulls, dispatched: false }), 2)
+  assert.equal(loopMergeToDispatch({ head: 'c2', pulls, dispatched: true }), null)
+  // A person's merge pushes and starts its own workflows.
+  assert.equal(loopMergeToDispatch({ head: 'c3', pulls, dispatched: false }), null)
+  // A newer push replaced the loop merge as head.
+  assert.equal(loopMergeToDispatch({ head: 'c4', pulls, dispatched: false }), null)
 })

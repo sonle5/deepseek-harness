@@ -11,6 +11,10 @@ name: Sandbox
 on:
   push:
     branches: [master, develop]
+  # Loop merges use GITHUB_TOKEN and push no workflow; Parity loop dispatches
+  # this event for them (see parity-loop.yml).
+  repository_dispatch:
+    types: [loop-merged]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -147,7 +151,7 @@ jobs:
     name: unit tests (darwin parity)
     runs-on: >-
       ${{ vars.DSH_CI_MACOS == 'selfhosted'
-          && github.event_name == 'push'
+          && (github.event_name == 'push' || github.event_name == 'repository_dispatch')
           && github.actor != 'dependabot[bot]'
           && fromJSON('["self-hosted", "macOS", "ARM64"]')
           || 'macos-latest' }}

@@ -3,6 +3,10 @@ name: CI master
 on:
   push:
     branches: [master, develop]
+  # Loop merges use GITHUB_TOKEN and push no workflow; Parity loop dispatches
+  # this event for them (see parity-loop.yml).
+  repository_dispatch:
+    types: [loop-merged]
   workflow_dispatch:
     inputs:
       suite:
@@ -41,7 +45,7 @@ jobs:
 
   # These native runtime carriers are post-merge checks; release keeps all targets.
   python-runtime:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+    if: (github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
     name: python runtime / macOS and Linux ARM64
     uses: ./.github/workflows/build-exe-for-python-sdk.yml
     with:
@@ -51,9 +55,9 @@ jobs:
       DEEPSEEK_API_KEY_EXTERNAL: ${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}
       DSH_E2E_API_KEY: ${{ secrets.DSH_E2E_API_KEY }}
 
-  # Wine runs on master or develop pushes or an explicit suite=wine dispatch, independently of native standbys.
+  # Wine runs on master or develop pushes, a develop `loop-merged` repository_dispatch, or an explicit suite=wine dispatch, independently of native standbys.
   windows:
-    if: (github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')
+    if: ((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'wine')
     runs-on: ubuntu-latest
     name: windows node 24 / wine
     timeout-minutes: 15
@@ -136,21 +140,22 @@ jobs:
   # continuously proving that environment can take over a required lane if
   # the hosted pools degrade (the switch is then setting the writer-manageable
   # DSH_CI_FAILOVER_LINUX variable — see the failover runbook, no merge required).
-  # Push-triggered, so this lane always executes the base branch's own
-  # workflow definition. This workflow never listens to pull_request, so the
+  # Push- or `loop-merged`-dispatch-triggered, so this lane always executes
+  # the base or default branch's own workflow definition. This workflow never listens to pull_request, so the
   # drill does not appear in PR checks. No cache steps because the VM's
   # persistent pnpm store and tool caches make them redundant (and saving here
   # would poison the hosted cache namespace with self-hosted paths).
   serial-linux-selfhosted:
     if: >-
-      github.event_name == 'push'
+      (github.event_name == 'push' || github.event_name == 'repository_dispatch')
       && (github.ref == 'refs/heads/master'
         || github.ref == 'refs/heads/develop' && vars.DSH_CI_FAILOVER_LINUX == 'selfhosted')
     name: serial / linux (self-hosted standby)
     runs-on: [self-hosted, linux, x64, vm-backup]
     steps:
       # DSH_ARCHIVE_BASE_REF below compares the frozen-archive gate against
-      # github.event.before, so full history is required: depth 2 would miss it
+      # github.event.before (HEAD^, the merge's base, for a loop-merged dispatch),
+      # so full history is required: depth 2 would miss it
       # on multi-commit or force pushes; full fetch is cheap here because
       # checkout resolves against the VM's local mirror.
       - uses: actions/checkout@v7.0.1
@@ -187,7 +192,7 @@ jobs:
 
       - name: Run complete unsharded primary Node CI serially
         env:
-          DSH_ARCHIVE_BASE_REF: ${{ github.event.before }}
+          DSH_ARCHIVE_BASE_REF: ${{ github.event.before || 'HEAD^' }}
           DSH_COVERAGE_MAX_WORKERS: '1'
           DSH_E2E_MAX_WORKERS: '1'
           DSH_GATE_CONCURRENCY: '1'
@@ -239,15 +244,15 @@ jobs:
   # VM, continuously proving that environment can take over the required
   # `windows` lane if the hosted pool degrades (the switch is setting the
   # writer-manageable DSH_CI_FAILOVER_WINDOWS variable — see the failover
-  # runbook, no merge required). Push-triggered, so this lane always executes
-  # the base branch's own workflow definition. This workflow never listens to
+  # runbook, no merge required). Push- or `loop-merged`-dispatch-triggered, so
+  # this lane always executes the base or default branch's own workflow definition. This workflow never listens to
   # pull_request, so the drill does not appear in PR checks. No cache steps
   # because the VM's persistent pnpm store and tool caches make them redundant
   # (and saving here would poison the hosted cache namespace with self-hosted
   # paths).
   serial-windows:
     if: >-
-      github.event_name == 'push'
+      (github.event_name == 'push' || github.event_name == 'repository_dispatch')
       && (github.ref == 'refs/heads/master'
         || github.ref == 'refs/heads/develop' && vars.DSH_CI_FAILOVER_WINDOWS == 'selfhosted')
     name: serial / windows (self-hosted standby)

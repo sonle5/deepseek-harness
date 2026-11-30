@@ -46,6 +46,8 @@ import {
   failingChecksComment,
   issuesToClose,
   latestVerdicts,
+  LOOP_MERGED_EVENT,
+  loopMergeToDispatch,
   missingEvidenceWarning,
   needsReviewRequest,
   reviewedPullNumber,
@@ -476,6 +478,7 @@ async function awaitPendingMerge(repository, number) {
  * `closingIssuesReferences`, which GitHub leaves open when the workflow token's
  * auto-merge made the merge.
  * @param {string} repository `owner/name`.
+ * @returns {any[]} The merged pull requests the sweep read.
  */
 function closeMergedIssues(repository) {
   const [owner, name] = repository.split('/')
@@ -512,6 +515,29 @@ function closeMergedIssues(repository) {
     }
   }
   process.stdout.write(`${closedIds.size} issue(s) closed for loop-merged pull requests.\n`)
+  return pulls
+}
+
+/**
+ * Start the post-merge workflows for a loop merge that is still the target
+ * branch head, since a `GITHUB_TOKEN` merge starts no `push` workflow.
+ * @param {string} repository `owner/name`.
+ * @param {readonly any[]} pulls Merged pull requests from `MERGED_PULLS_QUERY`.
+ */
+function dispatchLoopMerge(repository, pulls) {
+  const head = api(`repos/${repository}/branches/${TARGET_BASE}`).commit.sha
+  const runs = api(`repos/${repository}/actions/runs?event=repository_dispatch&head_sha=${head}&per_page=1`)
+  const number = loopMergeToDispatch({
+    head,
+    pulls: pulls.map(pull => ({ number: pull.number, mergedBy: pull.mergedBy?.login ?? null, mergeCommit: pull.mergeCommit?.oid ?? null })),
+    dispatched: runs.total_count > 0,
+  })
+  if (number === null) return
+  api(`repos/${repository}/dispatches`, {
+    method: 'POST',
+    body: { event_type: LOOP_MERGED_EVENT, client_payload: { pull: number, sha: head } },
+  })
+  process.stdout.write(`Dispatched ${LOOP_MERGED_EVENT} for #${number} at ${head}.\n`)
 }
 
 async function main() {
@@ -519,7 +545,7 @@ async function main() {
     const repository = process.env.GITHUB_REPOSITORY
     const reviewed = reviewedPullNumber(JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')))
     if (reviewed !== null) await awaitPendingMerge(repository, reviewed)
-    closeMergedIssues(repository)
+    dispatchLoopMerge(repository, closeMergedIssues(repository))
     return
   }
   const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))

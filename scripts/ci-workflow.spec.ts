@@ -1083,6 +1083,7 @@ describe('CI workflow', () => {
       ['push', 'refs/heads/master', '', true],
       ['push', 'refs/heads/develop', '', true],
       ['push', 'refs/heads/topic', '', false],
+      ['repository_dispatch', 'refs/heads/develop', '', true],
       ['pull_request', 'refs/pull/42/merge', 'wine', false],
       ['workflow_dispatch', 'refs/heads/topic', 'wine', true],
       ['workflow_dispatch', 'refs/tags/dsh-v0.2.2-alpha.2', 'wine', true],
@@ -1118,13 +1119,14 @@ describe('CI workflow', () => {
     expect(prWorkflow.concurrency).toEqual(workflow.concurrency)
 
     // The exact event sets are what keep master-only jobs out of the PR check
-    // panel: ci-master triggers only on push(master) + workflow_dispatch and
-    // never on pull_request; ci.yml is exactly pull_request-only. Assert the
-    // full sets so losing the wrong event, or gaining an extra one, fails.
+    // panel: ci-master triggers only on push(master), the Parity loop's
+    // loop-merged dispatch, and workflow_dispatch, never on pull_request; ci.yml
+    // is exactly pull_request-only. Assert the full sets so losing the wrong
+    // event, or gaining an extra one, fails.
     if (!isRecord(workflow.on) || !isRecord(prWorkflow.on)) {
       throw new TypeError('both CI workflows must define on')
     }
-    expect(Object.keys(workflow.on).sort()).toEqual(['push', 'workflow_dispatch'])
+    expect(Object.keys(workflow.on).sort()).toEqual(['push', 'repository_dispatch', 'workflow_dispatch'])
     expect(Object.keys(prWorkflow.on)).toEqual(['pull_request'])
     const windowsWorkflow = loadWorkflow('.github/workflows/ci-windows.yml')
     if (!isRecord(windowsWorkflow.on)) throw new TypeError('CI Windows workflow must define on')
@@ -1555,7 +1557,7 @@ describe('DeepSeek e2e workflow', () => {
       expect(evaluateRunsOn(test.env.DSH_E2E_API_KEY, { secrets })).toBe(key)
     }
     const workflow = loadWorkflow('.github/workflows/e2e.yml')
-    expect(Object.keys(workflow.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'push', 'schedule', 'workflow_dispatch'])
+    expect(Object.keys(workflow.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'push', 'repository_dispatch', 'schedule', 'workflow_dispatch'])
     // A fork repository reports head.repo.fork for its own branches, so the
     // same-repository head is what admits a PR.
     const runs = (github: Record<string, unknown>) => evaluateRunsOn(`\${{ ${String(workflowJob(workflow, 'e2e').if)} }}`, { github: { repository: 'owner/repo', ...github } })
@@ -2163,7 +2165,7 @@ describe('npm release workflows', () => {
     const commands = dependencies.steps.flatMap(step =>
       isRecord(step) && typeof step.run === 'string' ? [step.run] : [])
 
-    expect(Object.keys(workflow.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch'])
+    expect(Object.keys(workflow.on).sort()).toEqual(['pull_request', 'push', 'repository_dispatch', 'workflow_dispatch'])
     // Both verifications run from one step so the lane pays their longer half.
     const combined = commands.find(command => command.includes('verify-package-dependencies'))
     expect(combined).toContain('verify-npm-install-layout')

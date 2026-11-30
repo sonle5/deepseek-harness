@@ -117,10 +117,11 @@ it('shows complete English settings navigation across sidebar and narrow layouts
     }
   }
   await navigation.getByRole('button', { name: pluginsEntry, exact: true }).click()
-  await expect.poll(() => dialog.count()).toBe(0)
-  const plugins = page.getByRole('navigation', { includeHidden: true })
+  // The Plugins page renders inside Settings; the sidebar Plugins panel stays unselected.
+  await dialog.locator('[data-plugin-panel]').getByRole('heading', { name: 'Plugins', exact: true }).waitFor()
+  const plugins = page.getByRole('navigation', { name: 'Global panels', includeHidden: true })
     .getByRole('button', { name: 'Plugins', exact: true, includeHidden: true })
-  await expect.poll(() => plugins.getAttribute('aria-current')).toBe('page')
+  expect(await plugins.getAttribute('aria-current')).toBeNull()
 })
 
 it('stacks font fields at narrow widths while keeping font-size controls on the right', async () => {
@@ -249,7 +250,8 @@ it('shares settings card materials and control sizes in both palettes', async ()
     await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(palette === 'dark')
     const selector = await appearance(dialog.getByRole('button', { name: '工作区内修改', exact: true }))
     expect(selector.radius).toBe('12px')
-    expect((await appearance(dialog)).radius).toBe('20px')
+    // The full-window page has square corners.
+    expect((await appearance(dialog)).radius).toBe('0px')
 
     await dialog.getByRole('button', { name: '账号与余额', exact: true }).click()
     const section = dialog.getByRole('region', { name: '账号与余额', exact: true })

@@ -1,4 +1,5 @@
 - dialog "设置":
+  - button "返回应用"
   - text: 设置
   - navigation:
     - button "通用设置"
@@ -6,7 +7,6 @@
     - button "插件管理"
     - button "Agent 预设"
   - button "打开配置文件"
-  - button "关闭"
   - heading "模型" [level=2]
   - paragraph: 填入各提供商的 API 密钥即可使用其模型。
   - list:

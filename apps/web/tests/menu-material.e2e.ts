@@ -123,12 +123,19 @@ it('shares menu transparency and blur across palettes and follows native menu bo
       await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
       const settings = page.getByRole('dialog', { name: 'Settings', exact: true })
       await settings.waitFor()
-      const mask = await settings.locator('..').locator(':scope > [aria-hidden="true"]').evaluate((node) => {
-        const style = getComputedStyle(node)
-        return { fill: style.backgroundColor, blur: style.backdropFilter }
-      })
+      // Settings is a full-window page without a mask; a shared Modal opened from it samples the modal mask.
+      await settings.getByRole('navigation').getByRole('button', { name: 'Plugins', exact: true }).click()
+      await settings.locator('[data-plugin-panel]').getByRole('button', { name: 'Add plugin', exact: true }).click()
+      const install = page.getByRole('dialog', { name: 'Add plugin', exact: true })
+      await install.waitFor()
+      // The Modal mask paints its fill on ::after and its blur on the element.
+      const mask = await install.locator('..').locator(':scope > [aria-hidden="true"]').evaluate(node => ({
+        fill: getComputedStyle(node, '::after').backgroundColor, blur: getComputedStyle(node).backdropFilter,
+      }))
       expect(mask).toEqual({ fill: dark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.24)', blur: 'none' })
       masks[`${platform}-${dark ? 'dark' : 'light'}`] = mask
+      await page.keyboard.press('Escape')
+      await install.waitFor({ state: 'hidden' })
       await page.keyboard.press('Escape')
       await settings.waitFor({ state: 'hidden' })
     }

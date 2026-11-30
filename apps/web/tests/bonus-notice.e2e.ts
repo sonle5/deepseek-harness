@@ -411,7 +411,7 @@ describe.skipIf(MODE === 'record')('web e2e: bonus notice', () => {
     const paintedUnderOverlay = await noticeCards(page).filter({ hasText: zhLater }).evaluate((element) => {
       const rect = element.getBoundingClientRect()
       const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 20)
-      return hit !== null && !element.contains(hit) && hit.closest('[role="presentation"]') !== null
+      return hit !== null && !element.contains(hit) && hit.closest('[role="dialog"]') !== null
     })
     observations.push(`open.shown painted-under-settings=${String(paintedUnderOverlay)} cards=${String(await noticeCards(page).count())} acks=${String(platform.acks.length)}`)
     expect(paintedUnderOverlay).toBe(true)

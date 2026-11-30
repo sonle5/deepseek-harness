@@ -289,6 +289,16 @@
    window-chrome layouts. Linux follows the browser layout. The selected cell
    receives initial focus and scrolls into view when the page opens. */
 @media (max-width: 767px) {
+  /* Window-chrome layouts keep the sidebar but narrow it and the column
+     gutters, so a section keeps its controls inside their rows. */
+  .sidebar {
+    width: 212px;
+  }
+
+  .column {
+    padding-inline: 16px;
+  }
+
   :global(html:not([data-windows-titlebar]):not([data-platform='darwin'])) .panel {
     flex-direction: column;
   }

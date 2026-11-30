@@ -1,15 +1,15 @@
 {
-  "$comment": "Embedded Nexus Composer pin: version 3.16.7 of the onenexus-team/nexus-composer sidecar branch at commit 53f7b2e5ece1e00459e32de67ddb194e50c1c104, published as release composer-3.16.7-53f7b2e5 in the private repo sonle5/nexus-composer-builds (the internal org repo has no 3.16.7 release). The tag names the commit, so a bump must change release.tag together with commit; parseComposerLock rejects a tag whose commit segment does not match. Downloads need DSH_DESKTOP_COMPOSER_TOKEN set to a token that can read that repo; packaging checks it before any long stage. Only darwin-arm64 is published; other targets ship without Composer.",
+  "$comment": "Embedded Nexus Composer pin: version 3.16.7 of the onenexus-team/nexus-composer sidecar branch at commit 578e2efaa33132b975c3fcbc54ea7c764af2dc58, published as release composer-3.16.7-578e2efa in the private repo sonle5/nexus-composer-builds (the internal org repo has no 3.16.7 release). The tag names the commit, so a bump must change release.tag together with commit; parseComposerLock rejects a tag whose commit segment does not match. Downloads need DSH_DESKTOP_COMPOSER_TOKEN set to a token that can read that repo; packaging checks it before any long stage. Only darwin-arm64 is published; other targets ship without Composer.",
   "release": {
     "repository": "sonle5/nexus-composer-builds",
-    "tag": "composer-{version}-53f7b2e5"
+    "tag": "composer-{version}-578e2efa"
   },
   "version": "3.16.7",
-  "commit": "53f7b2e5ece1e00459e32de67ddb194e50c1c104",
+  "commit": "578e2efaa33132b975c3fcbc54ea7c764af2dc58",
   "bridgeProtocol": 1,
   "schemaVersion": 33,
   "renderer": {
-    "sha256": "e807573aec9547adf80df767ad512bfb48968a6765a415497f04936232435ca8"
+    "sha256": "ae6a4ee05e0fd119b6bee452bc33b74c014b700bd0f5ef70dd77145eb695a205"
   },
   "targets": {
     "darwin-arm64": {

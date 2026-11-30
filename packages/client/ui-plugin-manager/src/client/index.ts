@@ -29,13 +29,13 @@ import { PluginManagerPage } from './PluginManagerPage.tsx'
 import { createPluginHeaderRef } from './header-scroll.ts'
 import { PluginRefreshToast, type PluginRefreshToastFace } from './PluginRefreshToast.tsx'
 import { PluginsPanelIcon } from './PluginsPanelIcon.tsx'
-import { PluginsSettingsLink, type PluginsSettingsLinkInjected } from './PluginsSettingsLink.tsx'
+import { PluginsPanelOutlet, PluginsSettingsEntry, PluginsSettingsOutlet } from './PluginsManagerOutlet.tsx'
 import { configLedgerSource } from './config-ledger.ts'
 import { tabLedgerSource } from './tab-ledger.ts'
 import { PluginManagerController } from './manager-store.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type PluginManagerLocaleKey } from './locales.ts'
 import { createNavigationStore } from './navigation-store.ts'
-import type {} from './slot-contract.ts'
+import type { PluginManagerPageInjected } from './slot-contract.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -69,7 +69,7 @@ export type { PluginManagerFace } from './manager-store.ts'
 export type { PluginManagerLocaleKey } from './locales.ts'
 export type {
   ConfigPageForm, PluginActivationOwnerProps, PluginAddActionsProps, PluginTabInstall, PluginTabProps, PluginTabUpdate,
-  PluginConfigViewProps, PluginDetailProps, PluginPackageRef, PluginRowRef, PluginsSubject,
+  PluginConfigViewProps, PluginDetailProps, PluginManagerPageInjected, PluginPackageRef, PluginRowRef, PluginsSubject,
 } from './slot-contract.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -129,57 +129,61 @@ export function apply(ctx: ClientContext): void {
         dismissNotice: face.dismissNotice,
       }),
     }, PluginRefreshToast))
+    // The page is one Factory rendered by the sidebar panel and by Settings; its one store keeps each position's navigation.
+    const handle = createNavigationStore(), instance = handle.create()
+    const store: typeof handle = { ...handle, create: () => instance }
+    yield ctx.slots.registerFactory({
+      name: 'plugins.manager',
+      scope: 'root',
+      locale: NS,
+      store,
+      inject: (): PluginManagerPageInjected => ({
+        ...face,
+        createHeaderRef: createPluginHeaderRef,
+        hooks: { ...face.hooks, clientSync: ctx.modules.entries.state },
+        retryClient: () => { void ctx.modules.entries.retry().catch((error: unknown) => { ctx.logger.error(error) }) },
+      }),
+      children: {
+        'plugins.add.actions': { kind: 'list', scope: 'root' },
+        'plugins.tab': { kind: 'list', scope: 'root' },
+        'plugins.item': { kind: 'list', scope: 'root' },
+        'plugins.bundle.activation': { kind: 'keyed', scope: 'root' },
+        'plugins.bundle.config': { kind: 'keyed', scope: 'root' },
+        'plugins.row.config': { kind: 'keyed', scope: 'root' },
+        'plugins.detail.actions': { kind: 'list', scope: 'root' },
+        'plugins.detail.badge': { kind: 'list', scope: 'root' },
+        'plugins.detail.section': { kind: 'list', scope: 'root' },
+      },
+    }, PluginManagerPage)
+    // Settings lists the page among its sections and shows it in place.
+    yield ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section',
+      id: PANEL_ID,
+      order: 15,
+      label: () => t('settingsEntry'),
+    }, PluginsSettingsEntry))
+    yield ctx.slots.inject('settings.page', () => ctx.slots.register({
+      name: 'settings.page',
+      key: PANEL_ID,
+    }, PluginsSettingsOutlet))
     yield ctx.slots.inject('main', function* () {
-      const handle = createNavigationStore(), instance = handle.create()
-      const store: typeof handle = { ...handle, create: () => instance }
-      yield ctx.slots.register({
-        name: 'main',
-        key: PANEL_ID,
-        locale: NS,
-        store,
-        inject: () => ({
-          ...face,
-          createHeaderRef: createPluginHeaderRef,
-          hooks: { ...face.hooks, clientSync: ctx.modules.entries.state },
-          retryClient: () => { void ctx.modules.entries.retry().catch((error: unknown) => { ctx.logger.error(error) }) },
-        }),
-        children: {
-          'plugins.add.actions': { kind: 'list', scope: 'root' },
-          'plugins.tab': { kind: 'list', scope: 'root' },
-          'plugins.item': { kind: 'list', scope: 'root' },
-          'plugins.bundle.activation': { kind: 'keyed', scope: 'root' },
-          'plugins.bundle.config': { kind: 'keyed', scope: 'root' },
-          'plugins.row.config': { kind: 'keyed', scope: 'root' },
-          'plugins.detail.actions': { kind: 'list', scope: 'root' },
-          'plugins.detail.badge': { kind: 'list', scope: 'root' },
-          'plugins.detail.section': { kind: 'list', scope: 'root' },
-        },
-      }, PluginManagerPage)
+      yield ctx.slots.register({ name: 'main', key: PANEL_ID }, PluginsPanelOutlet)
       yield ctx.layout.panelInfo.subscribe(() => {
-        if (ctx.layout.panelInfo.getSnapshot().activePanelId !== PANEL_ID) instance.actions.setView({ kind: 'list' })
+        if (ctx.layout.panelInfo.getSnapshot().activePanelId !== PANEL_ID) instance.actions.setView('panel', { kind: 'list' })
       })
       const openList = (): void => {
         ctx.layout.selectPanel(PANEL_ID)
-        instance.actions.setTab('installed')
-        instance.actions.setView({ kind: 'list' })
+        instance.actions.reset('panel')
       }
       const disposeNavigation = ctx.reflect.provide('pluginNavigation', {
         openList,
         openBundle: (packageName: string) => {
           ctx.layout.selectPanel(PANEL_ID)
-          instance.actions.setTab('installed')
-          instance.actions.setView({ kind: 'package', name: packageName })
+          instance.actions.setTab('panel', 'installed')
+          instance.actions.setView('panel', { kind: 'package', name: packageName })
         },
       })
       yield () => { void disposeNavigation() }
-      // Settings lists one entry that leads here.
-      yield ctx.slots.inject('settings.section', () => ctx.slots.register({
-        name: 'settings.section',
-        id: PANEL_ID,
-        order: 15,
-        label: () => t('settingsEntry'),
-        inject: (): PluginsSettingsLinkInjected => ({ openPlugins: openList }),
-      }, PluginsSettingsLink))
     })
     yield ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
       name: 'sidebar.panellist',

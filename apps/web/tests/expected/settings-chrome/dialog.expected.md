@@ -1,4 +1,5 @@
 - dialog "设置":
+  - button "返回应用"
   - text: 设置
   - navigation:
     - button "通用设置"
@@ -7,7 +8,6 @@
     - button "Agent 预设"
     - button "远程连接"
   - button "打开配置文件"
-  - button "关闭"
   - text: 权限 选择新会话的默认权限模式
   - button "工作区内修改"
   - text: 语言

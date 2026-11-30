@@ -194,7 +194,7 @@ describe('ui-settings-general apply', () => {
     expect(t('connection.connecting')).toBe('重新连接中')
     expect(t('connection.connected')).toBe('连接成功')
     c.ctx.locale.setLocale('en')
-    expect(t('close')).toBe('Close')
+    expect(t('back')).toBe('Back to app')
     expect(t('connection.reconnect')).toBe('Disconnected, reconnect now')
     expect(t('connection.connecting')).toBe('Reconnecting')
     await vi.waitFor(() => {

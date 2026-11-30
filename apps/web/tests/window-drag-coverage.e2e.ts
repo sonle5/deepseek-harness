@@ -80,7 +80,7 @@ async function rectOf(page: Page, selector: string): Promise<Rect> {
 async function collectedSurface(page: Page, selector: string): Promise<CollectedWindowSurface> {
   return collectWindowSurface(page, {
     selector,
-    containersWithDragRows: '[data-dockkit-pane][tabindex="-1"], [data-shortcut-modal="sidebar"][role="dialog"]',
+    containersWithDragRows: '[data-dockkit-pane][tabindex="-1"], [data-shortcut-modal="sidebar"][role="dialog"], [data-shortcut-modal="settings"][role="dialog"]',
   })
 }
 
@@ -978,7 +978,7 @@ describe('web e2e: macOS window drag coverage', () => {
     }
   }, 120_000)
 
-  it('keeps a covering overlay out of the drag surface', async () => {
+  it('lets the full-window Settings page own the drag surface over the conversation', async () => {
     const { page, tripwire } = await desktopPage()
     try {
       await page.getByRole('button', { name: 'Account menu', exact: true }).click()
@@ -987,26 +987,26 @@ describe('web e2e: macOS window drag coverage', () => {
       await dialog.waitFor({ timeout: 15_000 })
       await settled(page)
       const layer = await dialog.evaluate((element) => {
-        const overlay = element.parentElement
-        const rect = overlay?.getBoundingClientRect()
+        const rect = element.getBoundingClientRect()
         return {
-          parentIsBody: overlay?.parentElement === document.body,
-          coversWindow: rect !== undefined && rect.top <= 0 && rect.bottom >= innerHeight,
+          parentIsBody: element.parentElement === document.body,
+          coversWindow: rect.top <= 0 && rect.bottom >= innerHeight,
         }
       })
       // A covering surface inside #root precedes the columns' chrome, so a drag
       // row declared later would override its subtraction; beside the root,
-      // ui-web base.css's body rule subtracts it instead.
-      expect(layer.parentIsBody, 'the covering overlay portals beside #root').toBe(true)
+      // ui-web base.css's body rule subtracts it and the page's own head rows drag.
+      expect(layer.parentIsBody, 'the Settings page portals beside #root').toBe(true)
       expect(layer.coversWindow).toBe(true)
 
       const surface = await collectedSurface(page, INTERACTIVE_SELECTOR)
       const { regions } = surface
-      const header = await rectOf(page, '[data-slot="conversation.header"] > header')
+      // The second drag row is the content head beside the section sidebar's back row.
+      const head = (await dialog.locator('[data-window-drag]').nth(1).boundingBox())!
       expect(
-        isDraggableAt(regions, header.x + header.width / 2, 8),
-        'the window top behind an open covering overlay',
-      ).toBe(false)
+        isDraggableAt(regions, head.x + head.width / 4, 8),
+        'the window top over the Settings content head',
+      ).toBe(true)
       expect(swallowedBoxes(surface), 'interactive boxes inside the drag surface').toEqual([])
       expect(tripwire.pageErrors).toEqual([])
     } catch (error) {

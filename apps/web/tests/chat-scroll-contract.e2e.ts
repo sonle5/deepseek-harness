@@ -691,7 +691,7 @@ describe('web e2e: long Chat scroll contract', () => {
         const details = dialog.getByText('Work details', { exact: true }).locator('../..')
         await details.getByRole('button').click()
         await page.getByRole('menuitem', { name: 'Detailed', exact: true }).click()
-        await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await dialog.getByRole('button', { name: 'Back to app', exact: true }).click()
         const thoughts = page.locator('[data-chat-turn="8"] [data-variant="think"]')
         await expect.poll(() => thoughts.count()).toBe(6)
         for (let index = 0; index < 6; index++) {
@@ -1014,7 +1014,7 @@ describe('web e2e: long Chat scroll contract', () => {
           await expect.poll(() => world.scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value)
             .toMatchObject({ transcriptView: choice.toLowerCase() })
         }
-        await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+        await dialog.getByRole('button', { name: 'Back to app', exact: true }).click()
         await expect.poll(() => page.locator('[data-chat-motion="collapse"], [data-chat-motion="reveal"]').count()).toBe(0)
         await nextPaint(page)
       }
@@ -1111,7 +1111,7 @@ describe('web e2e: long Chat scroll contract', () => {
       }
       await expect.poll(() => world.scaffold.ctx.settings.describe().find(row => row.ns === 'ui-chat')?.value)
         .toMatchObject({ transcriptView: 'standard' })
-      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await dialog.getByRole('button', { name: 'Back to app', exact: true }).click()
       await openSeed(page, fixtureA, fixtureA.markers.assistant(fixtureA.turns))
       await expectBottom(page)
 

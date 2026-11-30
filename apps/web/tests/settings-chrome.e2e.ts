@@ -82,17 +82,24 @@ describe('web e2e: settings modal and General preferences', () => {
     const dialog = page.getByRole('dialog', { name: '设置' })
     await dialog.waitFor({ timeout: 10_000 })
     expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-    const panelBox = await dialog.boundingBox()
-    const optionsBox = await dialog.locator('[class*="_options"]').boundingBox()
+    // The page covers the whole window: the section sidebar on the left, the active section beside it.
+    const viewport = page.viewportSize()!
+    await expect.poll(() => dialog.boundingBox()).toEqual({ x: 0, y: 0, width: viewport.width, height: viewport.height })
+    const back = dialog.getByRole('button', { name: '返回应用', exact: true })
+    const backBox = await back.boundingBox()
     const firstSectionBox = await dialog.getByRole('navigation').getByRole('button').first().boundingBox()
-    expect(optionsBox!.y - panelBox!.y).toBe(54)
-    expect(firstSectionBox!.y - panelBox!.y).toBe(64)
+    const optionsBox = await dialog.locator('[class*="_options"]').boundingBox()
+    expect(backBox!.x).toBeLessThan(firstSectionBox!.x + firstSectionBox!.width)
+    expect(backBox!.y + backBox!.height).toBeLessThanOrEqual(firstSectionBox!.y)
+    expect(optionsBox!.x).toBeGreaterThanOrEqual(firstSectionBox!.x + firstSectionBox!.width)
+    expect(optionsBox!.x + optionsBox!.width).toBe(viewport.width)
+    await back.focus()
+    await page.keyboard.press('Tab')
+    expect(await dialog.getByRole('navigation').getByRole('button').first().evaluate(el => el === document.activeElement)).toBe(true)
     const lastSection = dialog.getByRole('navigation').getByRole('button').last()
     await lastSection.focus()
     await page.keyboard.press('Tab')
     expect(await dialog.getByRole('button', { name: '打开配置文件' }).evaluate(el => el === document.activeElement)).toBe(true)
-    await page.keyboard.press('Tab')
-    expect(await dialog.getByRole('button', { name: '关闭', exact: true }).evaluate(el => el === document.activeElement)).toBe(true)
     // General is active by default; Permission, Language and Appearance are functional.
     expect(await dialog.getByRole('button', { name: '通用设置' }).getAttribute('aria-current')).toBe('true')
     await dialog.getByRole('button', { name: '工作区内修改' }).waitFor({ timeout: 10_000 })
@@ -141,14 +148,14 @@ describe('web e2e: settings modal and General preferences', () => {
     await page.keyboard.press('Escape')
     await expect.poll(() => page.getByRole('dialog', { name: '设置' }).count(), { timeout: 5_000 }).toBe(0)
     expect(await trigger.getAttribute('aria-expanded')).toBe('false')
-    // Close path 2: the header close button.
+    // Close path 2: the back control.
     await openSettings(page, 'zh')
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '关闭' }).click()
+    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '返回应用', exact: true }).click()
     await expect.poll(() => page.getByRole('dialog', { name: '设置' }).count(), { timeout: 5_000 }).toBe(0)
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  it('leaves Settings for the sidebar Plugins page from the Plugin management entry', async () => {
+  it('shows the Plugins page inside Settings from the Plugin management entry', async () => {
     const linkPage = await browser.newPage({ viewport: { width: 1680, height: 1000 }, locale: ZH_BROWSER_LOCALE })
     onTestFinished(() => linkPage.close())
     onTestFailed(() => saveSettingsFailureShot(linkPage, 'settings-plugins-link'))
@@ -160,13 +167,51 @@ describe('web e2e: settings modal and General preferences', () => {
     // The entry holds the position between Models and Agent presets.
     expect(sections.indexOf('插件管理')).toBe(sections.indexOf('模型') + 1)
     expect(sections.indexOf('Agent 预设')).toBe(sections.indexOf('插件管理') + 1)
-    await dialog.getByRole('button', { name: '插件管理', exact: true }).click()
-    await expect.poll(() => dialog.count(), { timeout: 5_000 }).toBe(0)
+    const entry = dialog.getByRole('button', { name: '插件管理', exact: true })
+    await entry.click()
+    // The page renders in the Settings content area; Settings stays open and the sidebar panel is not selected.
+    await dialog.locator('[data-plugin-panel]').getByRole('heading', { name: '插件', exact: true }).waitFor({ timeout: 10_000 })
+    expect(await entry.getAttribute('aria-current')).toBe('true')
     const pluginsEntry = linkPage.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true })
-    await expect.poll(() => pluginsEntry.getAttribute('aria-current'), { timeout: 10_000 }).toBe('page')
-    await linkPage.locator('[data-plugin-panel]').getByRole('heading', { name: '插件', exact: true }).waitFor({ timeout: 10_000 })
+    expect(await pluginsEntry.getAttribute('aria-current')).toBeNull()
+    // The page fills the content area beside the section sidebar.
+    const pageBox = (await dialog.locator('[data-plugin-panel]').boundingBox())!
+    const navBox = (await dialog.getByRole('navigation').boundingBox())!
+    expect(pageBox.x).toBeGreaterThanOrEqual(navBox.x + navBox.width)
+    expect(Math.round(pageBox.x + pageBox.width)).toBe(1680)
+    // Escape returns to the view Settings covered.
+    await linkPage.keyboard.press('Escape')
+    await expect.poll(() => dialog.count(), { timeout: 5_000 }).toBe(0)
     expect(linkConsole.pageErrors).toEqual([])
     expect(linkConsole.warnings).toEqual([])
+  })
+
+  it('opens one Add plugin dialog from Settings while the Plugins panel stays mounted under it', async () => {
+    const both = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: ZH_BROWSER_LOCALE })
+    onTestFinished(() => both.close())
+    onTestFailed(() => saveSettingsFailureShot(both, 'settings-plugins-over-panel'))
+    const bothConsole = watchConsole(both)
+    await both.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
+    await both.getByRole('navigation', { name: '全局面板' }).getByRole('button', { name: '插件', exact: true }).click()
+    const panel = both.locator('[data-plugin-panel]')
+    await panel.getByRole('heading', { name: '插件', exact: true }).waitFor({ timeout: 10_000 })
+    await openSettings(both, 'zh')
+    const dialog = both.getByRole('dialog', { name: '设置', exact: true })
+    await dialog.getByRole('button', { name: '插件管理', exact: true }).click()
+    const settingsPage = dialog.locator('[data-plugin-panel]')
+    await settingsPage.getByRole('heading', { name: '插件', exact: true }).waitFor({ timeout: 10_000 })
+    // The sidebar panel's page is still mounted beneath Settings.
+    expect(await panel.count()).toBe(2)
+    await settingsPage.getByRole('button', { name: '添加插件', exact: true }).click()
+    const install = both.getByRole('dialog', { name: '添加插件', exact: true })
+    await install.waitFor({ timeout: 5_000 })
+    expect(await install.count()).toBe(1)
+    // Escape closes the one install dialog and leaves Settings open.
+    await both.keyboard.press('Escape')
+    await expect.poll(() => install.count(), { timeout: 5_000 }).toBe(0)
+    expect(await dialog.count()).toBe(1)
+    expect(bothConsole.pageErrors).toEqual([])
+    expect(bothConsole.warnings).toEqual([])
   })
 
   it('scrolls overflowing section navigation independently of the title and settings content', async () => {
@@ -289,9 +334,9 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(await active.textContent()).toBe('通用设置')
     expect(await active.evaluate(el => el === document.activeElement)).toBe(true)
 
-    const close = dialog.getByRole('button', { name: '关闭', exact: true })
+    const close = dialog.getByRole('button', { name: '返回应用', exact: true })
     const closeBox = await close.boundingBox()
-    expect(closeBox!.width).toBe(28)
+    expect(closeBox!.height).toBe(32)
     expect(closeBox!.x).toBeGreaterThanOrEqual(0)
     expect(closeBox!.y).toBeGreaterThanOrEqual(0)
     expect(closeBox!.x + closeBox!.width).toBeLessThanOrEqual(390)
@@ -894,12 +939,9 @@ describe('web e2e: settings modal and General preferences', () => {
       await dialog.waitFor({ timeout: 10_000 })
       await dialog.getByRole('button', { name: 'English' }).waitFor({ timeout: 10_000 })
       // The plugin manager speaks the en dictionary too: its Settings entry
-      // leaves Settings for the Plugins page, whose header and the sidebar entry are English.
+      // shows the Plugins page inside Settings, with an English header.
       await dialog.getByRole('button', { name: 'Plugins', exact: true }).click()
-      await expect.poll(() => enPage.getByRole('dialog', { name: 'Settings' }).count(), { timeout: 5_000 }).toBe(0)
-      await expect.poll(() => enPage.getByRole('navigation', { name: 'Global panels' })
-        .getByRole('button', { name: 'Plugins', exact: true }).getAttribute('aria-current'), { timeout: 10_000 }).toBe('page')
-      await enPage.getByRole('button', { name: 'Add plugin', exact: true })
+      await dialog.getByRole('button', { name: 'Add plugin', exact: true })
         .waitFor({ timeout: 10_000 })
       // This page has no closing inventory spec to sweep its console, so the
       // scenario clears both tripwire channels itself.
@@ -1002,13 +1044,13 @@ describe('web e2e: Host-backed collapse timing preference', () => {
   it.each([
     {
       locale: 'zh', browserLocale: ZH_BROWSER_LOCALE, theme: 'dark',
-      settings: '设置', close: '关闭', details: '工作步骤展示', compact: '简洁', detailed: '详细',
+      settings: '设置', close: '返回应用', details: '工作步骤展示', compact: '简洁', detailed: '详细',
       title: '工作步骤收起时机', completion: '回答结束后', nextInput: '下次有新消息时',
       description: '选择何时自动收起工作步骤',
     },
     {
       locale: 'en', browserLocale: 'en-US', theme: 'light',
-      settings: 'Settings', close: 'Close', details: 'Work details', compact: 'Compact', detailed: 'Detailed',
+      settings: 'Settings', close: 'Back to app', details: 'Work details', compact: 'Compact', detailed: 'Detailed',
       title: 'When to Collapse Work Details', completion: 'On completion', nextInput: 'On next message',
       description: 'Choose when to automatically collapse work details',
     },

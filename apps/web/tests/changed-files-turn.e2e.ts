@@ -214,7 +214,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
     const settings = page.getByRole('dialog', { name: '设置' })
     await settings.getByRole('switch', { name: '显示代码工作视图' }).click()
     await expect.poll(() => settings.getByRole('switch', { name: '显示代码工作视图' }).getAttribute('aria-checked')).toBe('true')
-    await settings.getByRole('button', { name: '关闭', exact: true }).click()
+    await settings.getByRole('button', { name: '返回应用', exact: true }).click()
     await header.getByRole('tablist').waitFor({ state: 'visible' })
     expect(await header.evaluate(element => element.getBoundingClientRect().height)).toBe(compactHeight)
     await card.waitFor({ state: 'visible' })

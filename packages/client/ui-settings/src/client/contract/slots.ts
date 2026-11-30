@@ -15,7 +15,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotFactoryMap {
     /**
      * One `settings.section` entry, rendered wherever a surface shows that
-     * page: the Settings panel and the Plugins page. Props: `id` (the entry's
+     * page: the Settings page and the Plugins page. Props: `id` (the entry's
      * id) and `close` (the surface's leave action, passed to the entry).
      * Registered by the settings shell, which therefore declares
      * `settings.section`.
@@ -28,7 +28,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 
   interface SlotMap {
-    /** Optional sidebar account launcher; opens the shell-owned settings panel. */
+    /** Optional sidebar account launcher; opens the shell-owned Settings page. */
     'settings.launcher': { kind: 'single'; scope: 'root'; owner: SettingsLauncherOwnerProps }
     /**
      * Optional content anchored above the launcher row at the launcher row's
@@ -47,38 +47,51 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      */
     'settings.trigger': { kind: 'single'; scope: 'root'; owner: SettingsTriggerOwnerProps }
     /**
-     * The panel title text seat. Content renders inside the nav heading row;
-     * the dialog's accessible name points at that node via aria-labelledby.
+     * The page title text seat. Content renders above the section list;
+     * the page's accessible name points at that node via aria-labelledby.
      * Absent contribution leaves the heading empty.
      */
     'settings.header': { kind: 'single'; scope: 'root'; owner: SettingsHeaderOwnerProps }
     /**
-     * Optional actions rendered in the content-column header before Close.
+     * Optional actions rendered at the end of the content-column header.
      * Registrants own visibility, behavior, copy, and failure presentation;
      * the shell supplies only the ordered render site.
      */
     'settings.action': { kind: 'list'; scope: 'root'; owner: SettingsHeaderOwnerProps }
     /**
-     * The close button's visually-hidden label text (the button itself —
-     * icon, geometry, focus — is shell chrome). Absent contribution leaves
-     * the button without an accessible name (broken-composition state).
+     * The back control's label text, shown beside its icon at the top of the
+     * section sidebar (the button itself — icon, geometry, focus — is shell
+     * chrome). Absent contribution leaves the button without an accessible
+     * name (broken-composition state).
      */
     'settings.close': { kind: 'single'; scope: 'root'; owner: SettingsHeaderOwnerProps }
     /**
      * One settings page per list entry, rendered through the
      * `settings.section.view` Factory. Settings lists every entry in its
-     * navigation; the Plugins page also shows an entry on the listed bundle row
+     * section sidebar and renders the selected one beside it; the Plugins page also shows an entry on the listed bundle row
      * (or bundle) whose module is the registering package, when that row (or
      * bundle) registers no configuration of its own. Registrant options carry the nav
      * identity: `id` (section key, drives `only` filtering), `order` (nav
      * position), `label` (registrant-localized display text, usually a thunk
      * that each projection re-reads on locale change). An entry renders
-     * wherever a caller renders `settings.section.view` with its id.
+     * wherever a caller renders `settings.section.view` with its id. Settings
+     * lays the entry out in a centered, width-capped column that scrolls with
+     * the page, unless a `settings.page` entry claims the same id.
      * (`settings.general.item`, declared by ui-settings-general's General
      * entry, is typed in the locale package — the common dependency of every
      * item registrant; the shell neither declares nor renders it.)
      */
     'settings.section': { kind: 'list'; scope: 'root'; owner: SettingsSectionOwnerProps }
+    /**
+     * Whole-content-area pages, keyed by the `settings.section` id whose
+     * navigation entry selects them. While that section is active, Settings
+     * renders this entry instead of the section, at the content area's full
+     * width and remaining height; the entry owns its own width and scrolling.
+     * For a page that also renders `settings.section.view`, which a section
+     * rendered through that Factory cannot do. The `settings.section` entry
+     * still supplies the navigation `label` and `order`.
+     */
+    'settings.page': { kind: 'keyed'; scope: 'root'; owner: SettingsSectionOwnerProps }
     /**
      * Optional navigation icons addressed by the matching settings.section id.
      * The registration id must equal the target section's id; unmatched ids
@@ -142,14 +155,14 @@ export interface SettingsHeaderOwnerProps {
 }
 
 /**
- * Owner share of a settings section entry. The shell owns modal visibility
+ * Owner share of a settings section entry. The shell owns page visibility
  * and navigation; a section's data arrives through its own inject faces and
- * stores. `close` is the one shell affordance a section receives, for flows
- * that leave settings altogether (starting a session from a section) — the
- * onboarding coordinator's `openSection`/`complete` precedent, inverted.
+ * stores. `close` is the shell affordance for flows that leave settings
+ * altogether (starting a session from a section) — the onboarding
+ * coordinator's `openSection`/`complete` precedent, inverted.
  */
 export interface SettingsSectionOwnerProps {
-  /** Leave the page: close the settings panel, or on the Plugins page return to the view the page was opened from. */
+  /** Leave the page: close the Settings page, or on the Plugins page return to the view the page was opened from. */
   close: () => void
 }
 
@@ -169,7 +182,7 @@ export interface SettingsOnboardingOwnerProps {
   explicit?: boolean
   /** Complete or skip this step and transfer ownership to the next entry. */
   complete: () => void
-  /** Open the settings panel directly on one registered section. */
+  /** Open the Settings page directly on one registered section. */
   openSection: (id: string) => void
 }
 
@@ -183,7 +196,7 @@ export interface SettingsNoticeOwnerProps {
 export interface SettingsLauncherOwnerProps {
   /** Whether the sidebar shows labels. */
   wide: boolean
-  /** Whether the settings dialog covers the sidebar; a launcher may treat a false-to-true edge as one Settings entry. */
+  /** Whether the Settings page covers the window; a launcher may treat a false-to-true edge as one Settings entry. */
   settingsOpen: boolean
   /** Effective Settings key labels and accessible combination; omitted when unbound. */
   settingsShortcut?: { readonly keys: readonly string[]; readonly aria?: string | undefined }

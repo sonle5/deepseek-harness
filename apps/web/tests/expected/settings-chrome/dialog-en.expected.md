@@ -1,4 +1,5 @@
 - dialog "Settings":
+  - button "Back to app"
   - text: Settings
   - navigation:
     - button "General"
@@ -7,7 +8,6 @@
     - button "Agent presets"
     - button "Remote connection"
   - button "Open configuration file"
-  - button "Close"
   - text: Permission Choose the default permission mode for new sessions
   - button "Workspace Write"
   - text: Language

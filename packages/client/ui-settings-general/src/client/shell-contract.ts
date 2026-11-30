@@ -72,6 +72,7 @@ export type SettingsRootComponentProps =
     | 'settings.header'
     | 'settings.action'
     | 'settings.close'
+    | 'settings.page'
     | 'settings.section.icon'
     | 'settings.onboarding'
   >

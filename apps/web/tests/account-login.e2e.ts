@@ -173,7 +173,7 @@ describe.skipIf(MODE === 'record')('web e2e: DeepSeek account sign-in in a plain
     expect(await menu.locator('img').count()).toBe(0)
     expect(await account.locator('img').count()).toBe(0)
     await capture('First Settings entry')
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await settings.getByRole('button', { name: 'Back to app', exact: true }).click()
     await settings.waitFor({ state: 'detached' })
     await menu.click()
     expectedLists++
@@ -186,7 +186,7 @@ describe.skipIf(MODE === 'record')('web e2e: DeepSeek account sign-in in a plain
       expect(await image.getAttribute('src')).toBe(`${platform.origin}/avatar.svg`)
     }
     await capture('Second Settings entry')
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await settings.getByRole('button', { name: 'Back to app', exact: true }).click()
     await settings.waitFor({ state: 'detached' })
     await menu.click()
     expectedLists++
@@ -202,7 +202,7 @@ describe.skipIf(MODE === 'record')('web e2e: DeepSeek account sign-in in a plain
     expect(await menu.locator('img').count()).toBe(0)
     expect(await account.locator('img').count()).toBe(0)
     await capture('Rendered image failure')
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await settings.getByRole('button', { name: 'Back to app', exact: true }).click()
     await settings.waitFor({ state: 'detached' })
     await menu.click()
     expectedLists++

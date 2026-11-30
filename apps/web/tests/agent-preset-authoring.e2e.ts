@@ -90,7 +90,7 @@ describe('web e2e: preset roster guidance', () => {
     onTestFailed(() => saveFailureShot(page, 'preset-roster-creator'))
     // The entry stages the self-referential preset and lands a new task on it,
     // so the flow needs a connected workspace to enter.
-    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '关闭', exact: true }).last().click()
+    await page.getByRole('dialog', { name: '设置' }).getByRole('button', { name: '返回应用', exact: true }).click()
     await connectFreshWorkspaceZh(page, scaffold.workspaceCwd)
     await openSettings(page, 'zh')
     const settings = page.getByRole('dialog', { name: '设置' })

@@ -24,7 +24,7 @@ jobs:
         run: cp -R .github/edit-diff-evidence "$RUNNER_TEMP/scripts"
       - name: Select source
         run: |
-          if [ "${{ matrix.label }}" = before ]; then git checkout --detach 5e38d1e1f2da46e590108c075a13c50c5bd3570d; else git checkout --detach ce5aef3b1457539c5ba2b57c6b0adec66e48e9a0; fi
+          if [ "${{ matrix.label }}" = before ]; then git checkout --detach 5e38d1e1f2da46e590108c075a13c50c5bd3570d; else git checkout --detach cfce8f4f241b64701f8e3ff5870865c26b0aef39; fi
           git log --oneline -1
           mkdir -p "$RUNNER_TEMP/evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/evidence/source-sha.txt"

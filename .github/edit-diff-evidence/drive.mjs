@@ -48,22 +48,31 @@ async function cardShots(name) {
   await page.emulateMedia({ colorScheme: 'light' })
 }
 
-async function openSession(title) {
-  await page.getByText(title, { exact: true }).first().click()
-  await page.getByText('DONE', { exact: true }).first().waitFor({ timeout: 60_000 })
-  const controls = page.locator('[data-turn-process], [data-process-activity]')
-  await controls.first().waitFor({ state: 'visible', timeout: 20_000 })
-  for (let index = 0; index < await controls.count(); index++) {
-    const control = controls.nth(index)
-    if (await control.isVisible() && await control.getAttribute('aria-expanded') === 'false') await control.click()
+// Seeded fixture titles may show as "Untitled", so open each seeded Session row until its edit names the file.
+async function openSession(file) {
+  const rows = page.getByText(/^(Untitled|Bounded diff example|Switch config to release|First use the read tool)$/)
+  const count = await rows.count()
+  for (let index = 0; index < count; index++) {
+    await rows.nth(index).click()
+    const done = await page.getByText('DONE', { exact: true }).first().waitFor({ timeout: 30_000 }).then(() => true, () => false)
+    if (!done) continue
+    const controls = page.locator('[data-turn-process], [data-process-activity]')
+    await controls.first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {})
+    for (let n = 0; n < await controls.count(); n++) {
+      const control = controls.nth(n)
+      if (await control.isVisible() && await control.getAttribute('aria-expanded') === 'false') await control.click()
+    }
+    const edit = page.locator('[data-variant="edit"]').first()
+    if (await edit.count() === 0 || !(await edit.textContent()).includes(file)) continue
+    if (await edit.locator('[data-diff]').count() === 0) await edit.locator('[data-expandable]').click()
+    await edit.locator('[data-diff]').waitFor({ timeout: 20_000 })
+    await edit.scrollIntoViewIfNeeded()
+    await page.mouse.move(5, 5)
+    await pause(1000)
+    log(`opened Session ${index} for ${file}`)
+    return edit
   }
-  const edit = page.locator('[data-variant="edit"]').first()
-  await edit.locator('[data-expandable]').click()
-  await edit.locator('[data-diff]').waitFor({ timeout: 20_000 })
-  await edit.scrollIntoViewIfNeeded()
-  await page.mouse.move(5, 5)
-  await pause(1000)
-  return edit
+  throw new Error(`no seeded Session edits ${file}`)
 }
 
 async function clickIfPresent(name, file) {
@@ -84,11 +93,11 @@ try {
   await page.setViewportSize({ width: 1280, height: 820 })
   await pause(3000)
 
-  await openSession('Switch config to release')
+  await openSession('config.txt')
   await cardShots('01-small-edit')
   await aria('01-small-edit', '[data-variant="edit"]')
 
-  await openSession('Bounded diff example')
+  await openSession('large.txt')
   await cardShots('02-long-edit-collapsed')
   await aria('02-long-edit-collapsed', '[data-variant="edit"]')
   const expand = page.locator('[data-variant="edit"] [data-diff]').getByRole('button', { name: /more diff lines/ }).first()
@@ -113,7 +122,7 @@ try {
     await page.emulateMedia({ colorScheme: 'light' })
     await aria('05-diff-panel')
   }
-  await openSession('Switch config to release')
+  await openSession('config.txt')
   await clickIfPresent('Open file', '06-open-file')
   await aria('06-open-file')
 } catch (error) {

@@ -5,6 +5,9 @@ import { FoldToggle } from './FoldToggle.tsx'
 import { writeClipboard } from './clipboard.ts'
 import { CodeToolbar, type CodeToolbarLabels } from './CodeToolbar.tsx'
 import { languageForPath } from './code-highlighting.ts'
+import { IconFilesDiffOutlineRegular, IconRightUpOutlineRegular } from './icons/index.tsx'
+import { PathLabel } from './PathLabel.tsx'
+import { Tooltip } from './Tooltip.tsx'
 import cardCss from './CodeCard.module.css'
 import css from './DiffBlock.module.css'
 
@@ -33,6 +36,10 @@ export interface DiffBlockProps {
   maxLines?: number | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
+  /** Open the changed file at its hunk path; shown only when every hunk names one path. */
+  onOpenFile?: ((path: string) => void) | undefined
+  /** Open this diff in a larger view at its hunk path; shown only when every hunk names one path. */
+  onOpenDiff?: ((path: string) => void) | undefined
 }
 
 /** Localized chrome for {@link DiffBlock}. */
@@ -43,6 +50,10 @@ export interface DiffBlockLabels extends CodeToolbarLabels {
   expandAria: (hidden: number) => string
   collapse: string
   expand: (hidden: number) => string
+  /** Name of the open-file action. */
+  openFile: string
+  /** Name of the open-diff action. */
+  openDiff: string
 }
 
 /** A single rendered body line and its role, so the height cap slices a flat list. */
@@ -161,17 +172,24 @@ function copyText(rows: DiffRow[]): string {
 }
 
 /**
- * Render a file mutation as an inline diff surface.
+ * Render a file mutation as an inline diff surface. A single-file diff is headed
+ * by its path, its added and removed line counts, and the owner's open actions;
+ * hunks spanning several files keep the language heading and a path row per file.
  * @param props - see {@link DiffBlockProps}.
  * @returns the diff block element.
  */
-export function DiffBlock({ diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, className }: DiffBlockProps) {
+export function DiffBlock({
+  diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, className, onOpenFile, onOpenDiff,
+}: DiffBlockProps) {
   const rows = useMemo(() => buildRows(diffs), [diffs])
   const [expanded, setExpanded] = useState(false)
   const [copied, setCopied] = useState(false)
   const [wrapped, setWrapped] = useState(false)
   const firstLanguage = diffs[0] === undefined ? undefined : languageForPath(diffs[0].path)
   const language = diffs.every(diff => languageForPath(diff.path) === firstLanguage) ? firstLanguage : undefined
+  const singlePath = diffs.length > 0 && diffs.every(diff => diff.path === diffs[0]?.path) ? diffs[0]?.path : undefined
+  // The header names a single file, so its body omits the leading path row.
+  const body = singlePath === undefined ? rows : rows.slice(1)
 
   const onCopy = useCallback(() => {
     if (copied) return
@@ -186,19 +204,39 @@ export function DiffBlock({ diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, cl
 
   if (rows.length === 0) return null
 
-  const hidden = rows.length - maxLines
+  const hidden = body.length - maxLines
   const capped = hidden > 0 && !expanded
   // Same split arithmetic as TerminalBlock and the TUI transcript's collapsed
   // card, so a body's head and tail slices agree across the front ends.
   const headLines = Math.ceil(maxLines / 2)
   const tailLines = maxLines - headLines
-  const head = capped ? rows.slice(0, headLines) : rows
-  const tail = capped ? rows.slice(rows.length - tailLines) : []
+  const head = capped ? body.slice(0, headLines) : body
+  const tail = capped ? body.slice(body.length - tailLines) : []
+  const heading = singlePath === undefined ? undefined : <>
+    <PathLabel path={singlePath} className={css.heading} />
+    <span className={css.stat}>
+      <span className={css.added}>{`+${rows.filter(row => row.kind === 'add').length}`}</span>
+      <span className={css.removed}>{`-${rows.filter(row => row.kind === 'del').length}`}</span>
+    </span>
+  </>
+  const actions = singlePath === undefined ? undefined : <>
+    {onOpenDiff !== undefined && <Tooltip label={labels.openDiff} side="top" portal>
+      <button type="button" className={cardCss.action} aria-label={labels.openDiff} onClick={() => { onOpenDiff(singlePath) }} data-diff-action="open-diff">
+        <IconFilesDiffOutlineRegular size={14} />
+      </button>
+    </Tooltip>}
+    {onOpenFile !== undefined && <Tooltip label={labels.openFile} side="top" portal>
+      <button type="button" className={cardCss.action} aria-label={labels.openFile} onClick={() => { onOpenFile(singlePath) }} data-diff-action="open-file">
+        <IconRightUpOutlineRegular size={14} />
+      </button>
+    </Tooltip>}
+  </>
 
   return (
     <div className={clsx(cardCss.card, css.block, className)} data-diff="" data-code-wrap={wrapped}>
-      <CodeToolbar lang={language} labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied}
-        copied={copied} wrapped={wrapped} onCopy={onCopy} onWrap={() => { setWrapped(value => !value) }} />
+      <CodeToolbar lang={language} heading={heading} actions={actions} labels={labels} copyLabel={labels.copy}
+        copiedLabel={labels.copied} copied={copied} wrapped={wrapped} onCopy={onCopy}
+        onWrap={() => { setWrapped(value => !value) }} />
       <div className={css.body}>
         {head.map((row, index) => (
           <div key={index} className={clsx(css.line, ROW_CLASS[row.kind])}>{row.text}</div>

@@ -61,6 +61,8 @@ export interface ToolRowProps {
   terminal?: TerminalCardModel | null | undefined
   /** Diff card with inline totals colored on header hover and while expanded. */
   diff?: DiffCardModel | null | undefined
+  /** Open the diff card's hunks in the Sidebar's diff panel; absent omits the card action. */
+  onOpenDiff?: ((path: string, diffs: DiffCardModel['card']['diffs']) => void) | undefined
   read?: ReadCardModel | null | undefined
   /**
    * Image-card material for a call whose result is an image (derived by
@@ -177,6 +179,7 @@ export const ToolRow = memo(function ToolRow({
   errorSummary,
   terminal,
   diff,
+  onOpenDiff,
   read,
   image,
   renderSlot,
@@ -345,7 +348,9 @@ export const ToolRow = memo(function ToolRow({
           : diffBody !== null
             ? (
               <>
-                <DiffBlock {...diffBody.card} labels={diffLabels} maxLines={CHAT_DIFF_MAX_LINES} className={css.diffBody} />
+                <DiffBlock {...diffBody.card} labels={diffLabels} maxLines={CHAT_DIFF_MAX_LINES} className={css.diffBody}
+                  onOpenFile={onOpenFile}
+                  onOpenDiff={onOpenDiff === undefined ? undefined : (path) => { onOpenDiff(path, diffBody.card.diffs) }} />
                 {state === 'error' && outputText !== null && (
                   <div className={css.ioCard}>
                     <div className={css.ioSection}>
@@ -452,7 +457,7 @@ export const ToolRow = memo(function ToolRow({
       )}
     </div>
   ) : undefined, [
-    open, detailsBody, askQuestionBody, terminalBody, terminalLabels, diffBody, diffLabels, readBody, readLabels,
+    open, detailsBody, askQuestionBody, terminalBody, terminalLabels, diffBody, diffLabels, onOpenDiff, readBody, readLabels,
     imageBody, renderSlot, loadImage, searchBody, searchLabels, webBody, webLabels, inspect, t, onOpenFile,
     variant, bodyText, cardBody, outputText, state,
   ])

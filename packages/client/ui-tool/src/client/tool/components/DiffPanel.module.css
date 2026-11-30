@@ -1,0 +1,16 @@
+.body {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 12px;
+  overflow: auto;
+}
+
+.status {
+  margin: 16px 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font: var(--dsw-font-xs-13);
+}
+
+.titleIcon {
+  flex: none;
+}

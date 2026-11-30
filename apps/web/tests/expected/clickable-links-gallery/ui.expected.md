@@ -35,10 +35,12 @@
   - text: Edit
   - button "src/tokens.css"
   - text: 1KB +1 -1
-- text: css
+- text: src/tokens.css +1 -1
+- button "View diff in sidebar"
+- button "Open file"
 - button "Wrap lines"
 - button "Copy"
-- text: "src/tokens.css - --inline-code: #EBEEF2; + --inline-code: #F5F5F5;"
+- text: "- --inline-code: #EBEEF2; + --inline-code: #F5F5F5;"
 - button "Inspect"
 - button "Tool call str_replace_editor · create" [expanded]
 - text: "IN { \"command\": \"create\", \"path\": \"docs/press.md\", \"file_text\": \"# Press kit\\n\" } OUT Created docs/press.md"

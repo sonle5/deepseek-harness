@@ -23,12 +23,13 @@ import { toolRowModel } from '../src/client/tool/models/tool-call-model.ts'
 afterEach(cleanup)
 
 type Props = Parameters<typeof GenericToolCard>[0] & Parameters<typeof TodoRow>[0]
-  & Parameters<typeof ReadImageRow>[0] & Parameters<typeof AskQuestionRow>[0]
+  & Parameters<typeof ReadImageRow>[0] & Parameters<typeof AskQuestionRow>[0] & Parameters<typeof FileMutationRow>[0]
 
 function preparation(name: string, args = new PartialArguments()): Extract<Props, { phase: 'preparing' }> {
   return {
     getFileTriggerProps: () => ({}),
     useContextMenu: contextMenuHook(), resolveFilePath: path => path,
+    useDiffPanel: select => select(false), openDiffPanel: vi.fn(),
     phase: 'preparing', callId: 'call', toolName: name,
     block: { phase: 'preparing', args, callId: 'call', name, turn: 1, step: 1, time: 1, subCalls: [] },
     cwd: '/workspace', t: makeTranslate(en, common), useDisclosure, openFile: vi.fn(), loadImage: vi.fn(),

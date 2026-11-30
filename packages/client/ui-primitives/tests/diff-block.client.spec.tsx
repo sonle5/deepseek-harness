@@ -33,7 +33,7 @@ describe('DiffBlock structure', () => {
   it('renders a create as a path header and an added block (no removed side)', () => {
     const diffs: DiffHunk[] = [{ path: 'notes/new.txt', oldText: null, newText: 'hello\nworld' }]
     const { container } = render(<DiffBlock diffs={diffs} />)
-    expect(screen.getByText('notes/new.txt')).toBeTruthy()
+    expect(container.querySelector('[data-code-block-banner] [data-path-label]')?.getAttribute('title')).toBe('notes/new.txt')
     // No removed rows: both change lines are added.
     expect(changeRows(container)).toEqual(['hello', 'world'])
     expect(container.querySelectorAll('[class*="_del_"]').length).toBe(0)
@@ -54,8 +54,9 @@ describe('DiffBlock structure', () => {
       { path: 'a.ts', oldText: 'p', newText: 'q' },
     ]
     const { container } = render(<DiffBlock diffs={diffs} />)
-    // One path header, one gap row.
-    expect(container.querySelectorAll('[class*="_path_"]').length).toBe(1)
+    // The card header names the file once; the body separates hunks with one gap row.
+    expect(container.querySelectorAll('[data-path-label]').length).toBe(1)
+    expect(container.querySelectorAll('[class*="_line_"][class*="_path_"]').length).toBe(0)
     expect(container.querySelectorAll('[class*="_gap_"]').length).toBe(1)
   })
 
@@ -65,8 +66,9 @@ describe('DiffBlock structure', () => {
       { path: 'b.ts', oldText: 'p', newText: 'q' },
     ]
     const { container } = render(<DiffBlock diffs={diffs} />)
-    expect(container.querySelectorAll('[class*="_path_"]').length).toBe(2)
+    expect(container.querySelectorAll('[class*="_line_"][class*="_path_"]').length).toBe(2)
     expect(container.querySelectorAll('[class*="_gap_"]').length).toBe(0)
+    expect(container.querySelector('[data-path-label]')).toBeNull()
   })
 
   it('renders nothing for empty diffs', () => {
@@ -116,7 +118,7 @@ describe('DiffBlock local changes', () => {
     const { container } = render(<DiffBlock diffs={diffs} />)
     expect(diffTotals(diffs)).toEqual({ added: 1, removed: 1 })
     expect(bodyRows(container)).toEqual([
-      'sparse.txt', 'line 4997', 'line 4998', 'line 4999', 'line 5000', 'changed',
+      'line 4997', 'line 4998', 'line 4999', 'line 5000', 'changed',
       'line 5001', 'line 5002', 'line 5003',
     ])
   })
@@ -140,7 +142,7 @@ describe('DiffBlock local changes', () => {
       path: 'items.txt', oldText: before.join('\n'), newText: after.join('\n'),
     }]} maxLines={100} />)
     expect(bodyRows(container)).toEqual([
-      'items.txt', 'item 7', 'item 8', 'item 9', 'item 10', 'changed 10',
+      'item 7', 'item 8', 'item 9', 'item 10', 'changed 10',
       'item 11', 'item 12', 'item 13', '⋯', 'item 37', 'item 38', 'item 39',
       'item 40', 'changed 40', 'item 41', 'item 42', 'item 43',
     ])
@@ -166,16 +168,15 @@ describe('DiffBlock local changes', () => {
 
 describe('DiffBlock height cap', () => {
   it('shows head and tail with an expand control past the cap, then all lines expanded', () => {
-    // One added line over the default cap forces the collapse.
-    const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: null, newText: added(DEFAULT_DIFF_MAX_LINES) }]
-    // The path header counts as a row, so a body of maxLines added lines plus
-    // the header is one over the cap.
+    // One added line over the default cap forces the collapse; the path is in the card header.
+    const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: null, newText: added(DEFAULT_DIFF_MAX_LINES + 1) }]
     const { container } = render(<DiffBlock diffs={diffs} />)
     const toggle = screen.getByRole('button', { name: /展开其余/ })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     // Collapsed shows fewer rows than the full body.
     const collapsedCount = bodyRows(container).length
-    expect(collapsedCount).toBeLessThan(DEFAULT_DIFF_MAX_LINES + 1)
+    expect(collapsedCount).toBe(DEFAULT_DIFF_MAX_LINES)
+    expect(toggle.textContent).toBe('… 其余 1 行')
     fireEvent.click(toggle)
     expect(screen.getByRole('button', { name: '收起差异' }).getAttribute('aria-expanded')).toBe('true')
     expect(bodyRows(container).length).toBeGreaterThan(collapsedCount)
@@ -185,6 +186,41 @@ describe('DiffBlock height cap', () => {
     const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: null, newText: added(4) }]
     render(<DiffBlock diffs={diffs} maxLines={16} />)
     expect(screen.queryByRole('button', { name: /展开其余|收起差异/ })).toBeNull()
+  })
+})
+
+describe('DiffBlock single-file header', () => {
+  it('heads one file with its path and colored counts instead of the code title', () => {
+    const { container } = render(<DiffBlock diffs={[
+      { path: 'src/app.ts', oldText: 'a\nb', newText: 'a\nc\nd' },
+    ]} />)
+    const banner = container.querySelector('[data-code-block-banner]')!
+    expect(banner.textContent).toContain('app.ts')
+    expect(banner.textContent).toContain('+2')
+    expect(banner.textContent).toContain('-1')
+    expect(banner.textContent).not.toContain('代码块')
+    expect(banner.textContent).not.toContain('typescript')
+  })
+
+  it('offers open-file and open-diff actions with the file path', () => {
+    const onOpenFile = vi.fn<(path: string) => void>()
+    const onOpenDiff = vi.fn<(path: string) => void>()
+    render(<DiffBlock diffs={[{ path: 'src/app.ts', oldText: 'a', newText: 'b' }]} onOpenFile={onOpenFile} onOpenDiff={onOpenDiff} />)
+    fireEvent.click(screen.getByRole('button', { name: '打开文件' }))
+    fireEvent.click(screen.getByRole('button', { name: '在侧边栏查看差异' }))
+    expect(onOpenFile).toHaveBeenCalledWith('src/app.ts')
+    expect(onOpenDiff).toHaveBeenCalledWith('src/app.ts')
+  })
+
+  it('omits the actions when the owner supplies none or the hunks span files', () => {
+    const { rerender } = render(<DiffBlock diffs={[{ path: 'a.ts', oldText: 'a', newText: 'b' }]} />)
+    expect(screen.queryByRole('button', { name: '打开文件' })).toBeNull()
+    rerender(<DiffBlock diffs={[
+      { path: 'a.ts', oldText: 'a', newText: 'b' },
+      { path: 'b.ts', oldText: 'a', newText: 'b' },
+    ]} onOpenFile={vi.fn()} onOpenDiff={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: '打开文件' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '在侧边栏查看差异' })).toBeNull()
   })
 })
 

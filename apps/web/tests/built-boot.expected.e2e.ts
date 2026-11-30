@@ -93,9 +93,9 @@ it('boots the built plugin graph and renders a fixture session end to end', asyn
   const writeDiff = writeRow.querySelector<HTMLElement>('[data-diff]')
   if (writeDiff === null) throw new Error('expanded fixture write diff missing')
   within(writeDiff).getByText('hello fixture', { exact: true })
-  expect(within(writeRow).getAllByText('+1', { exact: true })).toHaveLength(1)
-  expect(within(writeRow).getAllByText('-0', { exact: true })).toHaveLength(1)
-  expect(writeDiff.textContent).not.toContain('+1 -0')
+  expect(within(writeRow).getAllByText('+1', { exact: true })).toHaveLength(2)
+  expect(within(writeRow).getAllByText('-0', { exact: true })).toHaveLength(2)
+  expect(writeDiff.querySelector('[data-code-block-banner]')?.textContent).toContain('new-demo.txt+1-0')
 
   // The web render intent reaches the assembled boot graph: the fixture's
   // web_search / web_fetch turns render their keyed WebRow cards, proving the

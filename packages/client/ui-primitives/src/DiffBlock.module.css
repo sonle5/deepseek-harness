@@ -80,3 +80,23 @@
     color: var(--dsw-alias-label-secondary);
   }
 }
+
+/* A single-file header: the path shrinks first so the counts stay visible. */
+.block .heading {
+  flex: 0 1 auto;
+}
+
+.stat {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  font-family: var(--ds-font-family-code);
+}
+
+.added {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.removed {
+  color: var(--dsw-alias-state-error-primary);
+}

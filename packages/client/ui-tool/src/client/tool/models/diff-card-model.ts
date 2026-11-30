@@ -4,7 +4,7 @@ import type { ToolCallBlock } from './tool-call-model.ts'
 import { parsedToolCall } from './raw-tool-call.ts'
 import { recordedAbsolutePath } from './recorded-path.ts'
 
-/** Room for a path, one removed/added pair, and three context lines on each side. */
+/** Body rows for one removed/added pair and three context lines on each side; the path is in the card header. */
 export const CHAT_DIFF_MAX_LINES = 9
 
 /**

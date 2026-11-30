@@ -297,6 +297,52 @@
   font: var(--dsw-font-markdown-code-block-small);
 }
 
+.turnErrorActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.turnErrorAction,
+.turnErrorDetailsToggle {
+  padding: 0;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.turnErrorAction {
+  color: var(--dsw-alias-link);
+}
+
+.turnErrorDetailsToggle {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+@media (hover: hover) {
+  .turnErrorAction:hover {
+    text-decoration: underline;
+  }
+
+  .turnErrorDetailsToggle:hover {
+    color: var(--dsw-alias-label-secondary);
+  }
+}
+
+.turnErrorAction:focus-visible,
+.turnErrorDetailsToggle:focus-visible {
+  outline-style: solid;
+  outline-offset: 2px;
+}
+
+.turnErrorDetails {
+  margin-top: 2px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .maxTokensTitle {
   margin-right: 6px;
   color: var(--dsw-alias-state-warn-primary);

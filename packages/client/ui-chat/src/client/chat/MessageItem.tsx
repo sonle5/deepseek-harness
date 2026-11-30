@@ -1,6 +1,7 @@
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useId, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { IconBranchOutlineRegular, JsonBlock, StateDot, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -58,6 +59,7 @@ function failureMessage(
   if (code === 'INTERRUPTED') return t('message.failure.interrupted')
   if (code === 'ACCOUNT_SIGN_IN_REQUIRED') return t('message.failure.accountSignInRequired')
   if (code === 'QUOTA' || code === 'ACCOUNT_QUOTA') return t('message.failure.quota')
+  if (code === 'MISSING_CREDENTIAL') return t('message.failure.missingCredential')
   return code === 'AUTH' ? t('message.failure.auth') : message
 }
 
@@ -129,19 +131,50 @@ function ModelRetryItem({ node, active, t }: {
   )
 }
 
+/** Settings navigation for the terminal failure row. */
+export interface TurnErrorRowInjected {
+  /** Whether Settings can currently be opened from this Client. */
+  hooks: { settingsNavigation: ObservableSnapshot<boolean> }
+  /** Open the Models section of Settings. */
+  openModelSettings: () => void
+}
+
 /** Persistent, turn-positioned feedback for a terminal failure. */
-function TurnErrorItem({ node, t }: {
+function TurnErrorItem({ node, openModelSettings, t }: {
   node: TurnErrorNode
+  /** Absent while Settings cannot be opened. */
+  openModelSettings: (() => void) | undefined
   t: ChatViewSlotProps['t']
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const missingCredential = node.code === 'MISSING_CREDENTIAL'
+  const detailsId = useId()
   return (
     <div className={css.turnErrorRow} role="status">
       <StateDot state="error" className={css.turnErrorDot} />
       <div className={css.turnErrorCopy}>
         <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
+        {missingCredential && (
+          <div className={css.turnErrorActions}>
+            {openModelSettings !== undefined && (
+              <button type="button" className={css.turnErrorAction} onClick={openModelSettings}>
+                {t('message.failure.openModelSettings')}
+              </button>
+            )}
+            <button type="button" className={css.turnErrorDetailsToggle} aria-expanded={detailsOpen} aria-controls={detailsId}
+              onClick={() => { setDetailsOpen(open => !open) }}>
+              {t('message.failure.details')}
+            </button>
+          </div>
+        )}
+        {missingCredential && detailsOpen && (
+          <div id={detailsId} className={css.turnErrorDetails}>
+            <code className={css.turnErrorCode}>{node.code}</code> {node.message}
+          </div>
+        )}
       </div>
-      {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
+      {node.code !== undefined && node.code !== 'INTERRUPTED' && !missingCredential && <code className={css.turnErrorCode}>{node.code}</code>}
     </div>
   )
 }
@@ -412,8 +445,11 @@ export const RetryNodeView = memo(function RetryNodeView({ node, t }: ChatNodeVi
 })
 
 /** Terminal turn-error keyed Chat renderer. */
-export const TurnErrorNodeView = memo(function TurnErrorNodeView({ node, t }: ChatNodeViewProps<'turn-error'>) {
-  return <TurnErrorItem node={node.data} t={t} />
+export const TurnErrorNodeView = memo(function TurnErrorNodeView({
+  node, openModelSettings, useSettingsNavigation, t,
+}: ChatNodeViewProps<'turn-error'> & InjectFace<TurnErrorRowInjected>) {
+  const navigable = useSettingsNavigation(value => value)
+  return <TurnErrorItem node={node.data} openModelSettings={navigable ? openModelSettings : undefined} t={t} />
 })
 
 /** Max-tokens turn-end notice keyed Chat renderer. */

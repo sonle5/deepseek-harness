@@ -241,6 +241,10 @@ export function apply(ctx: ClientContext): void {
         }), 'ui-settings-general: settings history view')
       })
 
+      const disposeNavigation = ctx.reflect.provide('settingsNavigation', {
+        openSection: (sectionId: string) => { shellInstance.actions.openSection(sectionId) },
+      })
+
       const disposeSlot = ctx.slots.register({
         name: 'sidebar.settings',
         locale: NS,
@@ -258,7 +262,7 @@ export function apply(ctx: ClientContext): void {
         },
         inject: shellInjected,
       }, SettingsRoot)
-      return () => { disposeCommand(); disposeSlot(); void history.dispose() }
+      return () => { disposeCommand(); disposeSlot(); void disposeNavigation(); void history.dispose() }
     }))
 
   ctx.slots.inject('settings.trigger', () =>

@@ -1,0 +1,24 @@
+- banner:
+  - navigation "Session hierarchy": Reply with a one-sentence description
+  - text: Standard mode
+  - button "Session panel"
+  - button "More actions"
+  - button "Open right sidebar"
+  - tablist:
+    - tab "Chat" [selected]
+    - tab "Trajectory"
+- text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
+- button "Copy"
+- status: Failed
+- button "Failed" [disabled] [expanded]
+- button "Injected context"
+- status:
+  - text: This turn failedNo API key is set for this model provider. Add one in Settings › Models.
+  - button "Open model settings"
+  - button "Details"
+- textbox "Message or run a task"
+- button "Add files or run commands"
+- 'button "Access mode, current: Workspace Write"': Workspace Write
+- button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
+- button "Send message" [disabled]
+- text: 1 turn 1 step

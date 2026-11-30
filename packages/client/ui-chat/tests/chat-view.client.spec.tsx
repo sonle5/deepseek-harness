@@ -314,13 +314,14 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 }
 
 function HarnessChatNode({
-  standard, owner, hookContext, compaction, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
+  standard, owner, hookContext, compaction, turnError, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
   readonly hookContext: ChatNodeHookContext
   readonly usePerformanceUsage: React.ComponentProps<typeof TurnTailNodeView>['usePerformanceUsage']
   readonly compaction: Pick<React.ComponentProps<typeof CompactionNodeView>, 'openCompaction' | 'useCompactionPreview'>
+  readonly turnError: Pick<React.ComponentProps<typeof TurnErrorNodeView>, 'openModelSettings' | 'useSettingsNavigation'>
   readonly toolOwners: ToolOwner[]
   readonly fallback: React.ReactNode
   readonly renderAssistantSlot: React.ComponentProps<typeof AssistantNodeView>['renderSlot']
@@ -351,7 +352,7 @@ function HarnessChatNode({
     case 'model-retry':
       return <RetryNodeView {...nodeProps} node={owner.node} />
     case 'turn-error':
-      return <TurnErrorNodeView {...nodeProps} node={owner.node} />
+      return <TurnErrorNodeView {...nodeProps} {...turnError} node={owner.node} />
     case 'turn-max-tokens':
       return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} />
     case 'inherited-history':
@@ -456,6 +457,9 @@ function makeHarness(
   const openCompaction = vi.fn<(seq: number, signal: AbortSignal) => Promise<string | null>>(async () => null)
   const compactionPreview = createSnapshotStore(true)
   const compaction = { openCompaction, useCompactionPreview: bindSnapshotSelector(compactionPreview) }
+  const openModelSettings = vi.fn<() => void>()
+  const settingsNavigation = createSnapshotStore(true)
+  const turnError = { openModelSettings, useSettingsNavigation: bindSnapshotSelector(settingsNavigation) }
   // Rows and the harness must observe the same chat-store instance.
   const chat = createChatStore().create()
   const transcriptView = createSnapshotStore<TranscriptViewMode>('compact')
@@ -479,7 +483,7 @@ function makeHarness(
     name === 'conversation.chat.message.images' ? renderImages(name, owner, options) : renderReasoningSlot(name, owner, options)
   const renderNodeSlot: NodeRenderer = (key, owner, opts) => {
     if (nodeSlotOverride !== undefined) return nodeSlotOverride(key, owner, opts)
-    return <HarnessChatNode compaction={compaction} standard={props} owner={owner}
+    return <HarnessChatNode compaction={compaction} turnError={turnError} standard={props} owner={owner}
       hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
       renderUserChain={renderUserChain} />
@@ -615,7 +619,8 @@ function makeHarness(
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
-    chatScroll, forkAt, openCompaction, toolOwners, fenceCalls, asideRenders,
+    chatScroll, forkAt, openCompaction, openModelSettings, toolOwners, fenceCalls, asideRenders,
+    setSettingsNavigation: (available: boolean) => { settingsNavigation.set(available) },
     setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
     setGrouped: (value: ConversationGroupedView<ProcessGroupData> | undefined) => {
@@ -2716,6 +2721,32 @@ describe('ChatView', () => {
     expect(view.queryByRole('alert')).toBeNull()
     expect(view.queryByRole('dialog')).toBeNull()
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
+  })
+
+  it('explains a missing API key in app terms, opens Settings › Models, and keeps the raw diagnostic behind Details', () => {
+    const raw = 'llm-deepseek: no API key for provider route "deepseek-official"; store DEEPSEEK_API_KEY through the credentials'
+      + ' service (the web Models page writes it), or export DEEPSEEK_API_KEY in the launching environment'
+    const h = makeHarness({ nodes: [user(1, 'try'), { ...turnError(2, 'MISSING_CREDENTIAL'), message: raw }] })
+    const view = render(<h.ChatView {...h.props} />)
+    const row = view.getByRole('status')
+    expect(row.textContent).toBe('本轮运行失败未为该模型提供商设置 API 密钥。请在“设置 › 模型”中添加。打开模型设置详细信息')
+    // No code chip and no raw diagnostic until the reader asks for details.
+    expect(row.querySelector('code')).toBeNull()
+    expect(row.textContent).not.toContain('DEEPSEEK_API_KEY')
+    fireEvent.click(within(row).getByRole('button', { name: '打开模型设置' }))
+    expect(h.openModelSettings).toHaveBeenCalledTimes(1)
+    const details = within(row).getByRole('button', { name: '详细信息' })
+    expect(details.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(details)
+    expect(details.getAttribute('aria-expanded')).toBe('true')
+    const disclosed = document.getElementById(details.getAttribute('aria-controls')!)!
+    expect(disclosed.textContent).toBe(`MISSING_CREDENTIAL ${raw}`)
+    fireEvent.click(details)
+    expect(document.getElementById(details.getAttribute('aria-controls')!)).toBeNull()
+    // Without Settings navigation the row keeps its explanation and details but offers no dead action.
+    act(() => { h.setSettingsNavigation(false) })
+    expect(within(row).queryByRole('button', { name: '打开模型设置' })).toBeNull()
+    expect(within(row).getByRole('button', { name: '详细信息' })).toBeTruthy()
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {

@@ -39,6 +39,7 @@ const CANCEL_EXPANDED_EXPECTED = join(SNAPSHOT_DIR, 'cancel-expanded.expected.md
 const LOADING_EXPECTED = join(SNAPSHOT_DIR, 'loading.expected.md')
 const RUNNING_DRAFT_EXPECTED = join(SNAPSHOT_DIR, 'running-draft.expected.md')
 const ERROR_EXPECTED = join(SNAPSHOT_DIR, 'error-auth.expected.md')
+const MISSING_CREDENTIAL_EXPECTED = join(SNAPSHOT_DIR, 'error-missing-credential.expected.md')
 const RETRY_EXPECTED = join(SNAPSHOT_DIR, 'retry.expected.md')
 const RETRY_EXPANDED_EXPECTED = join(SNAPSHOT_DIR, 'retry-expanded.expected.md')
 const RETRY_REQUEST_EXPECTED = join(SNAPSHOT_DIR, 'retry-request.expected.md')
@@ -237,6 +238,28 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     await requestMarker.click()
     await page.getByText('API key is invalid', { exact: true }).waitFor({ timeout: 10_000 })
     expect(await page.locator('body').textContent()).not.toContain('sk-preview-secret')
+    expect(tripwire.pageErrors).toEqual([])
+    expect(tripwire.warnings).toEqual([])
+  }, 120_000)
+
+  it.skipIf(MODE === 'record')('explains a missing API key in app terms and opens Settings at Models', async () => {
+    const message = 'llm-deepseek: no API key for provider route "deepseek-official"; export DEEPSEEK_API_KEY in the launching environment'
+    await launch(() => ({
+      patches: [{ at: 0, entry: { kind: 'throw', chunks: [], message, code: 'MISSING_CREDENTIAL' } }],
+    }))
+    onTestFailed(() => saveFailureShot(page, 'web-e2e-error-missing-credential'))
+    const { settled } = await sendPrompt()
+    await settled
+    const errorStatus = page.getByRole('status').filter({ hasText: 'This turn failed' })
+    await errorStatus.waitFor({ timeout: 10_000 })
+    expect(await errorStatus.textContent()).not.toContain('DEEPSEEK_API_KEY')
+    const snapshot = await captureStableAria(page, '[class*="centerCol"]', scaffold!.workspaceCwd)
+    await compareOrRefreshGolden(MISSING_CREDENTIAL_EXPECTED, snapshot, MODE)
+    await errorStatus.getByRole('button', { name: 'Details', exact: true }).click()
+    await errorStatus.getByText(message, { exact: false }).waitFor({ timeout: 10_000 })
+    await errorStatus.getByRole('button', { name: 'Open model settings', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Settings' })
+      .getByRole('button', { name: 'Add model provider', exact: true }).waitFor({ timeout: 15_000 })
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   }, 120_000)
@@ -494,7 +517,7 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
   it.skipIf(MODE === 'record')('keeps the fixture inventory closed', async () => {
     await assertFixtureInventory(SNAPSHOT_DIR, [
       'session.v3.jsonl', 'cancel.expected.md', 'cancel-expanded.expected.md',
-      'loading.expected.md', 'running-draft.expected.md', 'error-auth.expected.md',
+      'loading.expected.md', 'running-draft.expected.md', 'error-auth.expected.md', 'error-missing-credential.expected.md',
       'retry.expected.md', 'retry-expanded.expected.md', 'retry-request.expected.md', 'retry-exhausted.expected.md', 'continued.expected.md',
     ])
   })

@@ -9,7 +9,6 @@
     - tab "Trajectory"
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
-- button "Context injection skill-catalog"
 - paragraph: partial
 - status: Deep diving
 - text: Deep diving for {{duration}} ···

@@ -12,7 +12,6 @@
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
 - button "Called tools and ran code" [expanded]
-- button "Context injection skill-catalog"
 - button "Code Select and capture the fixture window" [expanded]
 - text: typescript
 - button "Wrap lines" [pressed]

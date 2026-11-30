@@ -12,7 +12,6 @@
 - status: Stopped
 - button "Stopped" [disabled] [expanded]
 - button "Injected context" [expanded]
-- button "Context injection skill-catalog"
 - paragraph: partial
 - text: Stopped
 - button "Copy"

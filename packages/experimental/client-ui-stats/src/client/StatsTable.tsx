@@ -964,6 +964,20 @@ interface TotalsRowProps {
   readonly now: number
 }
 
+/**
+ * Turn and step counts, each in its singular or plural form.
+ * @param turns - turn count.
+ * @param steps - step count.
+ * @param t - Statistics locale seat.
+ * @returns the localized summary reading.
+ */
+export function countsSummary(turns: number, steps: number, t: StatsTranslate): string {
+  return t('summary', {
+    turns: t(turns === 1 ? 'summary.turns.one' : 'summary.turns.other', { count: turns }),
+    steps: t(steps === 1 ? 'summary.steps.one' : 'summary.steps.other', { count: steps }),
+  })
+}
+
 /** Bottom row summing the turns loaded in the current window. */
 export function TotalsRow({ totals, full, t, now }: TotalsRowProps): ReactElement {
   const cells = metricsCells(totals, t)
@@ -980,7 +994,7 @@ export function TotalsRow({ totals, full, t, now }: TotalsRowProps): ReactElemen
     <tr className={css.totalsRow} title={full ? t('totals.full.title') : t('totals.window.title')}>
       <td colSpan={2} className={css.totalsLabel}>
         <span className={css.totalsTitle}>{full ? t('totals.full') : t('totals.window')}</span>
-        <span className={css.totalsMeta}>{` · ${t('summary', { turns: totals.turnCount, steps: totals.stepCount })}`}</span>
+        <span className={css.totalsMeta}>{` · ${countsSummary(totals.turnCount, totals.stepCount, t)}`}</span>
       </td>
       <td className={css.turnMetric} />
       <ContextCell value={totals.context} className={css.turnMetric} />

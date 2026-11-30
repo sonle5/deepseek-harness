@@ -169,6 +169,19 @@ function useSessionStats(useChat: StatPillProps['useChat'], useProjection: UsePr
   return useMemo(() => projected ?? deriveStats(settledNodes), [projected, settledNodes])
 }
 
+/**
+ * Turn and step counts, each in its singular or plural form.
+ * @param stats - the counts to read.
+ * @param t - Chat locale seat.
+ * @returns the localized counts reading.
+ */
+export function countsReading(stats: Pick<WindowStats, 'turns' | 'steps'>, t: Translate): string {
+  return t('stats.turnsAndSteps', {
+    turns: t(stats.turns === 1 ? 'stats.turns.one' : 'stats.turns.other', { count: stats.turns }),
+    steps: t(stats.steps === 1 ? 'stats.steps.one' : 'stats.steps.other', { count: stats.steps }),
+  })
+}
+
 function decodeSpeed(stats: WindowStats, t: Translate): string {
   return t('message.tokensPerSecond', {
     tps: formatTokensPerSecond(stats.decodeTokens / (stats.decodeMs / 1_000)),
@@ -255,7 +268,7 @@ export const ActivityPill = memo(function ActivityPill({ useChat, useProjection,
   const icon = <IconGaugeOutlineRegular />
   if (mode === 'compact') return speed === null ? null : <PlainPill stat="activity" icon={icon} {...reading(speed, null)} />
   if (stats.steps === 0) return null
-  const counts = t('stats.counts', { turns: stats.turns, steps: stats.steps })
+  const counts = countsReading(stats, t)
   const content: PillContent = { stat: 'activity', icon, ...reading(counts, speed) }
   // A window without one timed figure has no dialog rows to show, so the pill
   // stays a plain reading instead of a button opening an empty dialog.

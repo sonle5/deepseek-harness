@@ -369,14 +369,14 @@ describe('empty state and footer', () => {
     mount({ turns: [], stepCount: 0 })
     expect(screen.getByText(say('empty'))).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
-    expect(screen.getByText(say('summary', { turns: 0, steps: 0 }))).toBeTruthy()
+    expect(screen.getByText('0 轮 · 0 步')).toBeTruthy()
     expect(button(say('expand.all')).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: say('loadOlder') })).toBeNull()
   })
 
   it('renders every published turn with a summary and an expand-all button', () => {
     mount({ turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 0 })
-    expect(screen.getByText(say('summary', { turns: 3, steps: 0 }))).toBeTruthy()
+    expect(screen.getByText('3 轮 · 0 步')).toBeTruthy()
     expect(bodyRows()).toHaveLength(3)
     expect(button(say('expand.all')).disabled).toBe(false)
     expect(screen.getByRole('button', { name: say('loadOlder') })).toBeTruthy()
@@ -851,7 +851,7 @@ describe('turn rows', () => {
     expect(totalsSwitch.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(totalsSwitch)
     const totalLabel = screen.getByText(say('totals.window'))
-    expect(totalLabel.parentElement?.textContent).toContain(say('summary', { turns: 2, steps: 4 }))
+    expect(totalLabel.parentElement?.textContent).toContain('2 轮 · 4 步')
     const totalRow = totalLabel.closest('tr') as HTMLTableRowElement
     expect(cellsOf(totalRow)[2]?.textContent).toBe(formatTokensShort(600))
 
@@ -886,7 +886,7 @@ describe('turn rows', () => {
       undefined, undefined, useProjection)
     fireEvent.click(screen.getByRole('switch', { name: say('table.showTotals') }))
     const label = screen.getByText(say('totals.full'))
-    expect(label.parentElement?.textContent).toContain(say('summary', { turns: 10, steps: 80 }))
+    expect(label.parentElement?.textContent).toContain('10 轮 · 80 步')
     const row = label.closest('tr') as HTMLTableRowElement
     const cells = cellsOf(row)
     expect(cells[2]?.textContent).toBe(formatTokensShort(10_000_000))

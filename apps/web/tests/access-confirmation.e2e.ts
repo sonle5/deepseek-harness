@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import type { Browser, Page } from 'playwright'
 import { chromium } from 'playwright'
-import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
 import {
   assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, watchConsole, webSnapshotMode, type WebScaffold,
@@ -189,6 +189,13 @@ describe('web e2e: experimental Auto and Full access confirmation', () => {
     const access = page.locator('button[aria-label^="访问模式"]').first()
     const composer = page.locator('[data-composer-card]').first()
     await expect.poll(async () => (await composer.boundingBox())!.width).toBeLessThanOrEqual(460)
+    // The label stays while the row can hold it; only an overflowing row drops it.
+    const current = (await access.getAttribute('aria-label'))!.replace('访问模式，当前：', '')
+    await expect.poll(() => access.getByText(current, { exact: true }).isVisible()).toBe(true)
+    const squeeze = await page.addStyleTag({ content: '[data-composer-card] { max-width: 220px !important; }' })
+    onTestFinished(async () => {
+      await squeeze.evaluate((node) => { node.parentNode?.removeChild(node) })
+    })
     await expect.poll(async () => (await access.boundingBox())!.width).toBeLessThan(60)
 
     await access.click()

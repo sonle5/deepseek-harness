@@ -362,8 +362,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
      */
     'conversation.input.plan': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
     /**
-     * Current-session permission control inside the composer tool row; fixed overlays must portal
-     * to the document body because the docked composer contains them.
+     * Current-session permission control inside the composer tool row. When the controls still
+     * cannot share a line with the model text collapsed, the row sets
+     * --dsh-composer-permission-text-display to none for an occupant's icon-only display.
+     * Fixed overlays must portal to the document body because the docked composer contains them.
      */
     'conversation.input.permission': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
     /**

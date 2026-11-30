@@ -1346,9 +1346,24 @@ test('pull-request events use live state and skip closed, merged, and superseded
   }
   const ready = await approvalEventFromPullRequest({ event: pullRequestEvent({ draft: true }), api: async () => event.pull_request })
   assert.equal(ready.pull_request.draft, false)
-  assert.equal(await approvalEventFromWorkflowRun({ event: {
+  const reviewRun = { event: {
     repository: event.repository,
     workflow_run: { path: '.github/workflows/weighted-approval-review-event.yml', event: 'pull_request_review',
       conclusion: 'success', head_sha: HEAD_SHA, display_title: 'weighted-approval-review-event:42', pull_requests: [] },
-  }, api: async () => ({ ...event.pull_request, state: 'closed', merged: true }) }), null)
+  } }
+  for (const patch of [{ state: 'closed' }, { state: 'closed', merged: false },
+    { state: 'closed', merged: true, head: { sha: 'abcdef1234567890abcdef1234567890abcdef12' } }]) {
+    assert.equal(await approvalEventFromWorkflowRun({ ...reviewRun, api: async () => ({ ...event.pull_request, ...patch }) }), null)
+  }
+})
+
+test('review events still evaluate a PR that auto-merge merged at the reviewed head', async () => {
+  const event = pullRequestEvent()
+  const merged = await approvalEventFromWorkflowRun({ event: {
+    repository: event.repository,
+    workflow_run: { path: '.github/workflows/weighted-approval-review-event.yml', event: 'pull_request_review',
+      conclusion: 'success', head_sha: HEAD_SHA, display_title: 'weighted-approval-review-event:42', pull_requests: [] },
+  }, api: async () => ({ ...event.pull_request, state: 'closed', merged: true, merge_commit_sha: HEAD_SHA }) })
+  assert.equal(merged.pull_request.state, 'closed')
+  assert.equal(merged.pull_request.head.sha, HEAD_SHA)
 })

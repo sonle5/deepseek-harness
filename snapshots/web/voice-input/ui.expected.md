@@ -1,10 +1,10 @@
 - banner:
   - button "Open right sidebar"
 - img "Nexus Superharness"
-- text: What should we build?
+- text: What should we build? This computer
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Describe what you want to build":
+- textbox "Describe a task":
   - paragraph: "Use the bash tool to run exactly: echo WEB_E2E_OK. Then reply with the single word DONE and stop."
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write

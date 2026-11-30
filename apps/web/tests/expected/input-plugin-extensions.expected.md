@@ -1,6 +1,7 @@
+- text: This computer
 - button "Choose workspace": workspace
 - button "Standard mode"
-- textbox "Describe what you want to build":
+- textbox "Describe a task":
   - paragraph: Draft
 - button "Cancel activity"
 - button "Insert result"

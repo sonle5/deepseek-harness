@@ -521,6 +521,11 @@ export interface ConversationInjected {
    * with a submission in flight stays where it is.
    */
   moveDraft: WorkspaceSessionAdopter
+  /**
+   * Whether the page owns its Host or reaches it through a loopback authority (`ctx.remote.$host.isLoopback`);
+   * fixed for the page lifetime. A remote Host behind a forwarded loopback port also reports true.
+   */
+  hostIsLocal: boolean
   /** Session-addressed composer block source, or the stable absent source. */
   hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
 }

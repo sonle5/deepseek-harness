@@ -146,6 +146,8 @@ function mount(
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
     composerBlock?: { reason: string }
+    /** Whether the page's Host is this computer (default true). */
+    hostIsLocal?: boolean
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
     /** Persisted ids of unpinned View tabs. */
@@ -388,6 +390,7 @@ function mount(
       renderSlotChain,
       renderFactorySlot,
       moveDraft,
+      hostIsLocal: options.hostIsLocal ?? true,
       t,
     }
     const useFactorySlot = ((name: string, fallback: (props: never) => ReactNode) => (
@@ -982,6 +985,16 @@ describe('ConversationRoot resident composer', () => {
     // choices are only open before the first message.
     expect(b.slotCalls).toContain('conversation.hero.agentPreset')
     expect(b.slotCalls).toContain('conversation.hero.options')
+  })
+
+  it('leads the New Session strip with where the task runs, with or without a Session', () => {
+    const local = mount(sessionSnapshotOf({ blank: true }))
+    const strip = within(local.view.container).getByText('本机')
+    expect(strip.nextElementSibling).toBe(local.view.getByRole('button', { name: '选择工作区' }))
+
+    const remote = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined, hostIsLocal: false })
+    expect(within(remote.view.container).getByText('远程主机')).toBeTruthy()
+    expect(within(remote.view.container).queryByText('本机')).toBeNull()
   })
 
   it('seats the New Session options after the agent-preset chip, and only for a Session', () => {

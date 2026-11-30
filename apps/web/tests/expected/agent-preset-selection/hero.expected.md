@@ -1,2 +1,3 @@
+- text: This computer
 - button "Choose workspace": workspace
 - button "Standard mode"

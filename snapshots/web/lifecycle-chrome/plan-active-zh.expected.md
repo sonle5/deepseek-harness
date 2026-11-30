@@ -20,10 +20,10 @@
 - banner:
   - button "打开右侧边栏"
 - img "Nexus Superharness"
-- text: 我们要构建什么？
+- text: 我们要构建什么？ 本机
 - button "选择工作区": workspace
 - button "标准模式"
-- textbox "描述你想要构建的内容"
+- textbox "描述任务"
 - button "添加文件或调用指令"
 - button "访问模式，当前：工作区内修改": 工作区内修改
 - button "计划模式已开启，按下关闭": 计划

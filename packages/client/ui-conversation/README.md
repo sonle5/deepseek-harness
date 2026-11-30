@@ -162,7 +162,7 @@ Two independent Escape presses in the focused Chat or Composer stop its current 
 
 ### Control geometry
 
-The attachment and send controls share a 32px diameter and the toolbar center line in both the initial composer and the docked composer. The new-session Workspace chip, the `conversation.hero.agentPreset` chip, and `conversation.hero.options` form a tab strip on the composer card's top edge, so they share its width and corners and precede the draft in keyboard order. Placeholders name only the task; the add button's tooltip names the `/` and `@` triggers.
+The attachment and send controls share a 32px diameter and the toolbar center line in both the initial composer and the docked composer. The new-session run location, Workspace chip, `conversation.hero.agentPreset` chip, and `conversation.hero.options` form a tab strip on the composer card's top edge, so they share its width and corners and precede the draft in keyboard order. The run location is a static label: **This computer** when the page reaches its Host over loopback or the Desktop window owns the Host, otherwise **Remote host**. Placeholders name only the task; the add button's tooltip names the `/` and `@` triggers.
 
 The task panel keeps its heading and task text on one column, using equal leading slots without changing the icon artwork.
 
@@ -249,6 +249,7 @@ Serialization of the empty retry message depends on the adapter. Prefix reuse de
 - **Document file drops are not routed** — every mounted attachment view handles a document-level file drop, so with a continuable subagent chat open in the right Sidebar one drop adds the files to both composers; only window pastes pass through the single paste route.
 - **A failing Definition costs a full replay per publication** — after an incremental flush fails, the assembler replays the complete loaded window to keep the views correct. A Definition that fails on every update therefore replays the whole window on each publication until its owner fixes it ([window update paths](../../../docs/subsystems/conversation.md#window-update-paths)).
 - **Prompt recall reads loaded history as plain text** — only prompts already in the Client event window are recalled, so older pages are reachable only after they load. Recall restores the prompt's text blocks: reference chips return as their mention text, quotes as their Markdown, and attachments are not restored. Prompts without text, such as an attachment-only submission, are skipped, and commands record no user prompt, so neither is recalled. A failed submission is not recalled because it never entered the log; the draft keeps it instead.
+- **The run-location label reads the page's loopback fact** — **This computer** shows when the Desktop window owns its Host or the page authority is a loopback address. A remote Host reached through an SSH-forwarded `localhost` port therefore also shows **This computer**; the Client has no fact that tells the two apart.
 
 
 <a id="dev-note"></a>

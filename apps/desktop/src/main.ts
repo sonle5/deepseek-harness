@@ -1295,7 +1295,7 @@ async function main(): Promise<void> {
     iconPath: applicationIconPath,
   })
   // A custom application menu replaces Electron's default menu, so macOS needs
-  // its standard menus and application hide commands declared explicitly.
+  // its standard menus, Services submenu and application hide commands declared explicitly.
   // Keep app.name stable: Electron derives its default userData directory from it.
   const darwin = process.platform === 'darwin'
   // A copy of Electron 44's macOS Edit menu that binds Paste and Match Style to Shift+Command+V
@@ -1420,8 +1420,9 @@ async function main(): Promise<void> {
     ]), macEditMenu(currentDesktopLocale().messages),
     macViewMenu(currentDesktopLocale().messages), { role: 'windowMenu' }, macHelpMenu(currentDesktopLocale().messages)]
     : [{ role: 'editMenu' }, ...viewMenu()]
-  const hideCommands: MenuItemConstructorOptions[] = darwin
-    ? [{ role: 'hide', label: currentDesktopLocale().messages.hideApplication },
+  const systemCommands: MenuItemConstructorOptions[] = darwin
+    ? [{ role: 'services', label: currentDesktopLocale().messages.servicesMenu }, { type: 'separator' },
+      { role: 'hide', label: currentDesktopLocale().messages.hideApplication },
       { role: 'hideOthers', label: currentDesktopLocale().messages.hideOtherApplications },
       { role: 'unhide', label: currentDesktopLocale().messages.showAllApplications }, { type: 'separator' }]
     : []
@@ -1457,7 +1458,7 @@ async function main(): Promise<void> {
         { role: 'toggleDevTools' as const, label: currentDesktopLocale().messages.toggleDevToolsMenu },
       ] : [],
       { type: 'separator' },
-      ...hideCommands,
+      ...systemCommands,
       { role: 'quit', ...(darwin ? { label: currentDesktopLocale().messages.quitApplication }
         : process.platform === 'win32' ? { label: currentDesktopLocale().messages.exitApplication } : {}) },
     ]

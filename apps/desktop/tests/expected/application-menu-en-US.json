@@ -32,6 +32,13 @@
     "type": "separator"
   },
   {
+    "role": "services",
+    "label": "Services"
+  },
+  {
+    "type": "separator"
+  },
+  {
     "role": "hide",
     "label": "Hide Nexus Superharness"
   },

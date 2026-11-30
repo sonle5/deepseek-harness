@@ -838,7 +838,7 @@ describe('desktop main startup', () => {
       ...platform === 'linux' ? [] : ['separator', messages.cliCommandMenu],
       ...packaged ? [] : ['separator', messages.reloadPageMenu, messages.restartAppHostMenu, messages.toggleDevToolsMenu],
       'separator',
-      ...platform === 'darwin' ? [messages.hideApplication, messages.hideOtherApplications, messages.showAllApplications, 'separator'] : [],
+      ...platform === 'darwin' ? [messages.servicesMenu, 'separator', messages.hideApplication, messages.hideOtherApplications, messages.showAllApplications, 'separator'] : [],
       'quit',
     ])
     expect(visible.filter(item => item.role === 'toggleDevTools')).toEqual(packaged ? [] : [
@@ -1473,7 +1473,7 @@ describe('desktop main startup', () => {
       : undefined)
     const application = template[0]!.submenu as MenuItemConstructorOptions[]
     expect(application.filter(item => item.visible !== false).map(describeItem)).toEqual(platform === 'darwin'
-      ? ['about', 'separator', en.settingsMenu, en.signOutMenu, 'separator', en.checkUpdatesMenu, 'separator', en.cliCommandMenu, 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit']
+      ? ['about', 'separator', en.settingsMenu, en.signOutMenu, 'separator', en.checkUpdatesMenu, 'separator', en.cliCommandMenu, 'separator', 'services', 'separator', 'hide', 'hideOthers', 'unhide', 'separator', 'quit']
       : ['about', 'separator', en.settingsMenu, 'separator', en.checkUpdatesMenu, 'separator', 'quit'])
     expect(harness.menu.setApplicationMenu).toHaveBeenCalledOnce()
   })

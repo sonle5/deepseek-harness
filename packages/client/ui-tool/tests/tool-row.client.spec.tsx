@@ -410,7 +410,7 @@ describe('ToolRow', () => {
     expect(view.getByText('List files')).toBeTruthy()
   })
 
-  it('shows totals once and shared context once when an edit expands', () => {
+  it('heads the expanded card with the file totals and shows shared context once', () => {
     const view = render(<ToolRow {...rowProps} variant="edit" title="Edit" summary="settings.ts" diff={{
       card: { diffs: [{
         path: 'settings.ts',
@@ -421,8 +421,7 @@ describe('ToolRow', () => {
     expect(view.container.querySelector('[data-disclosure-row]')?.textContent).toContain('+1 -1')
     expect(view.container.querySelector('[data-diff]')).toBeNull()
     fireEvent.click(view.getByRole('button'))
-    expect(view.getAllByText('+1')).toHaveLength(1)
-    expect(view.getAllByText('-1')).toHaveLength(1)
+    expect(view.container.querySelector('[data-diff] [data-code-block-banner]')?.textContent).toContain('settings.ts+1-1')
     expect(view.getAllByText('start')).toHaveLength(1)
     expect(view.getAllByText('end')).toHaveLength(1)
     expect(view.getByText('old', { exact: true })).toBeTruthy()

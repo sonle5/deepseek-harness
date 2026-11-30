@@ -56,7 +56,7 @@ describe.skipIf(MODE === 'record').each(CASES)('web e2e: $name', (scenario) => {
     await card.waitFor()
     expect(await card.getByText(scenario.shared, { exact: true }).count()).toBe(1)
     expect(await edit.getByText(scenario.totals, { exact: true }).count()).toBe(1)
-    expect(await card.textContent()).not.toContain(scenario.totals)
+    expect(await card.locator('[data-code-block-banner]').textContent()).toContain(scenario.totals.replace(' ', ''))
     const snapshotDir = `${ROOT}/web/${scenario.name}`
     await compareOrRefreshGolden(`${snapshotDir}/ui.expected.md`,
       await captureStableAria(page, '[data-variant="edit"]', scaffold.workspaceCwd), MODE)

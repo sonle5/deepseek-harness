@@ -18,6 +18,7 @@ export const diffBlockLabels: DiffBlockLabels = {
   copy: '复制', copied: '复制成功', collapseAria: '收起差异',
   expandAria: hidden => `展开其余 ${hidden} 行差异`,
   collapse: '收起', expand: hidden => `… 其余 ${hidden} 行`,
+  openFile: '打开文件', openDiff: '在侧边栏查看差异',
 }
 
 export const readBlockLabels: ReadBlockLabels = {

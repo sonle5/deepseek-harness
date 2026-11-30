@@ -2,10 +2,12 @@
   - text: Edit
   - button "large.txt"
   - text: 4KB +130 -130
-- text: Code block
+- text: large.txt +130 -130
+- button "View diff in sidebar"
+- button "Open file"
 - button "Wrap lines"
 - button "Copy"
-- text: large.txt - shared heading - old setting 0 - old setting 1 - old setting 2
-- button "Expand 252 more diff lines": … 252 more lines
+- text: "- shared heading - old setting 0 - old setting 1 - old setting 2 - old setting 3"
+- button "Expand 251 more diff lines": … 251 more lines
 - text: + new setting 125 + new setting 126 + new setting 127 + new setting 128
 - button "Inspect"

@@ -234,6 +234,7 @@ describe('FileMutationRow diff card', () => {
   const rowProps = (block: StartedToolCall | ToolResultNode, toolName = 'edit'): FileMutationRowProps => ({
     useDisclosure, callId: 'c1', toolName, ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(), cwd: '/w/app',
     useContextMenu: contextMenuHook(), resolveFilePath: path => path,
+    useDiffPanel: bindSnapshotSelector(createSnapshotStore(true)), openDiffPanel: vi.fn(),
     sessionId: SID, useSessions: bindSnapshotSelector(list()),
     t,
   } as FileMutationRowProps)
@@ -340,6 +341,26 @@ describe('FileMutationRow diff card', () => {
     expect(view.getByRole('button', { name: '复制' })).toBeTruthy()
   })
 
+  it('the card header opens the file and the call\'s diff panel', () => {
+    const openFile = vi.fn()
+    const openDiffPanel = vi.fn()
+    const view = render(<FileMutationRow {...{ ...rowProps(settled()), openFile, openDiffPanel }} />)
+    toggleRow(view)
+    fireEvent.click(view.getByRole('button', { name: '打开文件' }))
+    expect(openFile).toHaveBeenCalledWith('notes/demo.txt')
+    fireEvent.click(view.getByRole('button', { name: '在侧边栏查看差异' }))
+    expect(openDiffPanel).toHaveBeenCalledWith('c1', 'notes/demo.txt', DIFFS)
+  })
+
+  it('omits the diff-panel action while no Sidebar can show it', () => {
+    const view = render(<FileMutationRow {...{
+      ...rowProps(settled()), useDiffPanel: bindSnapshotSelector(createSnapshotStore(false)),
+    }} />)
+    toggleRow(view)
+    expect(view.getByRole('button', { name: '打开文件' })).toBeTruthy()
+    expect(view.queryByRole('button', { name: '在侧边栏查看差异' })).toBeNull()
+  })
+
   it('the summary is a path link that opens the tool path through the host', () => {
     const openFile = vi.fn()
     const view = render(<FileMutationRow {...{ ...rowProps(settled()), openFile }} />)
@@ -359,8 +380,8 @@ describe('FileMutationRow diff card', () => {
     // The collapsed row already carries the card's +/- totals beside the path.
     expect(view.container.querySelector('[data-disclosure-row]')?.textContent).toContain('+1 -0')
     toggleRow(view)
-    expect(view.getAllByText('+1')).toHaveLength(1)
-    expect(view.getAllByText('-0')).toHaveLength(1)
+    // The expanded card repeats the counts in its own file header.
+    expect(view.container.querySelector('[data-diff] [data-code-block-banner]')?.textContent).toContain('+1-0')
     expect(view.getByText('hello fixture')).toBeTruthy()
   })
 
@@ -435,6 +456,7 @@ describe('fileMutationToolview registration', () => {
     const disposers: (() => void)[] = []
     let disposeInjection = (): void => {}
     const ctx = {
+      inject: vi.fn(),
       slots: {
         inject: (_name: string, callback: () => Iterable<() => void>) => {
           const active = [...callback()]

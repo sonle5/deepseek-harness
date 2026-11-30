@@ -13,7 +13,6 @@
 - button "Task message received {{clock}}":
   - text: Task message received
   - time: {{clock}}
-- button "Context injection skill-catalog"
 - paragraph: partial
 - status: Deep diving
 - text: Deep diving for {{duration}} ···

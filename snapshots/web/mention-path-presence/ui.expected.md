@@ -11,7 +11,7 @@
 - text: docs mail@host {{clock}}
 - button "Copy"
 - status: Completed
-- button "Completed in {{duration}}"
+- button "Completed in {{duration}}" [disabled]
 - paragraph: Reference display checked.
 - button "Copy"
 - button "Good response"

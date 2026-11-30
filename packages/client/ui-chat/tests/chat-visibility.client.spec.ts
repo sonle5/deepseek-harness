@@ -68,8 +68,13 @@ it('hides system prompts but shows context injections', () => {
   expect(isVisibleChatNode(context(null))).toBe(true)
 })
 
-it.each(['runtime-context', 'time-context'])('hides the ambient %s snapshot', (kind) => {
+it.each(['runtime-context', 'time-context', 'tmux-context'])('hides the ambient %s snapshot', (kind) => {
   expect(isVisibleChatNode(context({ kind, form: 'snapshot', sections: [] }))).toBe(false)
+})
+
+it.each([undefined, true])('hides the skill catalog with update %j', (update) => {
+  const entries = [{ name: 'office', description: 'Office files' }]
+  expect(isVisibleChatNode(context({ kind: 'skill-catalog', form: 'catalog', update, entries }))).toBe(false)
 })
 
 it.each(['tool-jobs', 'session-reference', 'agent-instructions', 'skill-invocation', 'tool-registry'])(

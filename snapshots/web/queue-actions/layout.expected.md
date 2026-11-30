@@ -12,7 +12,6 @@
 - button "Continuing goal {{clock}}":
   - text: Continuing goal
   - time: {{clock}}
-- button "Context injection skill-catalog"
 - paragraph: partial
 - status: Deep diving
 - text: Deep diving for {{duration}} ···

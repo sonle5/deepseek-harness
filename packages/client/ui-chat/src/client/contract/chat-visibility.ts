@@ -1,8 +1,11 @@
 /** Chat-only row visibility; durable events and trajectory inspection remain intact. */
 import type { ChatNode } from './chat-nodes.ts'
 
-/** Ambient harness snapshots of runtime and clock state, added without a user action. */
-const AMBIENT_CONTEXT_SOURCES: ReadonlySet<string> = new Set(['runtime-context', 'time-context'])
+/**
+ * Context the harness adds to model history without a user or model action:
+ * runtime, clock, and tmux-location snapshots, and the available-skill catalog.
+ */
+const AMBIENT_CONTEXT_SOURCES: ReadonlySet<string> = new Set(['runtime-context', 'time-context', 'tmux-context', 'skill-catalog'])
 
 function isAmbientContext(source: unknown): boolean {
   if (typeof source !== 'object' || source === null) return false
@@ -11,8 +14,9 @@ function isAmbientContext(source: unknown): boolean {
 }
 
 /**
- * Exclude system prompts, runtime and time context snapshots, permission
- * commands, and normal Team toggle receipts. Failed Team toggles remain visible.
+ * Exclude system prompts, ambient context (runtime, time, and tmux snapshots
+ * and the skill catalog), permission commands, and normal Team toggle
+ * receipts. Failed Team toggles remain visible.
  * @param node - projected Chat node.
  * @returns whether the node contributes a visible Chat row.
  */

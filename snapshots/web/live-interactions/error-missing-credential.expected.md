@@ -10,8 +10,7 @@
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
 - status: Failed
-- button "Failed" [disabled] [expanded]
-- button "Injected context"
+- button "Failed" [disabled]
 - status:
   - text: This turn failedNo API key is set for this model provider. Add one in Settings › Models.
   - button "Open model settings"

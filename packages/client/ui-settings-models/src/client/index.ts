@@ -104,6 +104,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
     operations,
     schema,
     t,
+    hideDeveloperDetails: nativeShell,
   })
   const deepSeekOnboardingInjected = (): DeepSeekOnboardingInjected => ({
     track: (name, attributes) => ctx.get('productAnalytics')?.track(name, attributes),
@@ -112,6 +113,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
     operations,
     schema,
     t,
+    hideDeveloperDetails: nativeShell,
   })
   const welcomeController = new WelcomeNoticeStore(ctx.configForms.get<Record<string, unknown>>(WELCOME_NOTICE_SETTINGS_NAMESPACE))
   const welcomeInjected = (): WelcomeNoticeInjected => ({

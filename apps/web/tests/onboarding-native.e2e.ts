@@ -94,6 +94,14 @@ describe.skipIf(MODE === 'record').each([false, true])('web e2e: native credenti
       expect(await page.getByRole('dialog', { name: '添加一个 API Key 开始使用' }).count()).toBe(0)
       expect(await welcome.count()).toBe(0)
       expect(await readFile(credentialPath, 'utf8')).toBe(credentials)
+      if (desktop) {
+        const visible = await settings.innerText()
+        const placeholder = await settings.getByLabel('API 密钥', { exact: true }).getAttribute('placeholder')
+        for (const text of [visible, placeholder]) {
+          expect(text).not.toContain('DEEPSEEK_API_KEY')
+          expect(text).not.toContain('deepseek-official')
+        }
+      }
       const aria = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
       await compareOrRefreshGolden(join(SNAPSHOT_DIR, desktop ? 'models-desktop.expected.md' : 'models.expected.md'), aria, MODE)
       await page.keyboard.press('Escape')

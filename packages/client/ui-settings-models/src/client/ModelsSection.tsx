@@ -51,6 +51,8 @@ export interface ModelsSectionInjected {
   schema: SettingsSchemaOperations
   /** Section copy. */
   t: (key: keyof typeof en) => string
+  /** Desktop presentation: see {@link ProviderEditorProps.hideDeveloperDetails}; provider copy also omits route ids. */
+  hideDeveloperDetails?: boolean
 }
 
 /**
@@ -115,7 +117,7 @@ interface CatalogDraft {
 /** Values that vary around the shared provider-editor rendering. */
 interface ProviderEditorRenderProps extends Pick<
   ProviderEditorProps,
-  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose'
+  'namespace' | 'schema' | 'operations' | 't' | 'readOnly' | 'onClose' | 'hideDeveloperDetails'
 > {
   target: EditorTarget
   row: ProviderRow
@@ -218,16 +220,27 @@ function targetOf(row: ProviderRow): EditorTarget {
   }
 }
 
-/** Stable visible and accessible identity for one provider target. */
-export function providerTargetLabel(target: ProviderIdentity): string {
-  return target.provider === target.displayName
-    ? target.provider
+/**
+ * Stable visible and accessible identity for one provider target.
+ * @param target - the provider's route id and display name.
+ * @param showRoute - append a differing route id to the display name.
+ * @returns the label naming the provider.
+ */
+export function providerTargetLabel(target: ProviderIdentity, showRoute = true): string {
+  return target.provider === target.displayName || !showRoute
+    ? target.displayName
     : `${target.displayName} (${target.provider})`
 }
 
-/** Replace the one provider placeholder in localized destructive-action copy. */
-export function providerCopy(template: string, target: ProviderIdentity): string {
-  return template.replace('{provider}', () => providerTargetLabel(target))
+/**
+ * Replace the one provider placeholder in localized destructive-action copy.
+ * @param template - localized copy containing `{provider}`.
+ * @param target - the provider the copy names.
+ * @param showRoute - see {@link providerTargetLabel}.
+ * @returns the copy naming the provider.
+ */
+export function providerCopy(template: string, target: ProviderIdentity, showRoute = true): string {
+  return template.replace('{provider}', () => providerTargetLabel(target, showRoute))
 }
 
 /**
@@ -236,16 +249,24 @@ export function providerCopy(template: string, target: ProviderIdentity): string
  * @returns the section, or null while the shell has not injected yet.
  */
 export function ModelsSection(props: ModelsSectionProps): ReactNode {
-  const { controller, useSnapshot, operations, schema, t, renderSlot } = props
+  const { controller, useSnapshot, operations, schema, t, hideDeveloperDetails, renderSlot } = props
   if (
     controller === undefined || useSnapshot === undefined || operations === undefined
     || schema === undefined || t === undefined
   ) return null
-  return <Loaded injected={{ controller, useSnapshot, operations, schema, t }} renderSlot={renderSlot} />
+  return (
+    <Loaded
+      injected={{ controller, useSnapshot, operations, schema, t, ...hideDeveloperDetails === undefined ? {} : { hideDeveloperDetails } }}
+      renderSlot={renderSlot}
+    />
+  )
 }
 
 function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderSlot: ModelsRenderSlot }): ReactNode {
   const { controller, operations, schema, t } = injected
+  const hideDeveloperDetails = injected.hideDeveloperDetails === true
+  const showRoute = !hideDeveloperDetails
+  const copyFor = (template: string, target: ProviderIdentity): string => providerCopy(template, target, showRoute)
   const snapshot = injected.useSnapshot(value => value)
   const state = { ...snapshot, rows: snapshot.rows.map(row => row.entry.provider === 'deepseek-account'
     ? { ...row, entry: { ...row.entry, displayName: t('deepSeekAccount') } } : row) }
@@ -421,7 +442,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
         ? null
         : (
           <p className={styles['savedNotice']} role="status" aria-live="polite">
-            {providerCopy(t('savedProvider'), savedIdentity)}
+            {copyFor(t('savedProvider'), savedIdentity)}
           </p>
         )}
       <ul className={styles['rows']}>
@@ -447,6 +468,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   operations,
                   t,
                   readOnly: !state.writable,
+                  hideDeveloperDetails,
                   onClose: (changed) => { closeSetup(changed, target) },
                 })}
                 {renderSlot(
@@ -510,7 +532,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       <button
                         type="button"
                         className={styles['secondaryButton']}
-                        aria-label={providerCopy(t('editProvider'), target)}
+                        aria-label={copyFor(t('editProvider'), target)}
                         disabled={!open && state.status !== 'ready'}
                         onClick={() => {
                           if (!open && controller.store.getSnapshot().status !== 'ready') return
@@ -530,7 +552,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       <button
                         type="button"
                         className={styles['dangerButton']}
-                        aria-label={providerCopy(t('removeProvider'), target)}
+                        aria-label={copyFor(t('removeProvider'), target)}
                         disabled={!state.writable || state.status !== 'ready'}
                         onClick={() => {
                           if (controller.store.getSnapshot().status !== 'ready') return
@@ -560,6 +582,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                   operations,
                   t,
                   readOnly: !state.writable,
+                  hideDeveloperDetails,
                   onClose: (changed) => { closeEditor(changed, target) },
                 })
                 : null}
@@ -652,6 +675,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
                       {...addRow?.credentialChecks === undefined ? {} : { credentialChecks: addRow.credentialChecks }}
                       t={t}
                       readOnly={!state.writable}
+                      hideDeveloperDetails={hideDeveloperDetails}
                       onClose={(changed) => { closeEditor(changed, draft.target) }}
                       onBusyChange={setCatalogBusy}
                     />
@@ -723,11 +747,11 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
       <Modal
         open={deleteTarget !== undefined}
         onClose={closeDelete}
-        title={deleteTarget === undefined ? '' : providerCopy(t('deleteTitle'), deleteTarget)}
+        title={deleteTarget === undefined ? '' : copyFor(t('deleteTitle'), deleteTarget)}
         closeLabel={t('close')}
         description={deleteTarget === undefined
           ? ''
-          : providerCopy(
+          : copyFor(
             deleteTarget.credentialRef === undefined
               ? t('deleteDescription')
               : t('deleteDescriptionWithCredential'),
@@ -747,7 +771,7 @@ function Loaded({ injected, renderSlot }: { injected: ModelsSectionFace; renderS
             >
               {deleteTarget === undefined
                 ? ''
-                : providerCopy(deleting ? t('deleting') : t('deleteConfirm'), deleteTarget)}
+                : copyFor(deleting ? t('deleting') : t('deleteConfirm'), deleteTarget)}
             </Button>
           </>
         )}

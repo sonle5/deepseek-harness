@@ -41,6 +41,8 @@ export interface DeepSeekOnboardingInjected {
   schema: SettingsSchemaOperations
   /** Feature copy. */
   t: (key: keyof typeof en) => string
+  /** Keep route ids and environment-variable names out of the credential editor's default view, as the desktop app does. */
+  hideDeveloperDetails?: boolean
 }
 
 /** Slot owner props plus the feature's injected dependencies. */
@@ -127,6 +129,7 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
           readOnly={false}
           hideTitle
           credentialOnly
+          hideDeveloperDetails={props.hideDeveloperDetails === true}
           onSubmitCredential={() => { props.track?.('api_key_save_click', {}) }}
           credentialRequired
           autoFocusCredential

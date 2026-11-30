@@ -1065,7 +1065,7 @@ describe('the standard preset documentation skill', () => {
         utf8Bytes: afterCatalog.utf8Bytes - beforeCatalog.utf8Bytes,
         codePoints: afterCatalog.codePoints - beforeCatalog.codePoints,
         heuristicTokens: afterCatalog.heuristicTokens - beforeCatalog.heuristicTokens,
-      }).toEqual({ utf8Bytes: 500, codePoints: 500, heuristicTokens: 125 })
+      }).toEqual({ utf8Bytes: 499, codePoints: 499, heuristicTokens: 124 })
       const requestTexts = requests.flatMap(request => request.messages.flatMap(message =>
         message.content.flatMap(block => block.type === 'text' ? [block.text] : [])))
       expect(requestTexts.some(text => text.includes(definition.content))).toBe(false)

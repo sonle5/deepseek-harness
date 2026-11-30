@@ -61,6 +61,12 @@
     },
     {
       "path": "../../core/tool-executor-ptc"
+    },
+    {
+      "path": "../store"
+    },
+    {
+      "path": "../ui-sidebar-right"
     }
   ]
 }

@@ -47,6 +47,8 @@ export function diffBlockLabels(t: T): DiffBlockLabels {
     expandAria: count => t('diff.expandAria', { count }),
     collapse: t('collapse'),
     expand: count => t('diff.expandRest', { count }),
+    openFile: t('diff.openFile'),
+    openDiff: t('diff.openDiff'),
   }
 }
 

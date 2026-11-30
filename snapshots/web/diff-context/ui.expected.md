@@ -2,8 +2,10 @@
   - text: Edit
   - button "config.txt"
   - text: 1KB +1 -1
-- text: Code block
+- text: config.txt +1 -1
+- button "View diff in sidebar"
+- button "Open file"
 - button "Wrap lines"
 - button "Copy"
-- text: config.txt - mode=DEBUG + mode=RELEASE level=info
+- text: "- mode=DEBUG + mode=RELEASE level=info"
 - button "Inspect"

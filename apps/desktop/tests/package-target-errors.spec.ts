@@ -14,6 +14,11 @@ vi.mock('../scripts/macos-signing-keychain.mjs', () => ({
 }))
 // This test fakes the host platform, so the real probes would report the absent Windows compilers rather than the failure under test.
 vi.mock('../scripts/desktop-toolchain-preflight.ts', () => ({ requireDesktopToolchain: async () => {} }))
+// CI test jobs clone shallow, where the real build number read refuses to count commits.
+vi.mock('../scripts/desktop-build-commit.mjs', async importOriginal => ({
+  ...await importOriginal<typeof import('../scripts/desktop-build-commit.mjs')>(),
+  readDesktopBuildCommit: () => ({ commit: '0123abcdef0123456789abcdef0123456789abcd', dirty: false, number: 1 }),
+}))
 vi.mock('node:fs', async importOriginal => ({
   ...await importOriginal<typeof import('node:fs')>(),
   rmSync: () => { throw new AggregateError([new Error('credential-sentinel')], 'restore:mac-proxy recovery required') },

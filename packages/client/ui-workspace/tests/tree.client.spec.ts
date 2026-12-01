@@ -1023,6 +1023,8 @@ describe('createWorkspaceViewStore', () => {
     const store = createWorkspaceViewStore().create()
     store.actions.moveToSection('session:one', '1')
     expect(store.getSnapshot().sectionMembers).toBeUndefined()
+    store.actions.moveToSection('session:one', null)
+    expect(store.getSnapshot().sectionMembers).toEqual({})
     store.actions.createSection('Work')
     store.actions.createSection('Later')
     store.actions.moveToSection('session:one', '1')

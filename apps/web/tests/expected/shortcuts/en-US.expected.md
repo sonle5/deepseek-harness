@@ -10,6 +10,9 @@
         - button "Edit shortcut for Open keyboard shortcuts"
         - text: Open keyboard shortcuts Ctrl + /
       - listitem:
+        - button "Edit shortcut for Open command palette"
+        - text: Open command palette Ctrl + Shift + P
+      - listitem:
         - button "Edit shortcut for New thread"
         - text: New thread Ctrl + Alt + N
       - listitem:

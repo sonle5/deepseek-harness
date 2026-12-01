@@ -21,6 +21,7 @@ import type {
 import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
+import { EMPTY_SELECTION, selectSession, type SessionSelection } from '../src/client/selection.ts'
 import { SessionSearchAction } from '../src/client/rows/SessionSearchAction.tsx'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
 import { renderMenuButton } from './menu-button.tsx'
@@ -144,6 +145,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
   const request = createSnapshotStore<WorkspaceActionRequest | null>(null)
   const sectionRequest = createSnapshotStore<SectionActionRequest | null>(null)
   const store = createWorkspaceViewStore().create()
+  const selection = createSnapshotStore<SessionSelection>(EMPTY_SELECTION)
   if (options.recents !== 'stored') store.actions.setRecentsCollapsed(options.recents !== true)
   const props: WorkspaceBrowserProps = {
     useWorkspaceActionRequest: bindSnapshotSelector(request),
@@ -182,6 +184,11 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
     deleteWorkspace: vi.fn(async () => {}),
     archiveSessions: vi.fn(async () => {}),
     unarchiveSession: vi.fn(async () => {}),
+    useSessionSelection: bindSnapshotSelector(selection),
+    selectSession: vi.fn<WorkspaceBrowserProps['selectSession']>((sessionId, gesture, order, current) => {
+      act(() => { selection.set(selectSession(selection.getSnapshot(), sessionId, gesture, order, current)) })
+    }),
+    clearSessionSelection: vi.fn(() => { act(() => { selection.set(EMPTY_SELECTION) }) }),
     insertWorkspaceBefore: vi.fn(async () => {}),
     moveSession: vi.fn(),
     createWorkspace: vi.fn(async () => workspace('created', [])),
@@ -193,7 +200,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
     ...overrides,
   }
   const view = render(<Sidebar {...props} />)
-  return { view, props, store, controls, sectionRequest, request, openDialog: (workspaceId: WorkspaceId, displayTitle: string, action: 'rename' | 'delete') => {
+  return { view, props, store, controls, sectionRequest, request, selection, openDialog: (workspaceId: WorkspaceId, displayTitle: string, action: 'rename' | 'delete') => {
     const storedTitle = props.useWorkspaces(state => state.items.find(row => row.workspaceId === workspaceId)?.title ?? displayTitle)
     act(() => { request.set({ action, workspaceId, displayTitle, storedTitle }) })
   } }
@@ -1101,6 +1108,39 @@ describe('WorkspaceBrowser', () => {
     // Collapse hides the row again.
     fireEvent.click(screen.getByText('alpha'))
     expect(screen.queryByText('alpha-s')).toBeNull()
+  })
+
+  it.each(['workspace', 'flat'] as const)('selects rows with Cmd/Ctrl-click and Shift-click in the %s list, and a plain click opens and clears', (mode) => {
+    const open = vi.fn()
+    const b = mount({
+      useSessions: hook(sessionState([summary('one', 4), summary('two', 3), summary('three', 2), summary('blank', 1, { blank: true, retainedBy: { mainView: 1 } })])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two', 'three', 'blank'])])),
+      open,
+    })
+    act(() => {
+      b.store.actions.setGroupBy(mode)
+      b.store.actions.setGroupExpanded('alpha', true)
+    })
+    const row = (title: string) => screen.getByText(title).closest<HTMLElement>('[role="treeitem"]')!
+    fireEvent.click(row('one'), { metaKey: true })
+    fireEvent.click(row('three'), { shiftKey: true })
+    expect(b.selection.getSnapshot()).toEqual({ ids: ['one', 'two', 'three'], anchor: 'one' })
+    // The open blank row has nothing to select, so it seeds nothing.
+    expect(b.props.selectSession).toHaveBeenLastCalledWith(sid('three'), 'range', ['one', 'two', 'three'], sid('blank'))
+    expect(['one', 'two', 'three'].map(title => row(title).getAttribute('aria-selected'))).toEqual(['true', 'true', 'true'])
+    fireEvent.click(row('two'), { ctrlKey: true })
+    expect(b.selection.getSnapshot().ids).toEqual(['one', 'three'])
+    expect(row('two').getAttribute('aria-selected')).toBe('false')
+    expect(open).not.toHaveBeenCalled()
+    // A blank row has nothing to select, so a modified click opens it.
+    fireEvent.click(row('新会话'), { metaKey: true })
+    expect(open).toHaveBeenCalledWith(sid('blank'))
+    expect(b.selection.getSnapshot().ids).toEqual([])
+    fireEvent.click(row('one'), { metaKey: true })
+    fireEvent.click(row('two'))
+    expect(open).toHaveBeenLastCalledWith(sid('two'))
+    expect(b.props.clearSessionSelection).toHaveBeenCalledTimes(2)
+    expect(b.selection.getSnapshot().ids).toEqual([])
   })
 
   it('a title double-click asks for the rename dialog with the row title', () => {

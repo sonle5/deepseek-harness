@@ -40,6 +40,7 @@ import {
   sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
 import { ProjectRowItem, RecentSessionItem, SearchResultItem, SessionNodeItem, type RowDragProps } from './Rows.tsx'
+import type { SessionSelectGesture } from '../selection.ts'
 import { FLAT_SESSION_ORDER_KEY, type CustomSection, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
@@ -292,7 +293,7 @@ function sectionDropProps(
 type SectionRowProps = Pick<
   Parameters<typeof SessionNodeItem>[0],
   | 'currentId' | 'now' | 'onOpen' | 'onRenameRequest' | 'renderSlot' | 'renderFactorySlot' | 'useContextMenu'
-  | 'useContextMenuTarget' | 'home' | 'useSessionAccess' | 't'
+  | 'useContextMenuTarget' | 'home' | 'useSessionAccess' | 'onSelect' | 't'
 >
 
 /**
@@ -302,7 +303,7 @@ type SectionRowProps = Pick<
  */
 function renderSections({
   sections, sectionRows, rowKeys, workspaceRows, memberKey, sectionOver, setSectionOver, clearMarkers, move,
-  startDrag, endDrag, rowProps, revealSessionId, onSessionRevealed,
+  startDrag, endDrag, rowProps, revealSessionId, onSessionRevealed, selectedSessionIds,
 }: {
   sections: readonly SectionView[]
   /** Visible Session rows of each section, index-aligned with `sections`. */
@@ -321,6 +322,8 @@ function renderSections({
   rowProps: SectionRowProps
   revealSessionId: SessionId | undefined
   onSessionRevealed: (sessionId: SessionId) => void
+  /** Session rows in the multi-selection. */
+  selectedSessionIds: ReadonlySet<SessionId>
 }): ReactNode[] {
   return sections.map((section, index) => {
     rowKeys.push(`section:${section.id}`)
@@ -344,6 +347,8 @@ function renderSections({
             node={node}
             {...rowProps}
             onReveal={node.id === revealSessionId ? () => { onSessionRevealed(node.id) } : undefined}
+            multiSelected={selectedSessionIds.has(node.id)}
+            onSelect={node.blank ? undefined : rowProps.onSelect}
             drag={{
               start: () => {
                 setSectionOver(null)
@@ -496,6 +501,10 @@ type SessionTreeProps = Pick<
   revealSessionId?: SessionId | undefined
   /** Acknowledge that the chosen Session row has been revealed. */
   onSessionRevealed: (sessionId: SessionId) => void
+  /** Session rows in the multi-selection. */
+  selectedSessionIds: ReadonlySet<SessionId>
+  /** Apply one modifier click to the Session multi-selection over a list's rendered rows. */
+  selectSession: WorkspaceBrowserProps['selectSession']
 }
 
 /** The list-empty placeholder — a glyph over the text; the archived-only view names its filter and offers the way back. */
@@ -525,6 +534,7 @@ function SessionTree({
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
   revealSessionId, onSessionRevealed, shortcuts, sections, hiddenSessionIds, moveToSection,
+  selectedSessionIds, selectSession,
 }: SessionTreeProps) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const statuses = useSessionStatus(s => s)
@@ -691,6 +701,11 @@ function SessionTree({
     && workspaceDrag.over.half === 'before'
 
   const rowKeys: string[] = []
+  // Selectable rows in rendered order, filled by renderGroup below before any click reads it.
+  const sessionOrder: SessionId[] = []
+  const onSelect = (sessionId: SessionId, gesture: SessionSelectGesture): void => {
+    selectSession(sessionId, gesture, sessionOrder, current)
+  }
   const renderGroup = (group: GroupNode, depth: number): ReactNode => {
     const workspaceId = group.workspaceId
     const children = childrenByParent.get(group.key) ?? []
@@ -703,7 +718,10 @@ function SessionTree({
     rowKeys.push(`workspace:${group.key}`)
     const childRows = group.expanded ? children.map(child => renderGroup(child, depth + 1)) : []
     const sessions = visible.rows
-    for (const node of sessions) rowKeys.push(`session:${node.id}`)
+    for (const node of sessions) {
+      rowKeys.push(`session:${node.id}`)
+      if (!node.blank) sessionOrder.push(node.id)
+    }
     if (collapsed.hiddenCount > 0) rowKeys.push(`overflow:${group.key}`)
     const workspaceMarker = workspaceId !== undefined && workspaceDrag?.over?.id === workspaceId
       ? workspaceDrag.over.half
@@ -861,6 +879,8 @@ function SessionTree({
               drag={dragProps}
               home={home}
               useSessionAccess={useSessionAccess}
+              multiSelected={selectedSessionIds.has(node.id)}
+              onSelect={node.blank ? undefined : onSelect}
               t={t}
             />
           )
@@ -919,9 +939,9 @@ function SessionTree({
     },
     rowProps: {
       currentId: current, now, onOpen: open, onRenameRequest: onSessionRenameRequest, renderSlot, renderFactorySlot,
-      useContextMenu, useContextMenuTarget, home, useSessionAccess, t,
+      useContextMenu, useContextMenuTarget, home, useSessionAccess, onSelect, t,
     },
-    revealSessionId, onSessionRevealed,
+    revealSessionId, onSessionRevealed, selectedSessionIds,
   })
   if (groups.length === 0 && sections.length === 0) rowKeys.push('empty')
   const groupRows = rootGroups.map(group => renderGroup(group, 0))
@@ -932,6 +952,7 @@ function SessionTree({
         className={clsx(css.list, workspaceDropAtListStart && css.listTopDropActive)}
         role="tree"
         label={t('section.sessions')}
+        multiselectable
         rowKeys={rowKeys}
         ready={list.phase === 'ready' && workspaceReady && !nativeDragActive}
         resetKey={JSON.stringify([animationResetKey, watermarkMotionKey])}
@@ -950,13 +971,17 @@ function SessionTree({
 type ListRowProps = Pick<
   SessionTreeProps,
   | 'open' | 'onSessionRenameRequest' | 'revealSessionId' | 'onSessionRevealed' | 'renderSlot' | 'renderFactorySlot'
-  | 'useContextMenu' | 'useContextMenuTarget' | 'useSessionAccess' | 'home'
->
+  | 'useContextMenu' | 'useContextMenuTarget' | 'useSessionAccess' | 'home' | 'selectedSessionIds'
+> & {
+  /** Apply one modifier click to a row, over the rows of the list that owns it. */
+  onSelect: (sessionId: SessionId, gesture: SessionSelectGesture) => void
+}
 
 /** Top-level Session rows of one single-account list, each draggable within it. */
 function DraggableSessionRows({
   rows, rowDrag, currentId, open, onSessionRenameRequest, revealSessionId, onSessionRevealed,
-  renderSlot, renderFactorySlot, useContextMenu, useContextMenuTarget, useSessionAccess, home, t,
+  renderSlot, renderFactorySlot, useContextMenu, useContextMenuTarget, useSessionAccess, home,
+  selectedSessionIds, onSelect, t,
 }: ListRowProps & Pick<SessionTreeProps, 't'> & {
   rows: readonly SessionNode[]
   rowDrag: (node: SessionNode) => RowDragProps
@@ -980,6 +1005,8 @@ function DraggableSessionRows({
       useSessionAccess={useSessionAccess}
       drag={rowDrag(node)}
       home={home}
+      multiSelected={selectedSessionIds.has(node.id)}
+      onSelect={node.blank ? undefined : onSelect}
       t={t}
     />
   ))
@@ -988,7 +1015,7 @@ function DraggableSessionRows({
 /** The flat "In one list" body: every session is one draggable top-level row. */
 function FlatList({
   list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, usePanelInfo, setSessionOrder, workspaceReady,
-  animationResetKey, t, sections, hiddenSessionIds, moveToSection, ...rowProps
+  animationResetKey, t, sections, hiddenSessionIds, moveToSection, selectedSessionIds, selectSession, ...rowProps
 }: ListRowProps & Pick<
   SessionTreeProps,
   | 'useSessionStatus'
@@ -1002,6 +1029,8 @@ function FlatList({
   | 'sections'
   | 'hiddenSessionIds'
   | 'moveToSection'
+  | 'selectedSessionIds'
+  | 'selectSession'
 > & {
   list: SessionListState
   sessionIds: readonly SessionId[]
@@ -1021,6 +1050,11 @@ function FlatList({
     setSessionOrder(FLAT_SESSION_ORDER_KEY, order)
   }, () => { setSectionOver(null) })
   const currentId = mainViewSessionId(list, panelActive)
+  // Selectable rows in rendered order; custom-section rows select within their own block.
+  const sessionOrder = rows.filter(row => !row.blank).map(row => row.id)
+  const onSelect = (sessionId: SessionId, gesture: SessionSelectGesture): void => {
+    selectSession(sessionId, gesture, sessionOrder, currentId)
+  }
   const rowKeys: string[] = []
   const sectionBlocks = renderSections({
     sections, sectionRows, rowKeys, sectionOver, setSectionOver,
@@ -1044,9 +1078,9 @@ function FlatList({
       currentId, now: Date.now(), onOpen: rowProps.open, onRenameRequest: rowProps.onSessionRenameRequest,
       renderSlot: rowProps.renderSlot, renderFactorySlot: rowProps.renderFactorySlot,
       useContextMenu: rowProps.useContextMenu, useContextMenuTarget: rowProps.useContextMenuTarget,
-      home: rowProps.home, useSessionAccess: rowProps.useSessionAccess, t,
+      home: rowProps.home, useSessionAccess: rowProps.useSessionAccess, onSelect, t,
     },
-    revealSessionId: rowProps.revealSessionId, onSessionRevealed: rowProps.onSessionRevealed,
+    revealSessionId: rowProps.revealSessionId, onSessionRevealed: rowProps.onSessionRevealed, selectedSessionIds,
   })
   rowKeys.push(...rows.length === 0 && sections.length === 0 ? ['empty'] : rows.map(row => `session:${row.id}`))
   return (
@@ -1055,6 +1089,7 @@ function FlatList({
         className={clsx(css.list, css.flatList)}
         role="tree"
         label={t('section.sessions')}
+        multiselectable
         rowKeys={rowKeys}
         ready={list.phase === 'ready' && workspaceReady && drag === null}
         resetKey={animationResetKey}
@@ -1068,6 +1103,8 @@ function FlatList({
           rows={rows}
           rowDrag={rowDrag}
           currentId={currentId}
+          selectedSessionIds={selectedSessionIds}
+          onSelect={onSelect}
           t={t}
         />
       </AnimatedRows>
@@ -1082,8 +1119,12 @@ function FlatList({
  * Session is pinned.
  */
 function PinnedSessions({
-  list, sessionIds, rowState, setOrder, useSessionStatus, usePanelInfo, workspaceReady, t, ...rowProps
-}: ListRowProps & Pick<SessionTreeProps, 'useSessionStatus' | 'usePanelInfo' | 'workspaceReady' | 'rowState' | 't'> & {
+  list, sessionIds, rowState, setOrder, useSessionStatus, usePanelInfo, workspaceReady, t, selectedSessionIds, selectSession,
+  ...rowProps
+}: Omit<ListRowProps, 'onSelect' | 'selectedSessionIds'> & Pick<
+  SessionTreeProps,
+  'useSessionStatus' | 'usePanelInfo' | 'workspaceReady' | 'rowState' | 'selectedSessionIds' | 'selectSession' | 't'
+> & {
   list: SessionListState
   /** Every pinned Session id in Pinned section order. */
   sessionIds: readonly SessionId[]
@@ -1098,6 +1139,11 @@ function PinnedSessions({
   )
   const { drag, rowDrag } = useListRowDrag(PINNED_ACCOUNT_KEY, sessionIds, rows, setOrder)
   if (rows.length === 0) return null
+  const currentId = mainViewSessionId(list, panelActive)
+  const sessionOrder = rows.filter(row => !row.blank).map(row => row.id)
+  const onSelect = (sessionId: SessionId, gesture: SessionSelectGesture): void => {
+    selectSession(sessionId, gesture, sessionOrder, currentId)
+  }
   return (
     <section className={clsx(css.pinned, css.wide)} aria-label={t('section.pinned')} data-sidebar-pinned="">
       <div className={css.pinnedHeading}>
@@ -1108,6 +1154,7 @@ function PinnedSessions({
           className={clsx(css.pinnedList)}
           role="tree"
           label={t('section.pinned')}
+          multiselectable
           rowKeys={rows.map(row => `session:${row.id}`)}
           ready={list.phase === 'ready' && workspaceReady && drag === null}
           resetKey=""
@@ -1116,7 +1163,9 @@ function PinnedSessions({
             {...rowProps}
             rows={rows}
             rowDrag={rowDrag}
-            currentId={mainViewSessionId(list, panelActive)}
+            currentId={currentId}
+            selectedSessionIds={selectedSessionIds}
+            onSelect={onSelect}
             t={t}
           />
         </AnimatedRows>
@@ -1323,6 +1372,9 @@ export function WorkspaceBrowser({
   requestAddWorkspace,
   closeAddWorkspace,
   setDirectoryBusy,
+  useSessionSelection,
+  selectSession,
+  clearSessionSelection,
   renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu, useRemoteAccess,
   t,
 }: WorkspaceBrowserProps) {
@@ -1386,7 +1438,10 @@ export function WorkspaceBrowser({
   const pinnedWorkspaceIds = useStore(s => s.pinnedWorkspaceIds ?? EMPTY_IDS)
   // Archived sessions are not openable: the row stays visible under the
   // filter but a click explains instead of navigating.
+  const selectedIds = useSessionSelection(selection => selection.ids)
+  const selectedSessionIds = useMemo(() => new Set(selectedIds), [selectedIds])
   const guardedOpen = (sessionId: SessionId): void => {
+    clearSessionSelection()
     if (archivedSessionIds.includes(sessionId)) {
       notifyArchivedNotOpenable()
       return
@@ -1715,6 +1770,8 @@ export function WorkspaceBrowser({
           renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
           useContextMenuTarget={useContextMenuTarget}
           home={home}
+          selectedSessionIds={selectedSessionIds}
+          selectSession={selectSession}
           t={t}
         />
       )}
@@ -1878,6 +1935,8 @@ export function WorkspaceBrowser({
                 hiddenSessionIds={sectionSessionIds}
                 moveToSection={actions.moveToSection}
                 home={home}
+                selectedSessionIds={selectedSessionIds}
+                selectSession={selectSession}
                 t={t}
               />
             )
@@ -1914,6 +1973,8 @@ export function WorkspaceBrowser({
                 hiddenSessionIds={sectionSessionIds}
                 moveToSection={actions.moveToSection}
                 home={home}
+                selectedSessionIds={selectedSessionIds}
+                selectSession={selectSession}
                 t={t}
               />
             ))}

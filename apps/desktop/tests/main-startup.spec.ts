@@ -1898,7 +1898,7 @@ describe('desktop main startup', () => {
     expect(harness.clipboard.writeText).toHaveBeenCalledExactlyOnceWith('nexus-superharness://thread/session-schedule%3Aa')
     await expect(Promise.resolve(invoke(DESKTOP_IPC.threadLinkCopy, 'app', 'bad id'))).resolves.toBe(false)
     await expect(Promise.resolve(invoke(DESKTOP_IPC.threadLinkCopy, 'app', 7))).resolves.toBe(false)
-    expect(() => invoke(DESKTOP_IPC.threadLinkCopy, 'shell', 'session-1')).toThrow()
+    await expect(Promise.resolve(invoke(DESKTOP_IPC.threadLinkCopy, 'shell', 'session-1'))).rejects.toThrow()
     expect(harness.clipboard.writeText).toHaveBeenCalledOnce()
   })
 

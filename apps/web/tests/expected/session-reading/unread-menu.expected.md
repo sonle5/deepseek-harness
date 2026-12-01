@@ -3,6 +3,7 @@
   - menuitem "Rename"
   - menuitem "Mark as read"
   - menuitem "Fork session"
+  - menuitem "Move to section"
   - separator
   - menuitem "Copy Session ID"
   - separator

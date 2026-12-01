@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
-import { GitRunner, blobText, diffTrees, ignoredPaths, locateGitWorkspace, snapshotTree, treeBlob } from '../src/git.ts'
+import { GitRunner, blobText, diffTrees, ignoredPaths, locateGitWorkspace, snapshotTree, stagedPaths, treeBlob } from '../src/git.ts'
 import { TurnRecorder } from '../src/recorder.ts'
 import SessionStore, { type SessionId } from '@deepseek-ai/dsh-session'
 import { git, scratchDir, startTurn, toolCall } from './support.ts'
@@ -101,6 +101,8 @@ describe('snapshots and diffs', () => {
     const after = await snapshotTree(runnerGit, workspace, signal)
     const { git: tiny } = await runner({ timeoutMs: 30_000, outputMaxBytes: 16 })
     await expect(diffTrees(tiny, workspace, before, after, signal)).rejects.toThrow('exceeded')
+    git(cwd, 'add', '-A')
+    await expect(stagedPaths(tiny, workspace, signal)).rejects.toThrow('git diff --cached output exceeded')
     expect((await diffTrees(runnerGit, workspace, before, after, signal)).length).toBe(21)
   })
 

@@ -9,12 +9,15 @@ import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/ds
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
 import type { SessionEventReadRequest } from '@deepseek-ai/dsh-session-query'
-import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff } from '@deepseek-ai/dsh-workspace-changes/types'
+import type {
+  WorkspaceActionResult, WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff, WorkspaceReviewState,
+} from '@deepseek-ai/dsh-workspace-changes/types'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as deliverables from '../src/index.ts'
 import {
-  changedFileUrl, changesDiffUrl, changesSummaryUrl, CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, isChangedFile, isChangesDiff,
-  isChangesEvent, isChangesSummary,
+  changedFileUrl, changesCommitUrl, changesDiffUrl, changesReviewUrl, changesRevertUrl, changesStageUrl, changesSummaryUrl,
+  CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, isChangedFile, isChangesActionResult, isChangesDiff,
+  isChangesEvent, isChangesReviewState, isChangesSummary,
 } from '../src/changes.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -67,7 +70,21 @@ async function fixture() {
   }
   const diff = vi.fn(async (sessionId: SessionId, seq: number, index: number, _signal: AbortSignal) =>
     sessionId === 'owner' && seq === 9 && index === 0 ? comparison : undefined)
-  ctx.provide('workspaceChanges', { summary, diff })
+  const owned = (sessionId: SessionId, seq: number): boolean => sessionId === 'owner' && seq === 9
+  const review: WorkspaceReviewState = {
+    git: true, hasStaged: false, files: [{ stageable: true, staged: false, revertible: true, reverted: false, revertedHunks: [] }],
+  }
+  const reviewState = vi.fn(async (sessionId: SessionId, seq: number, _signal: AbortSignal) => owned(sessionId, seq) ? review : undefined)
+  const done: WorkspaceActionResult = { ok: true }
+  const revert = vi.fn(async (sessionId: SessionId, seq: number, index: number, _hunk: number | undefined, _signal: AbortSignal) =>
+    owned(sessionId, seq) && index === 0 ? done : undefined)
+  const stage = vi.fn(async (sessionId: SessionId, seq: number, index: number, _staged: boolean, _signal: AbortSignal) =>
+    owned(sessionId, seq) && index === 0 ? done : undefined)
+  const commit = vi.fn(async (
+    sessionId: SessionId, seq: number, _message: string, _signal: AbortSignal,
+  ): Promise<WorkspaceActionResult | undefined> =>
+    owned(sessionId, seq) ? { ok: true, commit: 'abc1234' } : undefined)
+  ctx.provide('workspaceChanges', { summary, diff, reviewState, revert, stage, commit })
   const opener = vi.fn(async (_request: { path: string; action?: 'reveal' }, _signal: AbortSignal) => ({ opened: true as const }))
   const applications = vi.fn(async () => [{ id: 'player', name: 'Player', default: true, icon: null }])
   ctx.provide('sessionController', { workspacePathApplications: applications, openWorkspacePath: opener, workspaceDesktop: () => ({ name: 'desktop', available: true, fileManager: 'finder' }) } as never)
@@ -78,9 +95,12 @@ async function fixture() {
   const open = (query = '?sessionId=owner&seq=9&index=0') => handler.fetch(new Request(`http://localhost${CHANGES_OPEN_PATH}${query}`, { method: 'POST' }), connection.browserPeer)
   const read = (query = '?sessionId=owner&seq=9') => handler.fetch(new Request(`http://localhost${CHANGED_FILES_PATH}${query}`), connection.browserPeer)
   const compare = (query = '?sessionId=owner&seq=9&index=0') => handler.fetch(new Request(`http://localhost${CHANGES_DIFF_PATH}${query}`), connection.browserPeer)
+  const post = (url: string, body?: string) => handler.fetch(new Request(`http://localhost/${url}`, {
+    method: 'POST', ...body === undefined ? {} : { body, headers: { 'content-type': 'application/json' } },
+  }), connection.browserPeer)
   return {
     browserPeer: connection.browserPeer, handler, applications, root, cwd, ctx, data, readEvent, open, read, compare, comparison, diff,
-    opener, outside, summary,
+    opener, outside, summary, review, reviewState, revert, stage, commit, post,
   }
 }
 
@@ -136,6 +156,82 @@ describe('change comparison route', () => {
     expect(isChangesDiff({ ...text, hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 0, lines: ['x'] }] })).toBe(false)
     expect(isChangesDiff({ ...text, hunks: [null] })).toBe(false)
     expect(isChangesDiff(null)).toBe(false)
+  })
+})
+
+describe('review routes', () => {
+  const owner = brandString<SessionId>('owner')
+
+  it('serves the review state, 404 once the summary is gone, and 500 when git fails', async () => {
+    const { handler, browserPeer, review, reviewState } = await fixture()
+    const get = (url: string) => handler.fetch(new Request(`http://localhost/${url}`), browserPeer)
+    expect(changesReviewUrl(owner, 9)).toBe('api/changes.review?sessionId=owner&seq=9')
+    const response = await get(changesReviewUrl(owner, 9))
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual(review)
+    expect((await get(changesReviewUrl(owner, 8))).status).toBe(404)
+    expect((await get('api/changes.review?sessionId=owner')).status).toBe(400)
+    reviewState.mockRejectedValueOnce(new Error('git diff --cached failed: /private'))
+    const failed = await get(changesReviewUrl(owner, 9))
+    expect(failed.status).toBe(500)
+    expect(await failed.text()).not.toContain('/private')
+  })
+
+  it('reverts, stages, and commits through the service with validated coordinates', async () => {
+    const { post, revert, stage, commit } = await fixture()
+    expect(changesRevertUrl(owner, 9, 0)).toBe('api/changes.revert?sessionId=owner&seq=9&index=0')
+    expect(changesRevertUrl(owner, 9, 0, 2)).toBe('api/changes.revert?sessionId=owner&seq=9&index=0&hunk=2')
+    expect(await (await post(changesRevertUrl(owner, 9, 0))).json()).toEqual({ ok: true })
+    expect(revert).toHaveBeenLastCalledWith('owner', 9, 0, undefined, expect.any(AbortSignal))
+    expect(await (await post(changesRevertUrl(owner, 9, 0, 2))).json()).toEqual({ ok: true })
+    expect(revert).toHaveBeenLastCalledWith('owner', 9, 0, 2, expect.any(AbortSignal))
+    expect((await post('api/changes.revert?sessionId=owner&seq=9&index=0&hunk=x')).status).toBe(400)
+    expect((await post('api/changes.revert?sessionId=owner&seq=9')).status).toBe(400)
+    expect((await post(changesRevertUrl(owner, 9, 1))).status).toBe(404)
+
+    expect(changesStageUrl(owner, 9, 0, false)).toBe('api/changes.stage?sessionId=owner&seq=9&index=0&staged=0')
+    expect(await (await post(changesStageUrl(owner, 9, 0, true))).json()).toEqual({ ok: true })
+    expect(stage).toHaveBeenLastCalledWith('owner', 9, 0, true, expect.any(AbortSignal))
+    await post(changesStageUrl(owner, 9, 0, false))
+    expect(stage).toHaveBeenLastCalledWith('owner', 9, 0, false, expect.any(AbortSignal))
+    expect((await post('api/changes.stage?sessionId=owner&seq=9&index=0')).status).toBe(400)
+    expect((await post('api/changes.stage?sessionId=owner&index=0&staged=1')).status).toBe(400)
+
+    expect(changesCommitUrl(owner, 9)).toBe('api/changes.commit?sessionId=owner&seq=9')
+    const committed = await post(changesCommitUrl(owner, 9), JSON.stringify({ message: 'Ship it' }))
+    expect(committed.headers.get('cache-control')).toBe('no-store')
+    expect(await committed.json()).toEqual({ ok: true, commit: 'abc1234' })
+    expect(commit).toHaveBeenLastCalledWith('owner', 9, 'Ship it', expect.any(AbortSignal))
+    for (const body of [undefined, 'not json', 'null', '{}', '{"message":1}']) {
+      expect((await post(changesCommitUrl(owner, 9), body)).status).toBe(400)
+    }
+    expect((await post('api/changes.commit?seq=9', '{"message":"x"}')).status).toBe(400)
+    expect((await post(changesCommitUrl(owner, 8), '{"message":"x"}')).status).toBe(404)
+    commit.mockRejectedValueOnce(new Error('boom'))
+    expect((await post(changesCommitUrl(owner, 9), '{"message":"x"}')).status).toBe(500)
+  })
+
+  it('validates served review states and action results', () => {
+    const file = { stageable: true, staged: false, revertible: true, reverted: false, revertedHunks: [0, 2] }
+    expect(isChangesReviewState({ git: false })).toBe(true)
+    expect(isChangesReviewState({ git: true, hasStaged: true, files: [file] })).toBe(true)
+    expect(isChangesReviewState({ git: true, hasStaged: 'no', files: [] })).toBe(false)
+    expect(isChangesReviewState({ git: true, hasStaged: true, files: [{ ...file, staged: 1 }] })).toBe(false)
+    expect(isChangesReviewState({ git: true, hasStaged: true, files: [{ ...file, revertedHunks: [-1] }] })).toBe(false)
+    expect(isChangesReviewState({ git: true, hasStaged: true, files: [{ ...file, revertedHunks: 'x' }] })).toBe(false)
+    expect(isChangesReviewState({ git: true, hasStaged: true, files: [null] })).toBe(false)
+    expect(isChangesReviewState({ git: 'yes' })).toBe(false)
+    expect(isChangesReviewState(null)).toBe(false)
+    expect(isChangesActionResult({ ok: true })).toBe(true)
+    expect(isChangesActionResult({ ok: true, commit: 'abc' })).toBe(true)
+    expect(isChangesActionResult({ ok: true, commit: 1 })).toBe(false)
+    expect(isChangesActionResult({ ok: false, reason: 'conflict' })).toBe(true)
+    expect(isChangesActionResult({ ok: false, reason: 'failed', detail: 'x' })).toBe(true)
+    expect(isChangesActionResult({ ok: false, reason: 'failed', detail: 1 })).toBe(false)
+    expect(isChangesActionResult({ ok: false, reason: 'other' })).toBe(false)
+    expect(isChangesActionResult({ ok: 'maybe' })).toBe(false)
+    expect(isChangesActionResult(null)).toBe(false)
   })
 })
 

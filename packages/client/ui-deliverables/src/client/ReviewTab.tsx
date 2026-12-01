@@ -1,21 +1,25 @@
 /**
  * The review tab: one turn's changed files behind a file selector, with the
  * selected file's turn-start and turn-end comparison drawn unified or side by
- * side, wrapped or scrolling, and controls to open the file itself.
+ * side, wrapped or scrolling, and controls to open the file itself. In a git
+ * repository the tab also reverts a file or one hunk after confirmation,
+ * stages and unstages the file, and commits the staged changes; outside one
+ * it stays read-only and says so.
  */
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
-  IconNowrapFillRegular, IconWrapFillRegular, Menu, PathLabel, Tooltip,
+  Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
+  IconNowrapFillRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconWrapFillRegular, Input, Menu, Modal, PathLabel, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceChangedFile } from '@deepseek-ai/dsh-workspace-changes/types'
-import { changedFileUrl, changesDiffUrl, changesSummaryUrl, parseChangesReviewAddress } from '../changes.ts'
+import { changedFileUrl, changesDiffUrl, changesReviewUrl, changesSummaryUrl, parseChangesReviewAddress } from '../changes.ts'
 import type { ChangesDiffStore } from './changes-diff.ts'
+import type { ChangesActionPhase, ChangesReviewController } from './changes-review.ts'
 import type { ChangesSummaryStore } from './changes-summary.ts'
 import type { PresentedOpenController } from './present-open.ts'
 import type { ChangesReviewParams } from './review-definition.ts'
@@ -34,9 +38,15 @@ export interface ReviewInjected {
     changesDiff: ObservableSnapshot<ReturnType<ChangesDiffStore['state']['getSnapshot']>>
     presentedOpen: ObservableSnapshot<ReturnType<PresentedOpenController['state']['getSnapshot']>>
     presentedHost: ObservableSnapshot<ReturnType<PresentedOpenController['host']['getSnapshot']>>
+    changesReview: ObservableSnapshot<ReturnType<ChangesReviewController['state']['getSnapshot']>>
+    changesAction: ObservableSnapshot<ReturnType<ChangesReviewController['actions']['getSnapshot']>>
   }
   loadChangesSummary: ChangesSummaryStore['load']
   loadChangesDiff: ChangesDiffStore['load']
+  loadChangesReview: ChangesReviewController['load']
+  revertChange: ChangesReviewController['revert']
+  stageChange: ChangesReviewController['stage']
+  commitChanges: ChangesReviewController['commit']
   reloadPresentedHost: PresentedOpenController['loadHost']
   openChanged: PresentedOpenController['openChanged']
 }
@@ -61,6 +71,23 @@ function Counts({ file, t }: { file: WorkspaceChangedFile } & PropsLocale<typeof
   </>
 }
 
+/** The copy that reports an action's settled phase, or undefined when there is nothing to report. */
+function phaseMessage(phase: ChangesActionPhase | undefined, t: PropsLocale<typeof NS>['t']): string | undefined {
+  if (phase === undefined || phase.kind === 'running') return undefined
+  if (phase.kind === 'committed') return t('review.committed', { commit: phase.commit })
+  switch (phase.reason) {
+    case 'not-git': return t('review.readOnly')
+    case 'conflict': return t('review.conflict')
+    case 'unavailable': return t('review.unavailable')
+    case 'empty': return t('review.nothingToCommit')
+    case 'failed': return t('review.gitFailed', { detail: phase.detail ?? '' })
+    case 'error': return t('review.actionError')
+  }
+}
+
+/** A revert awaiting confirmation: the whole file, or one hunk by its index in the comparison. */
+interface PendingRevert { hunk: number | undefined }
+
 /**
  * The review type's body, registered under `sidebar.right.pane.tab` as `changes-review`.
  * @param props - composed slot props.
@@ -68,7 +95,8 @@ function Counts({ file, t }: { file: WorkspaceChangedFile } & PropsLocale<typeof
  */
 export function ReviewTab({
   useTabInfo, sessionId, useSessions, useStore, actions, useChangesSummary, useChangesDiff, usePresentedOpen, usePresentedHost,
-  loadChangesSummary, loadChangesDiff, reloadPresentedHost, openChanged, t, renderSlot,
+  useChangesReview, useChangesAction, loadChangesSummary, loadChangesDiff, loadChangesReview, reloadPresentedHost, openChanged,
+  revertChange, stageChange, commitChanges, t, renderSlot,
 }: ReviewTabProps): ReactNode {
   const { tab } = useTabInfo()
   const { navigation, signal } = tab
@@ -106,7 +134,25 @@ export function ReviewTab({
     if (file !== undefined && diffState === undefined) void loadChangesDiff(sessionId, seq, index)
   }, [file, diffState, sessionId, seq, index, loadChangesDiff])
   const phase = usePresentedOpen(value => file === undefined ? undefined : value[changedFileUrl(sessionId, seq, index)])
+  const review = useChangesReview(value => value[changesReviewUrl(sessionId, seq)])
+  const action = useChangesAction(value => value[changesReviewUrl(sessionId, seq)])
+  useEffect(() => {
+    if (typeof summary === 'object' && review === undefined) void loadChangesReview(sessionId, seq)
+  }, [summary, review, sessionId, seq, loadChangesReview])
   const [menuOpen, setMenuOpen] = useState(false)
+  const [pending, setPending] = useState<PendingRevert | null>(null)
+  const [message, setMessage] = useState('')
+  const git = typeof review === 'object' && review.git ? review : undefined
+  const reviewFile = git?.files[index]
+  const running = action?.kind === 'running'
+  const feedback = phaseMessage(action, t)
+  const confirmRevert = (hunk: number | undefined): void => {
+    setPending(null)
+    void revertChange(sessionId, seq, index, hunk)
+  }
+  const commit = (): void => {
+    void commitChanges(sessionId, seq, message).then((committed) => { if (committed) setMessage('') })
+  }
   const split = state?.split === true
   const wrap = state?.wrap === true
   const native = host !== null && host !== 'error' && host.available && phase !== 'nativeUnavailable'
@@ -149,6 +195,18 @@ export function ReviewTab({
               <IconInspectOutlineRegular />
             </button>
           </Tooltip>}
+          {file !== undefined && reviewFile?.stageable === true && <Tooltip label={t(reviewFile.staged ? 'review.unstage' : 'review.stage')} side="bottom" delayMs={500}>
+            <button type="button" className={css.tool} aria-pressed={reviewFile.staged} aria-label={t('review.stagedAria', { name: file.display })}
+              data-review-tool="stage" disabled={running} onClick={() => { void stageChange(sessionId, seq, index, !reviewFile.staged) }}>
+              {reviewFile.staged ? <IconCheckOutlineRegular /> : <IconPlusOutlineRegular />}
+            </button>
+          </Tooltip>}
+          {file !== undefined && reviewFile?.revertible === true && <Tooltip label={t(reviewFile.reverted ? 'review.fileReverted' : 'review.revertFile')} side="bottom" delayMs={500}>
+            <button type="button" className={css.tool} aria-label={t('review.revertFileAria', { name: file.display })} data-review-tool="revert"
+              disabled={running || reviewFile.reverted} onClick={() => { setPending({ hunk: undefined }) }}>
+              <IconRefreshOutlineRegular />
+            </button>
+          </Tooltip>}
           {file !== undefined && renderSlot('deliverables.review.file.actions', {
             actionUrl: changedFileUrl(sessionId, seq, index), available: native,
             pending: phase === 'opening' || phase === 'revealing',
@@ -156,10 +214,33 @@ export function ReviewTab({
           })}
         </span>
       </div>
+      {typeof review === 'object' && !review.git && <p className={css.notice} data-review-notice="read-only">{t('review.readOnly')}</p>}
+      {feedback !== undefined && <p className={css.notice} role={action?.kind === 'failed' ? 'alert' : 'status'}
+        data-review-notice={action?.kind}>{feedback}</p>}
       {summaryState === 'loading' && <p className={diffCss.status} role="status">{t('diff.loading')}</p>}
       {summaryState === 'missing' && <p className={diffCss.status}>{t('diff.missing')}</p>}
       {file !== undefined && <FileDiff state={diffState} split={split} wrap={wrap} t={t}
-        retry={() => { void loadChangesDiff(sessionId, seq, index) }} />}
+        retry={() => { void loadChangesDiff(sessionId, seq, index) }}
+        hunkActions={git === undefined ? undefined : {
+          disabled: running,
+          reverted: position => reviewFile?.reverted === true || reviewFile?.revertedHunks.includes(position) === true,
+          onRevert: (position) => { setPending({ hunk: position }) },
+        }} />}
+      {git !== undefined && <form className={css.commit} data-review-commit
+        onSubmit={(event) => { event.preventDefault(); commit() }}>
+        <Input className={css.commitMessage as string} value={message} placeholder={t('review.commitPlaceholder')} aria-label={t('review.commitPlaceholder')}
+          onChange={(event) => { setMessage(event.target.value) }} />
+        <Button type="submit" variant="primary" size="sm" disabled={running || !git.hasStaged || message.trim() === ''}>
+          {t('review.commit')}
+        </Button>
+      </form>}
+      {file !== undefined && <Modal open={pending !== null} onClose={() => { setPending(null) }} tone="warning" closeLabel={t('review.close')}
+        title={t(pending?.hunk === undefined ? 'review.confirmFileTitle' : 'review.confirmHunkTitle')}
+        description={t(pending?.hunk === undefined ? 'review.confirmFile' : 'review.confirmHunk', { name: file.display })}
+        footer={<>
+          <Button variant="outline" onClick={() => { setPending(null) }}>{t('review.cancel')}</Button>
+          <Button variant="primary" data-modal-autofocus data-review-confirm onClick={() => { confirmRevert(pending?.hunk) }}>{t('review.confirmRevert')}</Button>
+        </>} />}
     </div>
   )
 }

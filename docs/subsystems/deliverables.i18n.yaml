@@ -20,9 +20,18 @@
 /deliverables/workspacefilediff-one-file-s-comparison:
   en: f46c513203b5c4b3
   zh: 5462c4ab3370d719
-/deliverables/workspacechanges-the-host-service-serving-summaries-and-comparisons:
-  en: d83ba5599b57425a
-  zh: 23fdbccf9173221d
+/deliverables/workspacereviewfile-what-a-review-may-do-with-one-file:
+  en: 79f18a355f9df49d
+  zh: 8335eaf80bb5b31a
+/deliverables/workspacereviewstate-the-repository-facts-a-review-acts-on:
+  en: 7bc266bbebbb60bb
+  zh: dd73936e8eca2603
+/deliverables/workspaceactionresult-the-result-of-a-review-action:
+  en: 8f96fce7f5c77510
+  zh: 287cc87ed95fd574
+/deliverables/workspacechanges-the-host-service-serving-and-acting-on-summaries:
+  en: 8c3a9275548cc499
+  zh: 77de52f12a5f3cfc
 /deliverables/durable-events-and-the-served-summary:
-  en: 138e4540efe09196
-  zh: 3c50c4e650b19194
+  en: 56c028b3e23f1644
+  zh: 382a743cfb7f0b75

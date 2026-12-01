@@ -1,0 +1,346 @@
+/** Review actions revert, stage, unstage, and commit a recorded turn's files in a real temporary git repository. */
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-agent'
+import SessionStore, { type SessionId, type Session } from '@deepseek-ai/dsh-session'
+import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
+import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import * as WorkspaceChanges from '../src/index.ts'
+import { changes, endTurn, git, mutate, scratchDir, settle, startTurn, toolCall } from './support.ts'
+
+const cleanups: Array<() => Promise<unknown>> = []
+afterEach(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup()
+  cleanups.length = 0
+  vi.restoreAllMocks()
+})
+
+const signal = new AbortController().signal
+const LINES = Array.from({ length: 20 }, (_, at) => `l${at + 1}`).join('\n') + '\n'
+
+async function boot(config: Partial<WorkspaceChanges.Config> = {}) {
+  const ctx = new Context()
+  cleanups.push(() => ctx.fiber.dispose())
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(LocalSubprocessRuntime)
+  await ctx.plugin(LocalFileSystem)
+  await ctx.plugin(WorkspaceChanges, config as WorkspaceChanges.Config)
+  return ctx
+}
+
+/** A committed repository whose own configuration carries the identity commits use. */
+async function repository(): Promise<string> {
+  const cwd = await scratchDir('dsh-workspace-changes-review-', cleanups)
+  git(cwd, 'init', '-q', '-b', 'main')
+  git(cwd, 'config', 'user.email', 'review@example.com')
+  git(cwd, 'config', 'user.name', 'review')
+  git(cwd, 'config', 'commit.gpgsign', 'false')
+  await writeFile(join(cwd, 'a.txt'), LINES)
+  await writeFile(join(cwd, 'old.txt'), 'old\n')
+  await writeFile(join(cwd, 'gone.txt'), 'gone\n')
+  await writeFile(join(cwd, 'bin.dat'), Uint8Array.of(0, 1, 2))
+  await writeFile(join(cwd, '.gitignore'), '.env\n')
+  git(cwd, 'add', '-A')
+  git(cwd, 'commit', '-q', '-m', 'init')
+  return cwd
+}
+
+/** The sequence of the latest announcement for one session. */
+function announcedSeq(session: Session): number {
+  const event = session.snapshotEvents().filter(event => event.type === 'workspace/changes').at(-1)
+  if (event === undefined) throw new Error('no workspace/changes announcement')
+  return event.seq
+}
+
+/** Record a turn that edits two hunks of a.txt, creates new.txt, deletes gone.txt, renames old.txt, and edits bin.dat and .env. */
+async function recordedTurn(ctx: Context, cwd: string, id = 'review') {
+  const session = ctx.sessions.create(brandString<SessionId>(id), { meta: { cwd } })
+  startTurn(session, 1)
+  await settle(ctx, session)
+  await writeFile(join(cwd, 'a.txt'), LINES.replace('l2\n', 'l2 model\n').replace('l19\n', 'l19 model\n'))
+  await writeFile(join(cwd, 'new.txt'), 'new\n')
+  await rm(join(cwd, 'gone.txt'))
+  await rename(join(cwd, 'old.txt'), join(cwd, 'renamed.txt'))
+  await writeFile(join(cwd, 'bin.dat'), Uint8Array.of(0, 9, 9))
+  toolCall(session, 1, 'bash', { command: 'edit' })
+  await mutate(ctx, session, 1, 'write', { file_path: '.env', content: 'A=2\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=2\n'))
+  endTurn(session, 1)
+  await settle(ctx, session)
+  const seq = announcedSeq(session)
+  const [summary] = changes(ctx, session)
+  const at = (path: string): number => summary!.files.findIndex(file => file.path === path)
+  return { session, seq, at }
+}
+
+describe('review actions in a repository', () => {
+  it('reports each listed file’s staging and revert state', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    const state = await ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(state).toMatchObject({ git: true, hasStaged: false })
+    if (state?.git !== true) throw new Error('expected a repository')
+    const file = (path: string) => state.files[at(path)]
+    expect(file('a.txt')).toEqual({ stageable: true, staged: false, revertible: true, reverted: false, revertedHunks: [] })
+    // A file captured around a file-tool edit in an ignored path is revertible but not stageable.
+    expect(file('.env')).toEqual({ stageable: false, staged: false, revertible: true, reverted: false, revertedHunks: [] })
+    expect(await ctx.workspaceChanges.reviewState(session.id, seq + 1000, signal)).toBeUndefined()
+    // A Session the plugin never recorded has no review.
+    const other = brandString<SessionId>('other')
+    expect(await ctx.workspaceChanges.reviewState(other, seq, signal)).toBeUndefined()
+    expect(await ctx.workspaceChanges.revert(other, seq, 0, undefined, signal)).toBeUndefined()
+    expect(await ctx.workspaceChanges.stage(other, seq, 0, true, signal)).toBeUndefined()
+    expect(await ctx.workspaceChanges.commit(other, seq, 'x', signal)).toBeUndefined()
+  })
+
+  it('reverts one hunk in the working tree, leaving the index and the other hunk alone', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    const index = at('a.txt')
+    // A later edit elsewhere in the file still lets the hunk apply at its shifted position.
+    await writeFile(join(cwd, 'a.txt'), `top\n${await readFile(join(cwd, 'a.txt'), 'utf8')}`)
+    expect(await ctx.workspaceChanges.revert(session.id, seq, index, 1, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(`top\n${LINES.replace('l2\n', 'l2 model\n')}`)
+    expect(git(cwd, 'diff', '--cached', '--name-only')).toBe('')
+    const state = await ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(state?.git === true && state.files[index]).toMatchObject({ reverted: false, revertedHunks: [1] })
+    // The same hunk no longer matches the file once reverted.
+    expect(await ctx.workspaceChanges.revert(session.id, seq, index, 1, signal)).toEqual({ ok: false, reason: 'conflict' })
+    expect(await ctx.workspaceChanges.revert(session.id, seq, index, 7, signal)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('keeps a file’s missing final newline when reverting a hunk, and refuses a deleted file', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const session = ctx.sessions.create(brandString<SessionId>('eol'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(ctx, session)
+    await writeFile(join(cwd, 'a.txt'), LINES.replace('l2\n', 'l2 model\n').slice(0, -1))
+    toolCall(session, 1, 'bash', { command: 'edit' })
+    endTurn(session, 1)
+    await settle(ctx, session)
+    const seq = announcedSeq(session)
+    // The comparison terminates both sides, so its one hunk covers only l2.
+    expect(await ctx.workspaceChanges.revert(session.id, seq, 0, 0, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(LINES.slice(0, -1))
+    await rm(join(cwd, 'a.txt'))
+    expect(await ctx.workspaceChanges.revert(session.id, seq, 0, 0, signal)).toEqual({ ok: false, reason: 'conflict' })
+    // Any other read failure is reported as a git-side failure with its message.
+    await mkdir(join(cwd, 'a.txt'))
+    expect(await ctx.workspaceChanges.revert(session.id, seq, 0, 0, signal)).toMatchObject({ ok: false, reason: 'failed' })
+  })
+
+  it('refuses a hunk revert for a file grown past the byte cap or not a text comparison', async () => {
+    const cwd = await repository()
+    // Both recorded versions of a.txt fit the cap; only the file's current content exceeds it.
+    const ctx = await boot({ maxFileBytes: 100 })
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    await writeFile(join(cwd, 'a.txt'), 'x'.repeat(101))
+    expect(await ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), 0, signal)).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await ctx.workspaceChanges.revert(session.id, seq, at('bin.dat'), 0, signal)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('reverts whole files from the snapshot, the capture, or by deleting a created file', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    const objects = git(cwd, 'count-objects')
+    const revert = (path: string) => ctx.workspaceChanges.revert(session.id, seq, at(path), undefined, signal)
+    expect(await revert('a.txt')).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(LINES)
+    expect(await revert('bin.dat')).toEqual({ ok: true })
+    expect([...await readFile(join(cwd, 'bin.dat'))]).toEqual([0, 1, 2])
+    expect(await revert('new.txt')).toEqual({ ok: true })
+    await expect(stat(join(cwd, 'new.txt'))).rejects.toThrow()
+    expect(await revert('gone.txt')).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'gone.txt'), 'utf8')).toBe('gone\n')
+    // A rename restores its old path and removes its new one.
+    expect(await revert('renamed.txt')).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'old.txt'), 'utf8')).toBe('old\n')
+    await expect(stat(join(cwd, 'renamed.txt'))).rejects.toThrow()
+    expect(await revert('.env')).toEqual({ ok: true })
+    await expect(stat(join(cwd, '.env'))).rejects.toThrow()
+    // Reverting writes only the work tree: the repository's index, refs, and object store are unchanged.
+    expect(git(cwd, 'status', '--porcelain')).toBe('')
+    expect(git(cwd, 'count-objects')).toBe(objects)
+    const state = await ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(state?.git === true && state.files.every(file => file.reverted)).toBe(true)
+    expect(await ctx.workspaceChanges.revert(session.id, seq, 99, undefined, signal)).toBeUndefined()
+  })
+
+  it('restores a captured file’s content and recreates its directory', async () => {
+    const cwd = await repository()
+    await mkdir(join(cwd, 'conf'))
+    await writeFile(join(cwd, 'conf', '.env'), 'A=1\n')
+    const ctx = await boot()
+    const session = ctx.sessions.create(brandString<SessionId>('captured'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(ctx, session)
+    await mutate(ctx, session, 1, 'write', { file_path: 'conf/.env', content: 'A=2\n' }, 'conf/.env', () => writeFile(join(cwd, 'conf', '.env'), 'A=2\n'))
+    endTurn(session, 1)
+    await settle(ctx, session)
+    await rm(join(cwd, 'conf'), { recursive: true })
+    expect(await ctx.workspaceChanges.revert(session.id, announcedSeq(session), 0, undefined, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'conf', '.env'), 'utf8')).toBe('A=1\n')
+  })
+
+  it('refuses a whole-file revert of a file captured over the byte cap', async () => {
+    const cwd = await repository()
+    await writeFile(join(cwd, '.env'), 'x'.repeat(40))
+    const ctx = await boot({ maxFileBytes: 16 })
+    const session = ctx.sessions.create(brandString<SessionId>('cap'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(ctx, session)
+    await mutate(ctx, session, 1, 'write', { file_path: '.env', content: 'y' }, '.env', () => writeFile(join(cwd, '.env'), 'y'))
+    endTurn(session, 1)
+    await settle(ctx, session)
+    const seq = announcedSeq(session)
+    const state = await ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(state?.git === true && state.files[0]?.revertible).toBe(false)
+    expect(await ctx.workspaceChanges.revert(session.id, seq, 0, undefined, signal)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('stages and unstages files in the repository’s own index, then commits them with a message', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    const stage = (path: string, staged: boolean) => ctx.workspaceChanges.stage(session.id, seq, at(path), staged, signal)
+    expect(await stage('a.txt', true)).toEqual({ ok: true })
+    expect(await stage('gone.txt', true)).toEqual({ ok: true })
+    expect(await stage('renamed.txt', true)).toEqual({ ok: true })
+    expect(await stage('new.txt', true)).toEqual({ ok: true })
+    expect(git(cwd, 'diff', '--cached', '--name-status', '--no-renames').trim().split('\n').sort()).toEqual([
+      'A\tnew.txt', 'A\trenamed.txt', 'D\tgone.txt', 'D\told.txt', 'M\ta.txt',
+    ])
+    expect(await stage('new.txt', false)).toEqual({ ok: true })
+    const state = await ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    if (state?.git !== true) throw new Error('expected a repository')
+    expect(state.hasStaged).toBe(true)
+    expect(state.files[at('a.txt')]?.staged).toBe(true)
+    expect(state.files[at('renamed.txt')]?.staged).toBe(true)
+    expect(state.files[at('new.txt')]?.staged).toBe(false)
+    expect(await stage('.env', true)).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await ctx.workspaceChanges.stage(session.id, seq, 99, true, signal)).toBeUndefined()
+
+    expect(await ctx.workspaceChanges.commit(session.id, seq, '  ', signal)).toEqual({ ok: false, reason: 'empty' })
+    const result = await ctx.workspaceChanges.commit(session.id, seq, 'Apply the turn’s edits\n\nBody line', signal)
+    expect(result).toEqual({ ok: true, commit: git(cwd, 'rev-parse', '--short', 'HEAD').trim() })
+    expect(git(cwd, 'log', '-1', '--format=%an <%ae>%n%B').trim()).toBe('review <review@example.com>\nApply the turn’s edits\n\nBody line')
+    expect(git(cwd, 'status', '--porcelain', '--', 'a.txt', 'gone.txt', 'old.txt', 'renamed.txt')).toBe('')
+    // Nothing staged is refused before git runs.
+    expect(await ctx.workspaceChanges.commit(session.id, seq, 'again', signal)).toEqual({ ok: false, reason: 'empty' })
+    expect(await ctx.workspaceChanges.commit(session.id, seq + 1000, 'x', signal)).toBeUndefined()
+  })
+
+  it('stages on an unborn branch and reports a refusing hook as a git failure', async () => {
+    const cwd = await scratchDir('dsh-workspace-changes-unborn-', cleanups)
+    git(cwd, 'init', '-q', '-b', 'main')
+    git(cwd, 'config', 'user.email', 'review@example.com')
+    git(cwd, 'config', 'user.name', 'review')
+    const ctx = await boot()
+    const session = ctx.sessions.create(brandString<SessionId>('unborn'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(ctx, session)
+    await writeFile(join(cwd, 'first.txt'), 'first\n')
+    toolCall(session, 1, 'bash', { command: 'x' })
+    endTurn(session, 1)
+    await settle(ctx, session)
+    const seq = announcedSeq(session)
+    expect(await ctx.workspaceChanges.stage(session.id, seq, 0, true, signal)).toEqual({ ok: true })
+    expect(await ctx.workspaceChanges.stage(session.id, seq, 0, false, signal)).toEqual({ ok: true })
+    expect(await ctx.workspaceChanges.stage(session.id, seq, 0, true, signal)).toEqual({ ok: true })
+    await writeFile(join(cwd, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\necho rejected by hook >&2\nexit 1\n', { mode: 0o755 })
+    const result = await ctx.workspaceChanges.commit(session.id, seq, 'first', signal)
+    expect(result).toMatchObject({ ok: false, reason: 'failed' })
+    expect(result?.ok === false && result.detail).toContain('rejected by hook')
+  })
+
+  it('runs actions one at a time and settles a cancelled action by throwing', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    const [first, second] = await Promise.all([
+      ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal),
+      ctx.workspaceChanges.stage(session.id, seq, at('new.txt'), true, signal),
+    ])
+    expect([first, second]).toEqual([{ ok: true }, { ok: true }])
+    const aborted = new AbortController()
+    aborted.abort(new Error('cancelled'))
+    await expect(ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), false, aborted.signal)).rejects.toThrow('cancelled')
+    // A failed action does not stop later ones.
+    expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), false, signal)).toEqual({ ok: true })
+  })
+
+  it('settles actions as undefined once the Session is disposed', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    const pending = ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)
+    ctx.emit('session/disposed', session)
+    expect(await pending).toBeUndefined()
+    expect(await ctx.workspaceChanges.commit(session.id, seq, 'x', signal)).toBeUndefined()
+  })
+
+  it.skipIf(process.platform === 'win32')('settles a running action as undefined when the Session is disposed', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toEqual({ ok: true })
+    // The hook holds the commit open until the test releases it, so disposal lands while git runs.
+    const started = join(cwd, 'started')
+    const release = join(cwd, 'release')
+    await writeFile(join(cwd, '.git', 'hooks', 'pre-commit'),
+      `#!/bin/sh
+touch '${started}'
+while [ ! -e '${release}' ]; do sleep 0.05; done
+`, { mode: 0o755 })
+    const pending = ctx.workspaceChanges.commit(session.id, seq, 'held', signal)
+    await vi.waitFor(() => stat(started), { timeout: 30_000, interval: 50 })
+    ctx.emit('session/disposed', session)
+    await writeFile(release, '')
+    expect(await pending).toBeUndefined()
+  })
+
+  it.skipIf(process.platform === 'win32')('fails a commit whose hook outlasts timeoutMs without creating it', async () => {
+    const cwd = await repository()
+    const ctx = await boot({ timeoutMs: 1_000 })
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toEqual({ ok: true })
+    const head = git(cwd, 'rev-parse', 'HEAD')
+    // The hook waits for a file nobody writes, so only the timeout ends it.
+    const never = join(cwd, 'never')
+    await writeFile(join(cwd, '.git', 'hooks', 'pre-commit'),
+      `#!/bin/sh
+while [ ! -e '${never}' ]; do sleep 0.05; done
+`, { mode: 0o755 })
+    const result = await ctx.workspaceChanges.commit(session.id, seq, 'slow hook', signal)
+    expect(result).toMatchObject({ ok: false, reason: 'failed' })
+    expect(result?.ok === false && result.detail).toContain('timed out after 1000ms')
+    expect(git(cwd, 'rev-parse', 'HEAD')).toBe(head)
+  })
+})
+
+describe('review actions without a repository', () => {
+  it('reports the summary as read-only and refuses every action', async () => {
+    const cwd = await scratchDir('dsh-workspace-changes-review-plain-', cleanups)
+    await writeFile(join(cwd, 'file.txt'), 'before\n')
+    const ctx = await boot()
+    const session = ctx.sessions.create(brandString<SessionId>('plain'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(ctx, session)
+    await mutate(ctx, session, 1, 'write', { file_path: 'file.txt', content: 'after\n' }, 'file.txt', () => writeFile(join(cwd, 'file.txt'), 'after\n'))
+    endTurn(session, 1)
+    await settle(ctx, session)
+    const seq = announcedSeq(session)
+    expect(await ctx.workspaceChanges.reviewState(session.id, seq, signal)).toEqual({ git: false })
+    expect(await ctx.workspaceChanges.revert(session.id, seq, 0, undefined, signal)).toEqual({ ok: false, reason: 'not-git' })
+    expect(await ctx.workspaceChanges.revert(session.id, seq, 0, 0, signal)).toEqual({ ok: false, reason: 'not-git' })
+    expect(await ctx.workspaceChanges.stage(session.id, seq, 0, true, signal)).toEqual({ ok: false, reason: 'not-git' })
+    expect(await ctx.workspaceChanges.commit(session.id, seq, 'x', signal)).toEqual({ ok: false, reason: 'not-git' })
+    expect(await readFile(join(cwd, 'file.txt'), 'utf8')).toBe('after\n')
+  })
+})

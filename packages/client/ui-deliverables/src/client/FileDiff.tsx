@@ -1,7 +1,7 @@
 /** Shared file comparison for the turn-tail hover preview and Sidebar review. */
 import { useMemo, useRef } from 'react'
 import type { ReactNode, UIEvent } from 'react'
-import { Button, languageForPath, useCodeHighlighter } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconRefreshOutlineRegular, languageForPath, Tooltip, useCodeHighlighter } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { CodeHighlighter, HighlightSpan } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceDiffHunk } from '@deepseek-ai/dsh-workspace-changes/types'
@@ -25,6 +25,16 @@ export interface DiffRow {
 export interface SplitRow {
   left?: { no: number; text: string; kind: 'del' | 'context' }
   right?: { no: number; text: string; kind: 'add' | 'context' }
+}
+
+/** The per-hunk revert control a review draws in each hunk header; previews draw none. */
+export interface HunkActions {
+  /** Whether a hunk's revert already succeeded; its control then reads as done and stays disabled. */
+  reverted: (position: number) => boolean
+  /** Whether every control is disabled, such as while another action runs. */
+  disabled: boolean
+  /** Ask to revert one hunk by its index in the served comparison. */
+  onRevert: (position: number) => void
 }
 
 interface HunkHighlights {
@@ -138,11 +148,13 @@ function noteOf(diff: Extract<ChangesDiff, { kind: 'text' }>): 'diff.created' | 
  * @param props - comparison state, layout choices, retry action, and localized copy.
  * @returns the comparison or its loading, unavailable, or error state.
  */
-export function FileDiff({ state, split, wrap, retry, t }: {
+export function FileDiff({ state, split, wrap, retry, hunkActions, t }: {
   state: ChangesDiffState | undefined
   split: boolean
   wrap: boolean
   retry: () => void
+  /** Per-hunk revert controls; absent in read-only views. */
+  hunkActions?: HunkActions | undefined
 } & PropsLocale<typeof NS>): ReactNode {
   if (state === undefined || state === 'loading') return <p className={css.status} role="status">{t('diff.loading')}</p>
   if (state === 'missing') return <p className={css.status}>{t('diff.missing')}</p>
@@ -154,7 +166,7 @@ export function FileDiff({ state, split, wrap, retry, t }: {
   const hasAdditions = state.hunks.some(hunk => hunk.lines.some(line => line.startsWith('+')))
   const hasDeletions = state.hunks.some(hunk => hunk.lines.some(line => line.startsWith('-')))
   const oneSided = hasAdditions !== hasDeletions
-  return <TextDiff diff={state} split={split && !oneSided} wrap={wrap} t={t} />
+  return <TextDiff diff={state} split={split && !oneSided} wrap={wrap} hunkActions={hunkActions} t={t} />
 }
 
 /** The kind a paired row carries: a deletion or addition on either side, otherwise context. */
@@ -166,6 +178,27 @@ function hunkHeader(hunk: WorkspaceDiffHunk): string {
   return `@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`
 }
 
+/** One hunk's header line, with its revert control when the review supplies one. */
+function HunkHeader({ header, position, actions, t }: {
+  header: string
+  position: number
+  actions: HunkActions | undefined
+} & PropsLocale<typeof NS>): ReactNode {
+  const reverted = actions?.reverted(position) === true
+  return (
+    <div className={css.hunkHeader} data-diff-hunk-header>
+      <span>{header}</span>
+      {actions !== undefined && <Tooltip label={t(reverted ? 'review.hunkReverted' : 'review.revertHunk')} side="bottom" delayMs={500}>
+        <button type="button" className={css.hunkAction} aria-label={t(reverted ? 'review.hunkReverted' : 'review.revertHunk')}
+          disabled={actions.disabled || reverted} data-diff-hunk-revert={position}
+          onClick={() => { actions.onRevert(position) }}>
+          <IconRefreshOutlineRegular size={14} />
+        </button>
+      </Tooltip>}
+    </div>
+  )
+}
+
 /**
  * The side-by-side view without wrapping: two columns that clip their long
  * lines and scroll together on both axes, so a long line on one side never
@@ -173,7 +206,11 @@ function hunkHeader(hunk: WorkspaceDiffHunk): string {
  * Every line is one fixed-height row, which keeps the sides aligned.
  * The columns suppress elastic overscroll while retaining native in-range scrolling.
  */
-function SplitColumns({ hunks, highlights }: { hunks: readonly WorkspaceDiffHunk[]; highlights: readonly HunkHighlights[] }): ReactNode {
+function SplitColumns({ hunks, highlights, actions, t }: {
+  hunks: readonly WorkspaceDiffHunk[]
+  highlights: readonly HunkHighlights[]
+  actions: HunkActions | undefined
+} & PropsLocale<typeof NS>): ReactNode {
   const paired = useMemo(() => hunks.map(hunk => ({ header: hunkHeader(hunk), rows: splitRows(hunk) })), [hunks])
   const columns = useRef<Record<'left' | 'right', HTMLDivElement | null>>({ left: null, right: null })
   const offsets = useRef({ left: { scrollLeft: 0, scrollTop: 0 }, right: { scrollLeft: 0, scrollTop: 0 } })
@@ -198,7 +235,8 @@ function SplitColumns({ hunks, highlights }: { hunks: readonly WorkspaceDiffHunk
           ref={(element) => { columns.current[side] = element }} onScroll={follow(side)}>
           {paired.map((hunk, position) => (
             <section key={position} className={css.hunk}>
-              <div className={css.hunkHeader} data-diff-hunk-header>{hunk.header}</div>
+              {/* The new side carries the hunk's revert control, so each hunk shows one. */}
+              <HunkHeader header={hunk.header} position={position} actions={side === 'right' ? actions : undefined} t={t} />
               {hunk.rows.map((row, at) => {
                 const cell = row[side]
                 const spans = cell === undefined ? undefined : highlights[position]?.[side === 'left' ? 'old' : 'new']?.get(cell.no)
@@ -218,7 +256,12 @@ function SplitColumns({ hunks, highlights }: { hunks: readonly WorkspaceDiffHunk
 }
 
 /** The hunks of a text comparison with their line numbers, unified or side by side. */
-function TextDiff({ diff, split, wrap, t }: { diff: Extract<ChangesDiff, { kind: 'text' }>; split: boolean; wrap: boolean } & PropsLocale<typeof NS>): ReactNode {
+function TextDiff({ diff, split, wrap, hunkActions, t }: {
+  diff: Extract<ChangesDiff, { kind: 'text' }>
+  split: boolean
+  wrap: boolean
+  hunkActions: HunkActions | undefined
+} & PropsLocale<typeof NS>): ReactNode {
   const note = noteOf(diff)
   const { hunks, truncated } = useMemo(() => renderedHunks(diff.hunks), [diff.hunks])
   const highlighter = useCodeHighlighter(languageForPath(diff.path))
@@ -228,10 +271,10 @@ function TextDiff({ diff, split, wrap, t }: { diff: Extract<ChangesDiff, { kind:
       {note !== undefined && <p className={css.note} data-diff-note={hunks.length === 0 ? 'empty' : 'metadata'}>{t(note)}</p>}
       {diff.coarse && <p className={css.note} data-diff-coarse>{t('diff.coarse')}</p>}
       {truncated && <p className={css.note} data-diff-truncated>{t('diff.truncated', { count: String(MAX_RENDERED_LINES) })}</p>}
-      {split && !wrap ? <SplitColumns hunks={hunks} highlights={highlights} /> : hunks.map((hunk, position) => {
+      {split && !wrap ? <SplitColumns hunks={hunks} highlights={highlights} actions={hunkActions} t={t} /> : hunks.map((hunk, position) => {
         const highlighted = highlights[position]
         return <section key={position} className={css.hunk}>
-          <div className={css.hunkHeader} data-diff-hunk-header>{hunkHeader(hunk)}</div>
+          <HunkHeader header={hunkHeader(hunk)} position={position} actions={hunkActions} t={t} />
           {split ? splitRows(hunk).map((row, at) => (
             <div key={at} className={css.splitLine} data-diff-line={splitRowKind(row)}>
               <span className={`${css.cell} ${row.left === undefined ? css.empty : css[row.left.kind]}`}>

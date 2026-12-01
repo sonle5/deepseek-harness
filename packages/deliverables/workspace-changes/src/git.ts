@@ -240,6 +240,71 @@ export async function diffTrees(
 }
 
 /**
+ * Write one path of a snapshot tree back to the work tree. The repository's
+ * index and refs stay unchanged; the snapshot's objects are read through the
+ * private store.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param tree - snapshot tree id holding the path.
+ * @param path - slash-separated path relative to the repository root.
+ * @param signal - cancellation.
+ * @throws when git refuses, including for a path the tree does not hold.
+ */
+export async function restoreWorkTree(
+  git: GitRunner, workspace: GitWorkspace, tree: string, path: string, signal: AbortSignal,
+): Promise<void> {
+  ok(await git.run(['restore', `--source=${tree}`, '--worktree', '--', path], {
+    cwd: workspace.root, env: { ...workspace.env, GIT_LITERAL_PATHSPECS: '1' }, signal,
+  }), 'git restore')
+}
+
+/**
+ * Paths whose entry in the repository's own index differs from `HEAD`, or
+ * from the empty tree before the first commit.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param signal - cancellation.
+ * @returns slash-separated paths relative to the repository root.
+ * @throws when git fails or the output exceeded the cap.
+ */
+export async function stagedPaths(git: GitRunner, workspace: GitWorkspace, signal: AbortSignal): Promise<Set<string>> {
+  const result = ok(await git.run(['diff', '--cached', '--name-only', '--no-renames', '-z'], { cwd: workspace.root, signal }), 'git diff --cached')
+  if (result.truncated) throw new Error('git diff --cached output exceeded the configured cap')
+  return new Set(result.stdout.split('\0').filter(path => path !== ''))
+}
+
+/**
+ * Stage the work-tree content of paths in the repository's own index, a
+ * missing file as a deletion, or reset their index entries to `HEAD`.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param paths - slash-separated paths relative to the repository root.
+ * @param staged - true to stage, false to unstage.
+ * @param signal - cancellation.
+ * @throws when git refuses.
+ */
+export async function stagePaths(
+  git: GitRunner, workspace: GitWorkspace, paths: readonly string[], staged: boolean, signal: AbortSignal,
+): Promise<void> {
+  const args = staged ? ['update-index', '--add', '--remove', '--', ...paths] : ['reset', '-q', '--', ...paths]
+  ok(await git.run(args, { cwd: workspace.root, env: { GIT_LITERAL_PATHSPECS: '1' }, signal }), staged ? 'git update-index' : 'git reset')
+}
+
+/**
+ * Commit the repository's index with its own configuration and hooks.
+ * @param git - command runner.
+ * @param workspace - addressed repository.
+ * @param message - commit message.
+ * @param signal - cancellation.
+ * @returns the new commit's short id.
+ * @throws when git refuses, such as for a missing identity or a rejecting hook.
+ */
+export async function commitIndex(git: GitRunner, workspace: GitWorkspace, message: string, signal: AbortSignal): Promise<string> {
+  ok(await git.run(['commit', '-q', '-F', '-'], { cwd: workspace.root, stdin: message, signal }), 'git commit')
+  return ok(await git.run(['rev-parse', '--short', 'HEAD'], { cwd: workspace.root, signal }), 'git rev-parse').stdout.trim()
+}
+
+/**
  * Work-tree directories the index records as gitlinks: nested repositories and
  * submodules, whose contents snapshots never descend into and `check-ignore`
  * refuses to classify.

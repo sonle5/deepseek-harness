@@ -5266,8 +5266,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'workspaceChanges',
-    summary: 'Serves the summaries and file comparisons the recorder keeps for live Sessions.',
-    description: 'Serves the summaries and file comparisons the recorder keeps for live Sessions.',
+    summary: 'Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files.',
+    description: 'Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files.',
     methods: [
       {
         signature: 'summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined',
@@ -5281,6 +5281,31 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'index', description: 'the file\'s index in the summary\'s `files`.' }, { name: 'signal', description: 'cancels the reads.' }],
         returns: 'the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.',
         throws: ['when a snapshot read fails for a live Session.'],
+      },
+      {
+        signature: 'reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>',
+        description: 'Read what a review of one summary may do: whether it has a repository, and each listed file\'s staging and revert state.',
+        parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'signal', description: 'cancels the index read.' }],
+        returns: 'the state, or undefined once its Session was disposed or when this Host never recorded it.',
+        throws: ['when git fails to read the repository\'s index.'],
+      },
+      {
+        signature: 'revert( sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal, ): Promise<WorkspaceActionResult | undefined>',
+        description: 'Write turn-start content back to the work tree. Without a hunk the whole file returns to its turn-start content, or is deleted when it did not exist; with a hunk only that hunk\'s lines are reverted in the current file, which fails with `conflict` once later edits changed them. The repository\'s index and refs stay unchanged. Actions on one Session run one at a time, after its queued snapshots.',
+        parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'index', description: 'the file\'s index in the summary\'s `files`.' }, { name: 'hunk', description: 'an index into the file\'s comparison hunks, or undefined for the whole file.' }, { name: 'signal', description: 'cancels the action before it writes.' }],
+        returns: 'the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.',
+      },
+      {
+        signature: 'stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>',
+        description: 'Stage or unstage one listed file in the repository\'s own index; a rename covers its old path too.',
+        parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'index', description: 'the file\'s index in the summary\'s `files`.' }, { name: 'staged', description: 'true to stage the work-tree content, false to reset the index entry to `HEAD`.' }, { name: 'signal', description: 'cancels the action.' }],
+        returns: 'the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.',
+      },
+      {
+        signature: 'commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>',
+        description: 'Commit everything staged in the summary\'s repository with the repository\'s own configuration and hooks.',
+        parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'message', description: 'the commit message; blank refuses with `empty`.' }, { name: 'signal', description: 'cancels the commit.' }],
+        returns: 'the result with the new commit\'s short id, or undefined once its Session was disposed or when this Host never recorded it.',
       },
     ],
   },
@@ -11811,6 +11836,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface Workspace {\n    readonly id: WorkspaceId;\n    readonly path: string;\n    readonly title: string;\n    readonly createdAt: string;\n    readonly updatedAt: string;\n    readonly sessionIds: readonly SessionId[];\n    getSessionHeaders(): readonly SessionHeader[];\n    setTitle(title: string): Promise<void>;\n    attachSession(sessionId: SessionId): Promise<void>;\n    insertSessionBefore(sessionId: SessionId, beforeSessionId?: SessionId): Promise<void>;\n    detachSession(sessionId: SessionId): Promise<void>;\n    status(): Promise<\'ok\' | \'missing-dir\'>;\n}',
   },
   {
+    name: 'WorkspaceActionResult',
+    declaration: 'export type WorkspaceActionResult = {\n    ok: true;\n    commit?: string;\n} | {\n    ok: false;\n    reason: \'not-git\' | \'conflict\' | \'unavailable\' | \'empty\' | \'failed\';\n    detail?: string;\n};',
+  },
+  {
     name: 'WorkspaceArchiveSessionRequest',
     declaration: 'export interface WorkspaceArchiveSessionRequest {\n    readonly sessionId: SessionId;\n    readonly stopActivity?: boolean;\n}',
   },
@@ -11941,6 +11970,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceRenameRequest',
     declaration: 'export interface WorkspaceRenameRequest {\n    readonly workspaceId: WorkspaceId;\n    readonly title: string;\n}',
+  },
+  {
+    name: 'WorkspaceReviewFile',
+    declaration: 'export interface WorkspaceReviewFile {\n    stageable: boolean;\n    staged: boolean;\n    revertible: boolean;\n    reverted: boolean;\n    revertedHunks: number[];\n}',
+  },
+  {
+    name: 'WorkspaceReviewState',
+    declaration: 'export type WorkspaceReviewState = {\n    git: false;\n} | {\n    git: true;\n    hasStaged: boolean;\n    files: WorkspaceReviewFile[];\n};',
   },
   {
     name: 'WorkspaceUnarchiveSessionRequest',

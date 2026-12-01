@@ -1,4 +1,7 @@
-/** Serve change summaries and comparisons, and open declared or changed workspace files verified by the viewed Session's filesystem. */
+/**
+ * Serve change summaries, comparisons, and review state; revert, stage, and commit changed files; and open declared or
+ * changed workspace files verified by the viewed Session's filesystem.
+ */
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-api-workspace-files'
@@ -8,13 +11,18 @@ import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
-import { CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, type ChangesSummary } from './changes.ts'
+import {
+  CHANGES_COMMIT_PATH, CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGES_REVERT_PATH, CHANGES_REVIEW_PATH, CHANGES_STAGE_PATH,
+  CHANGED_FILES_PATH,
+  type ChangesActionResult, type ChangesSummary,
+} from './changes.ts'
 import { isPresentedData, isPresentedFile, PRESENT_OPEN_PATH, PRESENT_HOST_PATH, type PresentedHost } from './presented.ts'
 
 /**
  * Register the deliverables routes inside Connection's authentication fence:
- * desktop metadata, change summaries and comparisons, declared-file actions,
- * and changed-file opening.
+ * desktop metadata, change summaries, comparisons, and review state,
+ * declared-file actions, changed-file opening, and the review's revert, stage,
+ * and commit actions.
  * @param ctx - Session lookup, change summaries, native opener, and route lifetime.
  */
 export function registerPresentOpen(ctx: Context): void {
@@ -35,6 +43,8 @@ export function registerPresentOpen(ctx: Context): void {
   })
   const routes = [
     [PRESENT_OPEN_PATH, ['GET', 'POST'], handlePresentOpen], [CHANGES_OPEN_PATH, ['GET', 'POST'], handleChangesOpen], [CHANGES_DIFF_PATH, ['GET'], handleChangesDiff],
+    [CHANGES_REVIEW_PATH, ['GET'], handleChangesReview], [CHANGES_REVERT_PATH, ['POST'], handleChangesRevert],
+    [CHANGES_STAGE_PATH, ['POST'], handleChangesStage], [CHANGES_COMMIT_PATH, ['POST'], handleChangesCommit],
   ] as const
   for (const [path, methods, handler] of routes) {
     ctx.connection.fetch.register({
@@ -183,4 +193,68 @@ async function handleChangesOpen(ctx: Context, request: Request): Promise<Respon
     request.signal.throwIfAborted()
     return new Response('Changed file unavailable.', { status: failureStatus(error) })
   }
+}
+
+/** What a review of one summary may do; 404 once the Host no longer serves the summary. */
+async function handleChangesReview(ctx: Context, request: Request): Promise<Response> {
+  const query = new URL(request.url).searchParams
+  const id = query.get('sessionId')
+  const seq = coordinate(query.get('seq'))
+  if (!id || seq === undefined) return new Response('Invalid change summary coordinates.', { status: 400 })
+  try {
+    const state = await ctx.workspaceChanges.reviewState(id as SessionId, seq, request.signal)
+    if (state === undefined) return new Response('Change summary unavailable.', { status: 404 })
+    return Response.json(state, { headers: { 'cache-control': 'no-store' } })
+  } catch (error: unknown) {
+    request.signal.throwIfAborted()
+    return new Response('Review state unavailable.', { status: failureStatus(error) })
+  }
+}
+
+/** Answer a settled review action, or 404 once the Host no longer serves its summary or file. */
+async function actionResponse(request: Request, action: Promise<ChangesActionResult | undefined>): Promise<Response> {
+  try {
+    const result = await action
+    if (result === undefined) return new Response('Changed file unavailable.', { status: 404 })
+    return Response.json(result, { headers: { 'cache-control': 'no-store' } })
+  } catch (error: unknown) {
+    request.signal.throwIfAborted()
+    return new Response('Change action failed.', { status: failureStatus(error) })
+  }
+}
+
+function handleChangesRevert(ctx: Context, request: Request): Promise<Response> {
+  const coordinates = changedFileCoordinates(request)
+  if (coordinates instanceof Response) return Promise.resolve(coordinates)
+  const raw = new URL(request.url).searchParams.get('hunk')
+  const hunk = raw === null ? undefined : coordinate(raw)
+  if (raw !== null && hunk === undefined) return Promise.resolve(new Response('Invalid hunk.', { status: 400 }))
+  const { id, seq, index } = coordinates
+  return actionResponse(request, ctx.workspaceChanges.revert(id, seq, index, hunk, request.signal))
+}
+
+function handleChangesStage(ctx: Context, request: Request): Promise<Response> {
+  const coordinates = changedFileCoordinates(request)
+  if (coordinates instanceof Response) return Promise.resolve(coordinates)
+  const staged = new URL(request.url).searchParams.get('staged')
+  if (staged !== '1' && staged !== '0') return Promise.resolve(new Response('Invalid stage flag.', { status: 400 }))
+  const { id, seq, index } = coordinates
+  return actionResponse(request, ctx.workspaceChanges.stage(id, seq, index, staged === '1', request.signal))
+}
+
+async function handleChangesCommit(ctx: Context, request: Request): Promise<Response> {
+  const query = new URL(request.url).searchParams
+  const id = query.get('sessionId')
+  const seq = coordinate(query.get('seq'))
+  if (!id || seq === undefined) return new Response('Invalid change summary coordinates.', { status: 400 })
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    // A body that is not JSON carries no message.
+    body = undefined
+  }
+  const message = typeof body === 'object' && body !== null && 'message' in body ? body.message : undefined
+  if (typeof message !== 'string') return new Response('Invalid commit message.', { status: 400 })
+  return actionResponse(request, ctx.workspaceChanges.commit(id as SessionId, seq, message, request.signal))
 }

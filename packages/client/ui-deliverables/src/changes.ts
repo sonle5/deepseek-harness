@@ -1,6 +1,9 @@
 /** Validate workspace-change records that cross the Host routes and address their summary, comparison, and native-open actions. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff } from '@deepseek-ai/dsh-workspace-changes/types'
+import type {
+  WorkspaceActionResult, WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff, WorkspaceReviewFile,
+  WorkspaceReviewState,
+} from '@deepseek-ai/dsh-workspace-changes/types'
 
 /** Authenticated GET route serving one announced change summary while its Session lives. */
 export const CHANGED_FILES_PATH = '/api/changes.summary'
@@ -10,6 +13,18 @@ export const CHANGES_DIFF_PATH = '/api/changes.diff'
 
 /** Authenticated POST route for opening a changed file on the Host desktop. */
 export const CHANGES_OPEN_PATH = '/api/changes.open'
+
+/** Authenticated GET route serving what a review of one summary may do in its repository. */
+export const CHANGES_REVIEW_PATH = '/api/changes.review'
+
+/** Authenticated POST route reverting a changed file, or one hunk of it, to its turn-start content. */
+export const CHANGES_REVERT_PATH = '/api/changes.revert'
+
+/** Authenticated POST route staging or unstaging a changed file in its repository's index. */
+export const CHANGES_STAGE_PATH = '/api/changes.stage'
+
+/** Authenticated POST route committing a summary's repository index; the JSON body carries `message`. */
+export const CHANGES_COMMIT_PATH = '/api/changes.commit'
 
 /**
  * Browser-relative form of {@link CHANGED_FILES_PATH}; see
@@ -23,6 +38,18 @@ export const CHANGES_DIFF_ROUTE = CHANGES_DIFF_PATH.slice(1)
 /** Browser-relative form of {@link CHANGES_OPEN_PATH}. */
 export const CHANGES_OPEN_ROUTE = CHANGES_OPEN_PATH.slice(1)
 
+/** Browser-relative form of {@link CHANGES_REVIEW_PATH}. */
+export const CHANGES_REVIEW_ROUTE = CHANGES_REVIEW_PATH.slice(1)
+
+/** Browser-relative form of {@link CHANGES_REVERT_PATH}. */
+export const CHANGES_REVERT_ROUTE = CHANGES_REVERT_PATH.slice(1)
+
+/** Browser-relative form of {@link CHANGES_STAGE_PATH}. */
+export const CHANGES_STAGE_ROUTE = CHANGES_STAGE_PATH.slice(1)
+
+/** Browser-relative form of {@link CHANGES_COMMIT_PATH}. */
+export const CHANGES_COMMIT_ROUTE = CHANGES_COMMIT_PATH.slice(1)
+
 /** Resource-address prefix of a turn's review tab in the right Sidebar. */
 export const CHANGES_REVIEW_ADDRESS = 'dsh-resource://changes-review/session/'
 
@@ -34,6 +61,12 @@ export type ChangesSummary = Pick<WorkspaceChangesSummary, 'turn' | 'cwd' | 'fil
 
 /** The comparison the route serves, as the Host computed it. */
 export type ChangesDiff = WorkspaceFileDiff
+
+/** What the review route serves, as the Host read it. */
+export type ChangesReviewState = WorkspaceReviewState
+
+/** What the revert, stage, and commit routes answer with. */
+export type ChangesActionResult = WorkspaceActionResult
 
 /** Coordinates of one turn's review: the viewed Session, the announcing event, and the turn it summarized. */
 export interface ChangesReviewCoordinates {
@@ -96,6 +129,37 @@ export function isChangesDiff(value: unknown): value is ChangesDiff {
     && Array.isArray(hunks) && hunks.every(isHunk)
 }
 
+function isReviewFile(value: unknown): value is WorkspaceReviewFile {
+  if (!isRecord(value)) return false
+  const { stageable, staged, revertible, reverted, revertedHunks } = value
+  return [stageable, staged, revertible, reverted].every(field => typeof field === 'boolean')
+    && Array.isArray(revertedHunks) && revertedHunks.every(hunk => Number.isSafeInteger(hunk) && (hunk as number) >= 0)
+}
+
+/**
+ * Validate a review state read from the review route.
+ * @param value - decoded JSON.
+ * @returns whether the value marks a summary without a repository, or carries the index facts and each file's review state.
+ */
+export function isChangesReviewState(value: unknown): value is ChangesReviewState {
+  if (!isRecord(value)) return false
+  if (value.git === false) return true
+  return value.git === true && typeof value.hasStaged === 'boolean' && Array.isArray(value.files) && value.files.every(isReviewFile)
+}
+
+const ACTION_FAILURES: ReadonlySet<unknown> = new Set(['not-git', 'conflict', 'unavailable', 'empty', 'failed'])
+
+/**
+ * Validate an action result read from the revert, stage, or commit route.
+ * @param value - decoded JSON.
+ * @returns whether the value is a success, with an optional commit id, or a known refusal with an optional detail.
+ */
+export function isChangesActionResult(value: unknown): value is ChangesActionResult {
+  if (!isRecord(value)) return false
+  if (value.ok === true) return value.commit === undefined || typeof value.commit === 'string'
+  return value.ok === false && ACTION_FAILURES.has(value.reason) && (value.detail === undefined || typeof value.detail === 'string')
+}
+
 /**
  * Validate the `workspace/changes` event data read from a Session log.
  * @param value - decoded durable event data.
@@ -135,6 +199,52 @@ export function changesDiffUrl(sessionId: SessionId, seq: number, index: number)
  */
 export function changedFileUrl(sessionId: SessionId, seq: number, index: number): string {
   return `${CHANGES_OPEN_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq), index: String(index) })}`
+}
+
+/**
+ * Build authenticated coordinates for the review state of one summary.
+ * @param sessionId - owning Session.
+ * @param seq - workspace/changes event sequence.
+ * @returns document-relative review route.
+ */
+export function changesReviewUrl(sessionId: SessionId, seq: number): string {
+  return `${CHANGES_REVIEW_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq) })}`
+}
+
+/**
+ * Build authenticated coordinates for reverting a changed file or one of its hunks.
+ * @param sessionId - owning Session.
+ * @param seq - workspace/changes event sequence.
+ * @param index - original index in the summary's files array.
+ * @param hunk - index into the file's comparison hunks, or undefined for the whole file.
+ * @returns document-relative action route.
+ */
+export function changesRevertUrl(sessionId: SessionId, seq: number, index: number, hunk?: number): string {
+  const query = new URLSearchParams({ sessionId, seq: String(seq), index: String(index) })
+  if (hunk !== undefined) query.set('hunk', String(hunk))
+  return `${CHANGES_REVERT_ROUTE}?${query}`
+}
+
+/**
+ * Build authenticated coordinates for staging or unstaging a changed file.
+ * @param sessionId - owning Session.
+ * @param seq - workspace/changes event sequence.
+ * @param index - original index in the summary's files array.
+ * @param staged - true to stage, false to unstage.
+ * @returns document-relative action route.
+ */
+export function changesStageUrl(sessionId: SessionId, seq: number, index: number, staged: boolean): string {
+  return `${CHANGES_STAGE_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq), index: String(index), staged: staged ? '1' : '0' })}`
+}
+
+/**
+ * Build authenticated coordinates for committing a summary's repository index.
+ * @param sessionId - owning Session.
+ * @param seq - workspace/changes event sequence.
+ * @returns document-relative action route.
+ */
+export function changesCommitUrl(sessionId: SessionId, seq: number): string {
+  return `${CHANGES_COMMIT_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq) })}`
 }
 
 /**

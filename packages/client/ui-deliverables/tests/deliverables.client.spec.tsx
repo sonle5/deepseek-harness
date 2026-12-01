@@ -996,8 +996,25 @@ describe('plugin registration', () => {
     fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await tabFace.openChanged(brandString<SessionId>('child-session'), 5, 1)
     expect(tabFace.hooks.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=1']).toBeUndefined()
+    const viewed = brandString<SessionId>('child-session')
+    const reviewKey = 'api/changes.review?sessionId=child-session&seq=5'
+    const reviewState = { git: true, hasStaged: true, files: [] }
+    fetcher.mockResolvedValueOnce(Response.json(reviewState))
+    await tabFace.loadChangesReview(viewed, 5)
+    expect(tabFace.hooks.changesReview.getSnapshot()[reviewKey]).toEqual(reviewState)
+    for (const [act, url] of [
+      [() => tabFace.revertChange(viewed, 5, 0, 1), 'api/changes.revert?sessionId=child-session&seq=5&index=0&hunk=1'],
+      [() => tabFace.stageChange(viewed, 5, 0, true), 'api/changes.stage?sessionId=child-session&seq=5&index=0&staged=1'],
+      [() => tabFace.commitChanges(viewed, 5, 'Ship it'), 'api/changes.commit?sessionId=child-session&seq=5'],
+    ] as const) {
+      fetcher.mockResolvedValueOnce(Response.json({ ok: true })).mockResolvedValueOnce(Response.json(reviewState))
+      expect(await act()).toBe(true)
+      expect(fetcher.mock.calls.at(-2)?.[0]).toBe(url)
+    }
+    expect(tabFace.hooks.changesAction.getSnapshot()[reviewKey]).toBeUndefined()
     ctx.emit('connection/reset')
     expect(tabFace.hooks.changesDiff.getSnapshot()).toEqual({})
+    expect(tabFace.hooks.changesReview.getSnapshot()).toEqual({})
     // A turn that produced nothing yields no vocabulary at all.
     expect(service?.forClosing(tailOwner(undefined, 2), brandString<SessionId>('viewed-session'))).toBeUndefined()
 

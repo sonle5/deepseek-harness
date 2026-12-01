@@ -110,10 +110,62 @@ type WorkspaceFileDiff =
   | { kind: 'oversized'; path: string; display: string }
 ```
 
-## `WorkspaceChanges`：提供摘要与对比的 Host 服务
+## `WorkspaceReviewFile`：审阅对一个文件可做的操作
 
 ```ts type-equiv
-/** Serves the summaries and file comparisons the recorder keeps for live Sessions. */
+/** What a review may do with one listed file, index-aligned with the summary's `files`. */
+interface WorkspaceReviewFile {
+  /** Whether the file lies in the repository's work tree outside its ignore rules, so staging covers it. */
+  stageable: boolean
+  /** Whether the repository's index holds a change to the file, or to its old path after a rename. */
+  staged: boolean
+  /** Whether the file's turn-start content was kept, so a revert can restore it; false for a file captured over the byte cap. */
+  revertible: boolean
+  /** Whether a whole-file revert of this file succeeded. */
+  reverted: boolean
+  /** Indexes into the comparison's hunks whose revert succeeded. */
+  revertedHunks: number[]
+}
+```
+
+## `WorkspaceReviewState`：审阅所依据的仓库状态
+
+```ts type-equiv
+/** The repository facts a review of one summary acts on. */
+type WorkspaceReviewState =
+  /** The turn's directory is outside any repository, or the Host has no git; the review stays read-only. */
+  | { git: false }
+  | {
+    git: true
+    /** Whether the repository's index holds any change, which a commit would record. */
+    hasStaged: boolean
+    files: WorkspaceReviewFile[]
+  }
+```
+
+## `WorkspaceActionResult`：一次审阅操作的结果
+
+```ts type-equiv
+/** The settled result of a revert, a stage, an unstage, or a commit. */
+type WorkspaceActionResult =
+  | { ok: true; /** The short id of the new commit; present on a commit only. */ commit?: string }
+  | {
+    ok: false
+    /**
+     * `not-git` for a summary without a repository; `conflict` when the hunk's lines no longer match the file;
+     * `unavailable` when the turn-start content was not kept, the hunk does not exist, or the file exceeds the byte cap;
+     * `empty` when a commit has no message or nothing is staged; `failed` when git or the filesystem refused.
+     */
+    reason: 'not-git' | 'conflict' | 'unavailable' | 'empty' | 'failed'
+    /** The refusing command's output or the filesystem error, for `failed`. */
+    detail?: string
+  }
+```
+
+## `WorkspaceChanges`：提供摘要与对比并对其文件执行操作的 Host 服务
+
+```ts type-equiv
+/** Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files. */
 interface WorkspaceChanges {
   /**
    * The summary announced by one `workspace/changes` event.
@@ -132,12 +184,55 @@ interface WorkspaceChanges {
    * @throws when a snapshot read fails for a live Session.
    */
   diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+  /**
+   * Read what a review of one summary may do: whether it has a repository, and each listed file's staging and revert state.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the event's sequence number.
+   * @param signal - cancels the index read.
+   * @returns the state, or undefined once its Session was disposed or when this Host never recorded it.
+   * @throws when git fails to read the repository's index.
+   */
+  reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>
+  /**
+   * Write turn-start content back to the work tree. Without a hunk the whole file returns to its turn-start
+   * content, or is deleted when it did not exist; with a hunk only that hunk's lines are reverted in the current
+   * file, which fails with `conflict` once later edits changed them. The repository's index and refs stay unchanged.
+   * Actions on one Session run one at a time, after its queued snapshots.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the event's sequence number.
+   * @param index - the file's index in the summary's `files`.
+   * @param hunk - an index into the file's comparison hunks, or undefined for the whole file.
+   * @param signal - cancels the action before it writes.
+   * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+   */
+  revert(
+    sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal,
+  ): Promise<WorkspaceActionResult | undefined>
+  /**
+   * Stage or unstage one listed file in the repository's own index; a rename covers its old path too.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the event's sequence number.
+   * @param index - the file's index in the summary's `files`.
+   * @param staged - true to stage the work-tree content, false to reset the index entry to `HEAD`.
+   * @param signal - cancels the action.
+   * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+   */
+  stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
+  /**
+   * Commit everything staged in the summary's repository with the repository's own configuration and hooks.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the event's sequence number.
+   * @param message - the commit message; blank refuses with `empty`.
+   * @param signal - cancels the commit.
+   * @returns the result with the new commit's short id, or undefined once its Session was disposed or when this Host never recorded it.
+   */
+  commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
 }
 ```
 
 ## 持久事件与提供的摘要
 
-`tool-present` 通过声明合并把 `deliverables/presented: { turn; callId; files: PresentedFile[] }` 加入 `SessionEventMap`，每次 `present` 的最终结果成功时追加一条。`workspace-changes` 合并 `workspace/changes: { turn }`，在顶层轮停止时追加；该事件宣告的摘要不在日志里，而是由 `workspaceChanges.summary(sessionId, seq)` 按事件序号返回，直到 Session 释放，因此 Host 重启后重新打开的对话，先前轮次没有改动文件卡片。`workspaceChanges.diff(sessionId, seq, index, signal)` 按同样的条件对比一个所列文件。同一轮后来的事件替代先前的，客户端只保留最新一条。生成的[持久化目录](../persistence-catalog.zh.md#deliverablespresented--log-only)记录了两处声明位置。两个事件都不会进入模型请求。
+`tool-present` 通过声明合并把 `deliverables/presented: { turn; callId; files: PresentedFile[] }` 加入 `SessionEventMap`，每次 `present` 的最终结果成功时追加一条。`workspace-changes` 合并 `workspace/changes: { turn }`，在顶层轮停止时追加；该事件宣告的摘要不在日志里，而是由 `workspaceChanges.summary(sessionId, seq)` 按事件序号返回，直到 Session 释放，因此 Host 重启后重新打开的对话，先前轮次没有改动文件卡片。`workspaceChanges.diff(sessionId, seq, index, signal)` 按同样的条件对比一个所列文件。在 git 工作区中，`reviewState`、`revert`、`stage` 与 `commit` 对同一摘要的文件执行操作：还原把轮开始时的内容写回工作树，暂存与提交使用仓库自己的索引和配置；不在仓库中的摘要报告 `{ git: false }` 并拒绝这些操作。同一轮后来的事件替代先前的，客户端只保留最新一条。生成的[持久化目录](../persistence-catalog.zh.md#deliverablespresented--log-only)记录了两处声明位置。两个事件都不会进入模型请求。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -151,7 +246,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.workspaceChanges` — `WorkspaceChanges`
 
-Serves the summaries and file comparisons the recorder keeps for live Sessions.
+Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files.
 
 ```ts cordis-catalog
 /**
@@ -172,6 +267,51 @@ summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
  * @throws when a snapshot read fails for a live Session.
  */
 diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+
+/**
+ * Read what a review of one summary may do: whether it has a repository, and each listed file's staging and revert state.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the event's sequence number.
+ * @param signal - cancels the index read.
+ * @returns the state, or undefined once its Session was disposed or when this Host never recorded it.
+ * @throws when git fails to read the repository's index.
+ */
+reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>
+
+/**
+ * Write turn-start content back to the work tree. Without a hunk the whole file returns to its turn-start
+ * content, or is deleted when it did not exist; with a hunk only that hunk's lines are reverted in the current
+ * file, which fails with `conflict` once later edits changed them. The repository's index and refs stay unchanged.
+ * Actions on one Session run one at a time, after its queued snapshots.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the event's sequence number.
+ * @param index - the file's index in the summary's `files`.
+ * @param hunk - an index into the file's comparison hunks, or undefined for the whole file.
+ * @param signal - cancels the action before it writes.
+ * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+ */
+revert( sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal, ): Promise<WorkspaceActionResult | undefined>
+
+/**
+ * Stage or unstage one listed file in the repository's own index; a rename covers its old path too.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the event's sequence number.
+ * @param index - the file's index in the summary's `files`.
+ * @param staged - true to stage the work-tree content, false to reset the index entry to `HEAD`.
+ * @param signal - cancels the action.
+ * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+ */
+stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
+
+/**
+ * Commit everything staged in the summary's repository with the repository's own configuration and hooks.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the event's sequence number.
+ * @param message - the commit message; blank refuses with `empty`.
+ * @param signal - cancels the commit.
+ * @returns the result with the new commit's short id, or undefined once its Session was disposed or when this Host never recorded it.
+ */
+commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
 ```
 
 Types: [SessionId](core.zh.md)

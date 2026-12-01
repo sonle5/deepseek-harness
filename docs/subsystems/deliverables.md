@@ -110,10 +110,62 @@ type WorkspaceFileDiff =
   | { kind: 'oversized'; path: string; display: string }
 ```
 
-## `WorkspaceChanges` — the Host service serving summaries and comparisons
+## `WorkspaceReviewFile` — what a review may do with one file
 
 ```ts type-equiv
-/** Serves the summaries and file comparisons the recorder keeps for live Sessions. */
+/** What a review may do with one listed file, index-aligned with the summary's `files`. */
+interface WorkspaceReviewFile {
+  /** Whether the file lies in the repository's work tree outside its ignore rules, so staging covers it. */
+  stageable: boolean
+  /** Whether the repository's index holds a change to the file, or to its old path after a rename. */
+  staged: boolean
+  /** Whether the file's turn-start content was kept, so a revert can restore it; false for a file captured over the byte cap. */
+  revertible: boolean
+  /** Whether a whole-file revert of this file succeeded. */
+  reverted: boolean
+  /** Indexes into the comparison's hunks whose revert succeeded. */
+  revertedHunks: number[]
+}
+```
+
+## `WorkspaceReviewState` — the repository facts a review acts on
+
+```ts type-equiv
+/** The repository facts a review of one summary acts on. */
+type WorkspaceReviewState =
+  /** The turn's directory is outside any repository, or the Host has no git; the review stays read-only. */
+  | { git: false }
+  | {
+    git: true
+    /** Whether the repository's index holds any change, which a commit would record. */
+    hasStaged: boolean
+    files: WorkspaceReviewFile[]
+  }
+```
+
+## `WorkspaceActionResult` — the result of a review action
+
+```ts type-equiv
+/** The settled result of a revert, a stage, an unstage, or a commit. */
+type WorkspaceActionResult =
+  | { ok: true; /** The short id of the new commit; present on a commit only. */ commit?: string }
+  | {
+    ok: false
+    /**
+     * `not-git` for a summary without a repository; `conflict` when the hunk's lines no longer match the file;
+     * `unavailable` when the turn-start content was not kept, the hunk does not exist, or the file exceeds the byte cap;
+     * `empty` when a commit has no message or nothing is staged; `failed` when git or the filesystem refused.
+     */
+    reason: 'not-git' | 'conflict' | 'unavailable' | 'empty' | 'failed'
+    /** The refusing command's output or the filesystem error, for `failed`. */
+    detail?: string
+  }
+```
+
+## `WorkspaceChanges` — the Host service serving and acting on summaries
+
+```ts type-equiv
+/** Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files. */
 interface WorkspaceChanges {
   /**
    * The summary announced by one `workspace/changes` event.
@@ -132,12 +184,55 @@ interface WorkspaceChanges {
    * @throws when a snapshot read fails for a live Session.
    */
   diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+  /**
+   * Read what a review of one summary may do: whether it has a repository, and each listed file's staging and revert state.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the event's sequence number.
+   * @param signal - cancels the index read.
+   * @returns the state, or undefined once its Session was disposed or when this Host never recorded it.
+   * @throws when git fails to read the repository's index.
+   */
+  reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>
+  /**
+   * Write turn-start content back to the work tree. Without a hunk the whole file returns to its turn-start
+   * content, or is deleted when it did not exist; with a hunk only that hunk's lines are reverted in the current
+   * file, which fails with `conflict` once later edits changed them. The repository's index and refs stay unchanged.
+   * Actions on one Session run one at a time, after its queued snapshots.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the event's sequence number.
+   * @param index - the file's index in the summary's `files`.
+   * @param hunk - an index into the file's comparison hunks, or undefined for the whole file.
+   * @param signal - cancels the action before it writes.
+   * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+   */
+  revert(
+    sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal,
+  ): Promise<WorkspaceActionResult | undefined>
+  /**
+   * Stage or unstage one listed file in the repository's own index; a rename covers its old path too.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the event's sequence number.
+   * @param index - the file's index in the summary's `files`.
+   * @param staged - true to stage the work-tree content, false to reset the index entry to `HEAD`.
+   * @param signal - cancels the action.
+   * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+   */
+  stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
+  /**
+   * Commit everything staged in the summary's repository with the repository's own configuration and hooks.
+   * @param sessionId - the Session that appended the event.
+   * @param seq - the event's sequence number.
+   * @param message - the commit message; blank refuses with `empty`.
+   * @param signal - cancels the commit.
+   * @returns the result with the new commit's short id, or undefined once its Session was disposed or when this Host never recorded it.
+   */
+  commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
 }
 ```
 
 ## Durable events and the served summary
 
-`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence until the Session is disposed, so a conversation reopened after a Host restart has no changed-files card for its earlier turns. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
+`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence until the Session is disposed, so a conversation reopened after a Host restart has no changed-files card for its earlier turns. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. In a git workspace, `reviewState`, `revert`, `stage`, and `commit` act on the same summary's files: a revert writes turn-start content to the work tree, while staging and committing use the repository's own index and configuration; a summary outside a repository reports `{ git: false }` and refuses them. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -151,7 +246,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.workspaceChanges` — `WorkspaceChanges`
 
-Serves the summaries and file comparisons the recorder keeps for live Sessions.
+Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files.
 
 ```ts cordis-catalog
 /**
@@ -172,6 +267,51 @@ summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
  * @throws when a snapshot read fails for a live Session.
  */
 diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
+
+/**
+ * Read what a review of one summary may do: whether it has a repository, and each listed file's staging and revert state.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the event's sequence number.
+ * @param signal - cancels the index read.
+ * @returns the state, or undefined once its Session was disposed or when this Host never recorded it.
+ * @throws when git fails to read the repository's index.
+ */
+reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>
+
+/**
+ * Write turn-start content back to the work tree. Without a hunk the whole file returns to its turn-start
+ * content, or is deleted when it did not exist; with a hunk only that hunk's lines are reverted in the current
+ * file, which fails with `conflict` once later edits changed them. The repository's index and refs stay unchanged.
+ * Actions on one Session run one at a time, after its queued snapshots.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the event's sequence number.
+ * @param index - the file's index in the summary's `files`.
+ * @param hunk - an index into the file's comparison hunks, or undefined for the whole file.
+ * @param signal - cancels the action before it writes.
+ * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+ */
+revert( sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal, ): Promise<WorkspaceActionResult | undefined>
+
+/**
+ * Stage or unstage one listed file in the repository's own index; a rename covers its old path too.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the event's sequence number.
+ * @param index - the file's index in the summary's `files`.
+ * @param staged - true to stage the work-tree content, false to reset the index entry to `HEAD`.
+ * @param signal - cancels the action.
+ * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+ */
+stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
+
+/**
+ * Commit everything staged in the summary's repository with the repository's own configuration and hooks.
+ * @param sessionId - the Session that appended the event.
+ * @param seq - the event's sequence number.
+ * @param message - the commit message; blank refuses with `empty`.
+ * @param signal - cancels the commit.
+ * @returns the result with the new commit's short id, or undefined once its Session was disposed or when this Host never recorded it.
+ */
+commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
 ```
 
 Types: [SessionId](core.md)

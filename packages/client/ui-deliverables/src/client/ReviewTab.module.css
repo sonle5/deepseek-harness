@@ -1,4 +1,4 @@
-/** Review tab sizing, file selector, and file action controls. */
+/** Review tab sizing, file selector, file action controls, notices, and the commit form. */
 .root { height: 100%; }
 .selector { flex: 0 1 auto; min-width: 0; }
 .selectorLabel { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -25,3 +25,7 @@
 .tool[aria-pressed='true'] .compareIcon { transform: rotate(90deg); }
 .tool:disabled { cursor: progress; }
 .tool[data-error] { color: var(--dsw-alias-state-error-primary); }
+.notice { flex: none; margin: 0; padding: 6px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l3); font: var(--dsw-font-xs-13); color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.notice[data-review-notice='failed'] { color: var(--dsw-alias-state-error-primary); }
+.commit { display: flex; flex: none; gap: 8px; align-items: center; padding: 8px; border-top: 0.5px solid var(--dsw-alias-border-l3); }
+.commitMessage { flex: 1 1 auto; min-width: 0; }

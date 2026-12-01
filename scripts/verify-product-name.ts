@@ -1,12 +1,14 @@
 /**
- * Reject the upstream product name in shipped locale copy.
+ * Reject the upstream product name in shipped locale copy and skill frontmatter.
  *
- * The product is Nexus Superharness. Locale dictionaries and package display
- * metadata must not name it `DSH`, `DeepSeek Harness`, or `Harness`, so an
- * upstream sync cannot restore that name in the UI. Lowercase `dsh` stays
- * allowed because it is the CLI command, package prefix, and `engines.dsh`
- * key. DeepSeek as a model provider stays allowed, since only the product
- * name is rejected. {@link PRODUCT_NAME_ALLOWLIST} lists the exceptions.
+ * The product is Nexus Superharness. Locale dictionaries, package display
+ * metadata and the frontmatter of shipped `SKILL.md` files, whose `name` and
+ * `description` the composer's `/` menu lists, must not name it `DSH`,
+ * `DeepSeek Harness`, or `Harness`, so an upstream sync cannot restore that
+ * name in the UI. Lowercase `dsh` stays allowed because it is the CLI command,
+ * package prefix, and `engines.dsh` key. DeepSeek as a model provider stays
+ * allowed, since only the product name is rejected.
+ * {@link PRODUCT_NAME_ALLOWLIST} lists the exceptions.
  */
 
 import { globSync, readFileSync } from 'node:fs'
@@ -15,6 +17,8 @@ import { resolve } from 'node:path'
 /** Upstream product-name forms; matching is case-sensitive, and `\b` excludes `DSH_HOME` and `Superharness`. */
 const UPSTREAM_NAME = /DeepSeek Harness|\bDSH\b|\bHarness\b/gu
 const MINIMUM_LOCALE_SOURCES = 1000
+const MINIMUM_SKILL_SOURCES = 7
+const SOURCE_EXCLUDE = ['**/node_modules/**', '**/lib/**', '**/tests/**', '**/*.spec.ts', '**/*.d.ts']
 
 /**
  * Locale directories that may keep an upstream product-name form, each with its reason.
@@ -42,14 +46,33 @@ export interface ProductNameViolation {
  * @returns repository-relative paths with `/` separators, sorted.
  */
 export function localeSources(root: string): string[] {
-  const exclude = ['**/node_modules/**', '**/lib/**', '**/tests/**', '**/*.spec.ts', '**/*.d.ts']
   return [
-    ...globSync('packages/*/*/src/**/{locale,locales,*-locales}.ts', { cwd: root, exclude }),
-    ...globSync('packages/*/*/src/**/{locale,locales}/**/*.{ts,json}', { cwd: root, exclude }),
-    ...globSync('packages/*/*/locale/*.json', { cwd: root, exclude }),
+    ...globSync('packages/*/*/src/**/{locale,locales,*-locales}.ts', { cwd: root, exclude: SOURCE_EXCLUDE }),
+    ...globSync('packages/*/*/src/**/{locale,locales}/**/*.{ts,json}', { cwd: root, exclude: SOURCE_EXCLUDE }),
+    ...globSync('packages/*/*/locale/*.json', { cwd: root, exclude: SOURCE_EXCLUDE }),
     ...globSync('apps/desktop/src/locale.ts', { cwd: root }),
     ...globSync('apps/desktop/installer/locales/*.json', { cwd: root }),
   ].map(file => file.replaceAll('\\', '/')).sort()
+}
+
+/**
+ * Packaged skill entries: `SKILL.md` files under a package's `skills/` or `assets/` directory, outside tests.
+ * @param root - repository or fixture root.
+ * @returns repository-relative paths with `/` separators, sorted.
+ */
+export function skillSources(root: string): string[] {
+  return globSync('packages/*/*/{skills,assets}/**/SKILL.md', { cwd: root, exclude: SOURCE_EXCLUDE })
+    .map(file => file.replaceAll('\\', '/')).sort()
+}
+
+/**
+ * The YAML frontmatter of a `SKILL.md`, which starts on the file's first line, so its line numbers are the file's.
+ * @param text - `SKILL.md` contents.
+ * @returns the frontmatter including its `---` delimiters, or an empty string when the file has no frontmatter.
+ */
+export function skillFrontmatter(text: string): string {
+  const frontmatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/u.exec(text)
+  return frontmatter === null ? '' : frontmatter[0]
 }
 
 /**
@@ -67,15 +90,23 @@ export function findProductNameViolations(file: string, text: string): ProductNa
 if (import.meta.filename === resolve(process.argv[1] ?? '')) {
   const root = resolve(import.meta.dirname, '..')
   const files = localeSources(root)
+  const skills = skillSources(root)
   if (files.length < MINIMUM_LOCALE_SOURCES) {
     console.error(`verify-product-name: discovery narrowed to ${files.length} locale source(s); expected at least ${MINIMUM_LOCALE_SOURCES}.`)
     process.exit(1)
   }
-  const violations = files.flatMap(file => findProductNameViolations(file, readFileSync(resolve(root, file), 'utf8')))
+  if (skills.length < MINIMUM_SKILL_SOURCES) {
+    console.error(`verify-product-name: discovery narrowed to ${skills.length} skill source(s); expected at least ${MINIMUM_SKILL_SOURCES}.`)
+    process.exit(1)
+  }
+  const violations = [
+    ...files.flatMap(file => findProductNameViolations(file, readFileSync(resolve(root, file), 'utf8'))),
+    ...skills.flatMap(file => findProductNameViolations(file, skillFrontmatter(readFileSync(resolve(root, file), 'utf8')))),
+  ]
   if (violations.length > 0) {
-    console.error(`verify-product-name: ${violations.length} upstream product name(s) in locale copy; name the product Nexus Superharness:`)
+    console.error(`verify-product-name: ${violations.length} upstream product name(s) in locale copy or skill frontmatter; name the product Nexus Superharness:`)
     for (const violation of violations) console.error(`  ${violation.file}:${violation.line}: ${violation.text}`)
     process.exit(1)
   }
-  console.log(`verify-product-name: ${files.length} locale source(s) name the product Nexus Superharness.`)
+  console.log(`verify-product-name: ${files.length} locale source(s) and ${skills.length} skill frontmatter block(s) name the product Nexus Superharness.`)
 }

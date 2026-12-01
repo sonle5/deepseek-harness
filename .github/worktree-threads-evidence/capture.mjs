@@ -52,7 +52,9 @@ async function step(name, action) {
 
 const { browser, page } = await connect()
 try {
-  await page.locator('[data-composer-input]').first().waitFor({ timeout: 240_000 })
+  // Enabling the plugin leaves the window on the Plugins page; a new thread brings back the composer.
+  await page.getByText('New thread', { exact: true }).first().click({ timeout: 240_000 })
+  await page.locator('[data-composer-input]').first().waitFor({ timeout: 120_000 })
   await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 60_000 })
   await sleep(4000)
   await capture(page, 'new-session')

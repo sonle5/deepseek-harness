@@ -45,6 +45,7 @@ import { GeneralSection } from './GeneralSection.tsx'
 import { SettingsSectionView } from './SettingsSectionView.tsx'
 import { CurrentVersionRow } from './CurrentVersionRow.tsx'
 import { DeveloperToolsRow, type DeveloperToolsRowInjected } from './DeveloperToolsRow.tsx'
+import { UsageDataRow, type UsageDataRowInjected, type UsageDataSettings } from './UsageDataRow.tsx'
 import { SettingsDocumentAction } from './SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from './SettingsDocumentAction.tsx'
 import { SettingsDocumentStore } from './settings-document-store.ts'
@@ -71,6 +72,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 
 /** Dictionary namespace owned by this plugin (shell chrome + General copy). */
 const NS = 'settings'
+/** Host namespace whose `enabled` field is the product usage-data consent. */
+const USAGE_DATA_NAMESPACE = 'product-analytics'
 
 /**
  * Required services (cordis fiber inject). The target slots are declared by
@@ -100,6 +103,13 @@ export function apply(ctx: ClientContext): void {
       },
     }),
   }, DeveloperToolsRow))
+  // Only compositions that mount product analytics (Desktop) serve the consent namespace.
+  const usageData = ctx.configForms.get<UsageDataSettings>(USAGE_DATA_NAMESPACE)
+  ctx.effect(() => ctx.configForms.whileServed([USAGE_DATA_NAMESPACE], () => ctx.slots.inject('settings.general.item', () =>
+    ctx.slots.register({
+      name: 'settings.general.item', id: 'usage-data', order: 91, locale: NS,
+      inject: (): UsageDataRowInjected => ({ hooks: { usageData }, setEnabled: enabled => usageData.set('enabled', enabled) }),
+    }, UsageDataRow))), 'ui-settings-general: usage data row')
   // Version information follows the core preferences.
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
     name: 'settings.general.item', id: 'current-version', order: 100, locale: NS,

@@ -29,14 +29,27 @@
     path: ':memory:'
     openAt: never
 
+# Desktop uploads Session Logs to DeepSeek only after the user turns on the
+# Settings → General upload switch; other profiles keep the plugin default.
+- id: session-log-deepseek
+  config:
+    enabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
+
+# Desktop has no default feedback collector: its Session-log feedback export
+# mounts only when DSH_TELEMETRY_OTLP_URL names one.
+- id: session-telemetry-otel
+  disabled: !!js "ctx.get('profileContext')?.name === 'desktop' && !process.env.DSH_TELEMETRY_OTLP_URL"
+
 # ── web-only host rows, the transport layer, and the browser roster ─────────
 
 # `dsh.client` rows are the browser roster the modules node half scans into
 # window.__DSH_BOOT__; the modules row is simultaneously a host row.
+# Usage data stays local until the user turns on Settings → General → Share
+# usage data, and the exporter mounts only when the build names a collector.
 - insert:
     - id: desktop-product-telemetry
       name: '@deepseek-ai/dsh-host-product-telemetry-otel'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
+      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop' || !process.env.DSH_PRODUCT_ANALYTICS_OTLP_URL"
       config:
         scheduledDelayMillis: 30000
         timeoutMillis: 15000
@@ -50,7 +63,7 @@
       name: '@deepseek-ai/dsh-client-product-analytics'
       disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
       config:
-        enabled: true
+        enabled: false
         appVersion: !!js process.env.DSH_CLIENT_VERSION
 
     # Host-owned authorization sampled at Agent creation. The Plugins page

@@ -15,6 +15,7 @@ import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
 import { LOCALE_SETTINGS_NAMESPACE, LocaleSettingsSchema } from '@deepseek-ai/dsh-client-locale/src/locale-settings.ts'
 import { inject } from '../src/client/index.ts'
 import type { DeveloperToolsRowInjected } from '../src/client/DeveloperToolsRow.tsx'
+import type { UsageDataRowInjected } from '../src/client/UsageDataRow.tsx'
 import { HostReleasePrompt, type HostReleasePromptInjected } from '../src/client/HostReleasePrompt.tsx'
 import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.tsx'
 import type { DesktopChannelRowInjected, DesktopChannelToastInjected } from '../src/client/DesktopChannelRow.tsx'
@@ -126,6 +127,30 @@ describe('ui-settings-general apply', () => {
     for (const [name, component] of SEATS) {
       expect(c.ctx.slots.entries(name).find(row => row.component === component)!.locale).toBe(NS)
     }
+  }, COLD_BOOT_TIMEOUT_MS)
+
+  it('offers the usage-data consent only while the Host serves product analytics', async ({ mock, start }) => {
+    const { c, settings } = await client(mock, start)
+    const rows = () => c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS).map(row => row.options.id)
+    expect(rows()).not.toContain('usage-data')
+    const analytics: SettingsNamespaceView = {
+      ns: 'product-analytics', schema: { type: 'object', dict: { enabled: { type: 'boolean' } } },
+      value: { enabled: false }, autoGenerate: false, applies: 'live', secrets: [], revision: 0,
+    }
+    settings.describe.mockResolvedValue(ok({ writable: true, hasDocument: false, namespaces: [localeView('zh'), analytics] }))
+    c.mock.streams.push('$events', { type: 'emit', event: 'settings/document-updated', args: ['product-analytics', 0] })
+    await vi.waitFor(() => { expect(rows()).toEqual(['developer-tools', 'usage-data', 'current-version']) })
+    const row = c.ctx.slots.entries('settings.general.item').find(entry => entry.options.id === 'usage-data')!
+    const injected: object = row.inject!()
+    const face = injected as UsageDataRowInjected
+    const form = c.ctx.configForms.get('product-analytics')
+    expect(face.hooks.usageData).toBe(form)
+    const set = vi.spyOn(form, 'set').mockResolvedValue(true)
+    await expect(face.setEnabled(true)).resolves.toBe(true)
+    expect(set).toHaveBeenCalledExactlyOnceWith('enabled', true)
+    settings.describe.mockResolvedValue(ok({ writable: true, hasDocument: false, namespaces: [localeView('zh')] }))
+    c.mock.streams.push('$events', { type: 'emit', event: 'settings/document-updated', args: ['product-analytics', 1] })
+    await vi.waitFor(() => { expect(rows()).not.toContain('usage-data') })
   }, COLD_BOOT_TIMEOUT_MS)
 
   it('reports a Coding Tools toggle only when a known value changes to the requested one', async ({ mock, start }) => {

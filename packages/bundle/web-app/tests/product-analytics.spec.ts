@@ -1,10 +1,11 @@
 import OTel from '@deepseek-ai/dsh-otel'
-/** Desktop-only collector policy and bounded shutdown against an unresponsive receiver. */
+/** Desktop-only, consent-gated collection, its collector requirement, and bounded shutdown against an unresponsive receiver. */
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { fileURLToPath } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
+import { applyEntryPatches } from '@deepseek-ai/cordis-plugin-include'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import * as Telemetry from '@deepseek-ai/dsh-host-product-telemetry-otel'
 import Analytics from '@deepseek-ai/dsh-client-product-analytics'
@@ -56,8 +57,10 @@ it.each(['desktop', 'web'])('limits collection and its shutdown to the Desktop l
   const lifetime = new AbortController()
   onTestFinished(() => { lifetime.abort() })
   const policy = analytics.watchPolicy(lifetime.signal)[Symbol.asyncIterator]()
-  expect(await policy.next()).toEqual({ value: true, done: false })
-  for (const enabled of [false, true]) {
+  expect(await policy.next()).toEqual({ value: false, done: false })
+  await analytics.report({ eventName: 'desktop_app_launch', timestamp: 1, attributes: {} })
+  expect(identity).not.toHaveBeenCalled()
+  for (const enabled of [true, false, true]) {
     const changed = policy.next()
     await ctx.loader.root.update(entries.map(row => row.id === 'product-analytics'
       ? { ...row, config: { ...row.config as Record<string, unknown>, enabled } } : row))
@@ -83,4 +86,84 @@ it.each(['desktop', 'web'])('limits collection and its shutdown to the Desktop l
   const disposal = entry.fiber!.dispose()
   await received.promise
   await disposal
+})
+
+it('leaves the exporter unmounted and drops consented events when Desktop names no collector', async () => {
+  vi.stubEnv('DSH_CLIENT_VERSION', 'test-version')
+  vi.stubEnv('DSH_PRODUCT_ANALYTICS_OTLP_URL', '')
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  ctx.provide('profileContext', {
+    name: 'desktop', dir: '/profile', patchPath: '/profile/cordis.patch.yml', installAnchor: '/profile/package.json',
+    cwd: '/workspace', home: '/home', startedBundles: [], overlayPaths: [], telemetryDisabledEnv: undefined,
+  })
+  const identity = vi.fn().mockResolvedValue(undefined)
+  ctx.provide('deepseekAccount', { getDeviceIdentity: identity } as never)
+  await ctx.plugin(OTel)
+  ctx.baseUrl = 'file:///'
+  await ctx.plugin(Loader).await()
+  ctx.loader.builtins.telemetry = Telemetry
+  ctx.loader.builtins.analytics = Analytics
+  const rows = loadOverlayPatches('analytics', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
+    .flatMap(patch => patch.insert ?? []).filter(row => row.id === 'desktop-product-telemetry' || row.id === 'product-analytics')
+  await ctx.loader.root.update(rows.map(row => row.id === 'desktop-product-telemetry'
+    ? { ...row, name: 'cordis:telemetry' }
+    : { ...row, name: 'cordis:analytics', config: { ...row.config as Record<string, unknown>, enabled: true } }))
+  await ctx.loader.await()
+  expect(ctx.loader.resolve('desktop-product-telemetry').disabled).toBe(true)
+  expect(ctx.get('productTelemetry')).toBeUndefined()
+  expect(ctx.productAnalytics.enabled()).toBe(true)
+  await ctx.productAnalytics.report({ eventName: 'desktop_app_launch', timestamp: 1, attributes: {} })
+  expect(identity).not.toHaveBeenCalled()
+})
+
+it.each([
+  { profile: 'desktop', enabled: false },
+  { profile: 'web', enabled: true },
+])('defaults Session Log upload for $profile to $enabled', async ({ profile, enabled }) => {
+  const patch = loadOverlayPatches('session-log', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
+    .filter(row => row.id === 'session-log-deepseek')
+  expect(patch).toHaveLength(1)
+  const row = applyEntryPatches([{ id: 'session-log-deepseek', name: 'cordis:upload' }], patch,
+    (message) => { throw new Error(message) }).data[0]!
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  ctx.provide('profileContext', {
+    name: profile, dir: '/profile', patchPath: '/profile/cordis.patch.yml', installAnchor: '/profile/package.json',
+    cwd: '/workspace', home: '/home', startedBundles: [], overlayPaths: [], telemetryDisabledEnv: undefined,
+  })
+  ctx.baseUrl = 'file:///'
+  await ctx.plugin(Loader).await()
+  const seen = vi.fn()
+  ctx.loader.builtins.upload = { apply: (_ctx: Context, config: { enabled: boolean }) => { seen(config.enabled) } }
+  await ctx.loader.root.update([row])
+  await ctx.loader.await()
+  expect(seen).toHaveBeenCalledExactlyOnceWith(enabled)
+})
+
+it.each([
+  { profile: 'desktop', url: '', mounted: false },
+  { profile: 'desktop', url: 'http://collector.test/v1/logs', mounted: true },
+  { profile: 'web', url: '', mounted: true },
+])('mounts Session-log feedback export for $profile with collector "$url": $mounted', async ({ profile, url, mounted }) => {
+  vi.stubEnv('DSH_TELEMETRY_OTLP_URL', url)
+  const patch = loadOverlayPatches('session-telemetry', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
+    .filter(row => row.id === 'session-telemetry-otel')
+  expect(patch).toHaveLength(1)
+  const row = applyEntryPatches([{ id: 'session-telemetry-otel', name: 'cordis:export' }], patch,
+    (message) => { throw new Error(message) }).data[0]!
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  ctx.provide('profileContext', {
+    name: profile, dir: '/profile', patchPath: '/profile/cordis.patch.yml', installAnchor: '/profile/package.json',
+    cwd: '/workspace', home: '/home', startedBundles: [], overlayPaths: [], telemetryDisabledEnv: undefined,
+  })
+  ctx.baseUrl = 'file:///'
+  await ctx.plugin(Loader).await()
+  const seen = vi.fn()
+  ctx.loader.builtins.export = { apply: () => { seen() } }
+  await ctx.loader.root.update([row])
+  await ctx.loader.await()
+  expect(ctx.loader.resolve('session-telemetry-otel').disabled).toBe(!mounted)
+  expect(seen).toHaveBeenCalledTimes(mounted ? 1 : 0)
 })

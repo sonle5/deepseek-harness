@@ -51,6 +51,8 @@ The Coding Tools switch controls the shared `ui-settings.enabled` preference des
 
 The General section holds the built-in Coding Tools and Current version rows alongside rows registered into `settings.general.item` by feature packages. Each registrant owns its row copy and behavior. The Appearance row, for example, lives in ui-theme.
 
+The **Share usage data** switch edits the live `enabled` consent of the `product-analytics` namespace and appears only while the Host serves it, which the Desktop composition does. It is off on a fresh profile; turning it on lets [product analytics](../product-analytics/README.md) submit events to the exporter when the build configures a collector. The switch follows the accepted value, disables input while a write settles or the settings are read-only, and keeps the accepted value with localized retry guidance after a refused or failed write.
+
 ### Opening the configuration file
 
 On a loopback browser, the shell renders **Open configuration file** only when the Host confirms that a provider-owned local document can be prepared. The action opens that document in the native text editor (bypassing the browser file association on macOS). Remote browsers never register this native-open action, including on configured public deployments; their preferences persist through the Host settings service.

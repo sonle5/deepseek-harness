@@ -3045,7 +3045,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'productAnalytics',
     summary: 'Authenticated event intake; disabled instances do not inspect identity or accept new events.',
-    description: 'Authenticated event intake; disabled instances do not inspect identity or accept new events.',
+    description: 'Authenticated event intake; disabled instances do not inspect identity or accept new events. Without a mounted `productTelemetry` exporter, accepted events are dropped before any environment or identity read.',
     methods: [
       {
         signature: '@Remote enabled(): boolean',

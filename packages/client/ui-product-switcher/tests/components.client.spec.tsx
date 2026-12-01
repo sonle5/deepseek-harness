@@ -55,6 +55,8 @@ describe('ProductControl', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     const menu = screen.getByRole('menu', { name: 'Switch product' })
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id)
+    // The product rows carry the trigger's wordmark type.
+    expect(menu.className).toMatch(/menu/)
     expect(screen.queryAllByRole('menuitem')).toEqual([])
     const rows = screen.getAllByRole('menuitemradio')
     expect(rows.map(row => [row.textContent, row.getAttribute('aria-checked')])).toEqual([

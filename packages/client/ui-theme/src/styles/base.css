@@ -13,6 +13,8 @@
   --dsh-font-family-code-default: 'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,
     'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei';
   --ds-font-family-code: var(--dsh-font-family-code-default);
+  /* The OneNexus wordmark face. It names the product, so the user's text font list does not replace it. */
+  --dsw-font-family-wordmark: 'Plus Jakarta Sans', var(--dsh-font-family-text-default);
   --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ds-transition-duration: 0.2s;
   --ds-transition-duration-fast: 0.1s;

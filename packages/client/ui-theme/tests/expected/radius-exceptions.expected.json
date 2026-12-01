@@ -1,4 +1,7 @@
 {
+  "ui-brand-nexus/src/client/Brand.module.css": [
+    ".mark: border-radius: 6px"
+  ],
   "ui-deliverables/src/client/ChangedFiles.module.css": [
     ".tile: border-radius: 10px"
   ],

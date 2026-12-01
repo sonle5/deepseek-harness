@@ -26,6 +26,8 @@ This package supplies the canonical Nexus N monogram and wordmark in the applica
 
 The package registers `sidebar.brand.mark`, `sidebar.brand.name`, and `conversation.hero.brand.mark`; it leaves `conversation.hero.frame` empty, so the blank home carries no background decoration. The artwork is fixed presentation and takes no configuration. A different product identity replaces this package and occupies the same slots.
 
+The mark follows the onenexus.cloud wordmark: the monogram sits in a square tile with a 6px radius and a hairline `--dsw-alias-brand-tile-border` edge, and the requested mark size is the tile's outer edge, with the glyph at 16/28 of it. The sidebar and the blank-home hero draw the same tile. The wordmark sets the product name in `--dsw-font-family-wordmark` (Plus Jakarta Sans, then the shell text stack) at weight 600; the product switcher uses the same face for its trigger and menu rows.
+
 The product name in the mark's accessible label and in the wordmark comes from the `brandNexus` locale namespace, so a translated build names the product in its own language.
 
 -----

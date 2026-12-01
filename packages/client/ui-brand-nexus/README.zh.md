@@ -26,6 +26,8 @@ kind: "package-reference"
 
 本包注册 `sidebar.brand.mark`、`sidebar.brand.name` 与 `conversation.hero.brand.mark`；不占用 `conversation.hero.frame`，因此空白首页没有背景装饰。图形固定，不接受配置。不同的产品身份应替换本包并占用相同 slot。
 
+标志沿用 onenexus.cloud 的字标样式：字标位于 6px 圆角、以 `--dsw-alias-brand-tile-border` 细线描边的方形底块中；请求的标志尺寸即底块外边长，字形占其 16/28。侧边栏与空白首页的 hero 使用同一底块。文字标识以 `--dsw-font-family-wordmark`（Plus Jakarta Sans，其后为外壳正文字体栈）的 600 字重书写产品名；产品切换器的触发按钮与菜单行使用同一字体。
+
 字标的无障碍标签与文字标识中的产品名来自 `brandNexus` locale 命名空间，因此翻译后的构建会用各自语言书写的产品名。
 
 -----

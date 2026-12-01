@@ -16,6 +16,8 @@
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
+  font-family: var(--dsw-font-family-wordmark);
+  font-weight: 600;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
@@ -43,10 +45,19 @@
   padding: 0;
   color: var(--dsw-alias-label-primary);
   justify-content: flex-start;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
   line-height: 20px;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
+}
+
+/* The product rows name products in the same wordmark face as the trigger.
+   Buttons do not inherit the weight, so the rows take it directly. */
+.menu {
+  font-family: var(--dsw-font-family-wordmark);
+}
+
+.menu button {
+  font-weight: 600;
 }
 
 /* The seat itself. `Menu` wraps its anchor in a shrink-to-fit span, so the

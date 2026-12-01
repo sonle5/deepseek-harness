@@ -1,6 +1,21 @@
+/* The OneNexus tile: a hairline square around the monogram, with no fill. The
+   requested mark size is the tile's outer edge, set inline by the component.
+   The glyph centres itself, so a host class that changes the tile's display
+   keeps it centred. */
 .mark {
-  display: block;
+  position: relative;
+  display: inline-block;
   flex: none;
+  box-sizing: border-box;
+  border: 1px solid var(--dsw-alias-brand-tile-border);
+  border-radius: 6px;
+}
+
+.glyph {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin: auto;
   color: var(--dsw-alias-state-business-primary);
 }
 
@@ -11,11 +26,11 @@
   align-items: center;
   white-space: nowrap;
   color: var(--dsw-alias-label-primary);
-  font-family: var(--dsw-font-family-brand);
-  font-size: 14px;
-  font-weight: 500;
+  font-family: var(--dsw-font-family-wordmark);
+  font-size: 15px;
+  font-weight: 600;
   line-height: 20px;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
 }
 
 .wordmark > span {

@@ -78,7 +78,7 @@ describe('Nexus browser-brand plugin', () => {
     for (const hole of HOLES) expect(subject.slots.entries(hole)).toHaveLength(0)
   })
 
-  it('renders the Nexus N monogram at the requested host size and its own wordmark', async () => {
+  it('renders the Nexus N monogram in a tile of the requested host size and its own wordmark', async () => {
     const subject = await bench()
     await subject.ctx.plugin({ inject: [...inject], apply }).await()
     const t = brandT(subject.locale)
@@ -87,16 +87,23 @@ describe('Nexus browser-brand plugin', () => {
     expect(name.container.textContent).toBe('Nexus Superharness')
     name.unmount()
 
-    const mark = render(<NexusBrandMark size={34} t={t} />)
-    const svg = mark.container.querySelector('svg')
-    expect(svg?.getAttribute('width')).toBe('34')
+    const mark = render(<NexusBrandMark size={28} className="host" t={t} />)
+    const tile = mark.container.querySelector<HTMLElement>('[data-nexus-brand-tile]')
+    expect(tile?.style.width).toBe('28px')
+    expect(tile?.style.height).toBe('28px')
+    expect(tile?.classList.contains('host')).toBe(true)
+    // The glyph keeps the onenexus.cloud 16px-in-28px proportion.
+    const svg = tile?.querySelector('svg')
+    expect(svg?.getAttribute('width')).toBe('16')
     expect(svg?.getAttribute('viewBox')).toBe('0 0 96 96')
+    expect(svg?.getAttribute('aria-label')).toBe('Nexus Superharness')
     const paths = [...mark.container.querySelectorAll('path')]
     expect(paths.map(path => path.getAttribute('d'))).toEqual([NEXUS_MONOGRAM])
     expect(paths[0]?.getAttribute('fill')).toBe('currentColor')
     expect(mark.container.querySelector('circle')).toBeNull()
-    mark.rerender(<NexusBrandMark size={24} t={t} />)
-    expect(mark.container.querySelector('svg')?.getAttribute('width')).toBe('24')
+    mark.rerender(<NexusBrandMark size={22} t={t} />)
+    expect(mark.container.querySelector<HTMLElement>('[data-nexus-brand-tile]')?.style.width).toBe('22px')
+    expect(mark.container.querySelector('svg')?.getAttribute('width')).toBe('13')
   })
 
   it('registers its own dictionaries so the copy translates with the active locale', async () => {

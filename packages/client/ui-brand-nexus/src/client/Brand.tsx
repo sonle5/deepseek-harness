@@ -13,25 +13,34 @@ type NexusBrandMarkProps = SidebarBrandMarkOwnerProps & PropsLocale<typeof NS> &
 export const NEXUS_MONOGRAM = 'M24 20H37L61 48V20H72V76H59L35 48V76H24Z'
 
 /**
- * Render the product monogram: Composer's N, carried over now that the two
- * products are one application. It is a single filled path, so the mark takes
- * its colour from `currentColor` and needs no per-theme artwork.
- * @param props - Host-supplied mark presentation and the brand copy.
- * @returns the Nexus monogram.
+ * Render the product monogram in the OneNexus tile: Composer's N, carried over
+ * now that the two products are one application, centred in a hairline square
+ * with the 16:28 glyph-to-tile ratio of the onenexus.cloud wordmark. The glyph
+ * is a single filled path, so it takes its colour from `currentColor` and needs
+ * no per-theme artwork.
+ * @param props - Host-supplied mark presentation and the brand copy; `size` is the tile's outer edge.
+ * @returns the tiled Nexus monogram.
  */
 export function NexusBrandMark({ size, className, t }: NexusBrandMarkProps) {
+  const glyph = Math.round((size * 16) / 28)
   return (
-    <svg
+    <span
       className={[css.mark, className].filter(Boolean).join(' ')}
-      width={size}
-      height={size}
-      viewBox="0 0 96 96"
-      data-nexus-brand-mark=""
-      role="img"
-      aria-label={t('product.name')}
+      style={{ width: size, height: size }}
+      data-nexus-brand-tile=""
     >
-      <path d={NEXUS_MONOGRAM} fill="currentColor" />
-    </svg>
+      <svg
+        className={css.glyph}
+        width={glyph}
+        height={glyph}
+        viewBox="0 0 96 96"
+        data-nexus-brand-mark=""
+        role="img"
+        aria-label={t('product.name')}
+      >
+        <path d={NEXUS_MONOGRAM} fill="currentColor" />
+      </svg>
+    </span>
   )
 }
 

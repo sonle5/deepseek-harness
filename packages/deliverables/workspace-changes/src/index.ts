@@ -22,7 +22,8 @@ import { TurnRecorder } from './recorder.ts'
 import type { WorkspaceChanges } from './types.ts'
 
 export type {
-  WorkspaceChangedFile, WorkspaceChanges, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff,
+  WorkspaceActionResult, WorkspaceChangedFile, WorkspaceChanges, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff,
+  WorkspaceReviewFile, WorkspaceReviewState,
 } from './types.ts'
 
 /** Stable Loader identity. */
@@ -33,7 +34,10 @@ export const inject = ['subprocess', 'fs']
 
 /** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
 export interface Config {
-  /** Milliseconds one git command may run before the turn's record is abandoned. */
+  /**
+   * Milliseconds one git command may run. A snapshot command over the limit abandons the turn's record; a review action
+   * over it fails, which bounds a commit together with the repository's hooks.
+   */
   timeoutMs: number
   /** Bytes of git output retained per command; a larger diff listing abandons the record. */
   outputMaxBytes: number
@@ -118,6 +122,10 @@ export function apply(ctx: Context, config: Config): void {
   const service: WorkspaceChanges = {
     summary: (sessionId, seq) => byId.get(sessionId)?.summary(seq),
     diff: (sessionId, seq, index, signal) => byId.get(sessionId)?.diff(seq, index, signal) ?? Promise.resolve(undefined),
+    reviewState: (sessionId, seq, signal) => byId.get(sessionId)?.reviewState(seq, signal) ?? Promise.resolve(undefined),
+    revert: (sessionId, seq, index, hunk, signal) => byId.get(sessionId)?.revert(seq, index, hunk, signal) ?? Promise.resolve(undefined),
+    stage: (sessionId, seq, index, staged, signal) => byId.get(sessionId)?.stage(seq, index, staged, signal) ?? Promise.resolve(undefined),
+    commit: (sessionId, seq, message, signal) => byId.get(sessionId)?.commit(seq, message, signal) ?? Promise.resolve(undefined),
   }
   ctx.provide('workspaceChanges', service)
   let runner: Promise<GitRunner | null> | undefined

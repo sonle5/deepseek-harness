@@ -1,15 +1,19 @@
 /** Per-Session turn recorder: snapshots, captures around file-tool edits, the turn-end diff, and the records kept until disposal. */
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
+import { applyPatch, reversePatch } from 'diff'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { captureFile, sameCapture, type Capture } from './capture.ts'
 import { compareText } from './compare.ts'
 import {
-  blobText, diffTrees, gitlinkPaths, ignoredPaths, locateGitWorkspace, snapshotTree, treeBlob, type GitRunner, type GitWorkspace,
+  blobText, commitIndex, diffTrees, gitlinkPaths, ignoredPaths, locateGitWorkspace, restoreWorkTree, snapshotTree, stagePaths, stagedPaths,
+  treeBlob, type GitRunner, type GitWorkspace,
 } from './git.ts'
 import { canonicalPath, compareDisplay, displayPathOf, durablePathOf, isInside, isTemporaryPath, temporaryRoots, toPosix } from './paths.ts'
-import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff } from './types.ts'
+import type {
+  WorkspaceActionResult, WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceFileDiff, WorkspaceReviewState,
+} from './types.ts'
 
 /** Facts shared by every recorder of one plugin instance. */
 export interface RecorderEnvironment {
@@ -60,10 +64,30 @@ type FileSources =
   | { refusal: 'binary' | 'oversized' }
   | { refusal?: undefined; before: ContentSource; after: ContentSource }
 
-/** A served summary with the content sources of its listed files, index-aligned with `summary.files`. */
+/** What a review acts on for one listed file. */
+interface ReviewTarget {
+  /** Canonical absolute path of the listed file. */
+  absolute: string
+  /** Turn-start content of `absolute`; null when a capture exceeded the byte cap and kept none. */
+  origin: ContentSource | null
+  /**
+   * Repository-relative paths the snapshots cover: the path and a rename's old path. Staging and a whole-file revert
+   * act on these through git; empty for a captured file, which a whole-file revert restores from its capture.
+   */
+  paths: string[]
+}
+
+/** A served summary with the content sources and review targets of its listed files, index-aligned with `summary.files`. */
 interface TurnRecord {
   summary: WorkspaceChangesSummary
   sources: FileSources[]
+  targets: ReviewTarget[]
+  /** The snapshotted repository; null for a turn without one, whose review stays read-only. */
+  repository: Repository | null
+  /** Files whose whole-file revert succeeded. */
+  reverted: Set<number>
+  /** Hunk indexes whose revert succeeded, by file. */
+  revertedHunks: Map<number, Set<number>>
 }
 
 /** Everything one turn accumulates; a new turn gets a new object so queued work for an older turn keeps its own. */
@@ -93,8 +117,8 @@ function freshState(turn: number, cwd: string): TurnState {
   }
 }
 
-/** A listed file with the sources of its two sides. */
-interface Listed { file: WorkspaceChangedFile; sources: FileSources }
+/** A listed file with the sources of its two sides and its review target. */
+interface Listed { file: WorkspaceChangedFile; sources: FileSources; target: ReviewTarget }
 
 /** A snapshot side larger than the byte cap. */
 const OVERSIZED = Symbol('oversized')
@@ -257,6 +281,161 @@ export class TurnRecorder {
   }
 
   /**
+   * What a review of one summary may do; see `WorkspaceChanges.reviewState`.
+   * @param seq - the announcing event's sequence number.
+   * @param signal - cancels the index read.
+   * @returns the state, or undefined for an unknown sequence or once disposed.
+   * @throws when git fails to read the repository's index while the recorder lives.
+   */
+  async reviewState(seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined> {
+    const record = this.records.get(seq)
+    if (record === undefined) return undefined
+    const { repository } = record
+    if (repository === null) return { git: false }
+    const staged = await stagedPaths(repository.git, repository.workspace, AbortSignal.any([signal, this.lifetime.signal]))
+    return {
+      git: true,
+      hasStaged: staged.size > 0,
+      files: record.targets.map((target, index) => ({
+        stageable: target.paths.length > 0,
+        staged: target.paths.some(path => staged.has(path)),
+        revertible: target.origin !== null,
+        reverted: record.reverted.has(index),
+        revertedHunks: [...record.revertedHunks.get(index) ?? []],
+      })),
+    }
+  }
+
+  /**
+   * Revert one listed file or one of its hunks; see `WorkspaceChanges.revert`.
+   * @param seq - the announcing event's sequence number.
+   * @param index - the file's index in the summary's `files`.
+   * @param hunk - an index into the file's comparison hunks, or undefined for the whole file.
+   * @param signal - cancels the action before it writes.
+   * @returns the result, or undefined for an unknown sequence or index, or once disposed.
+   */
+  revert(seq: number, index: number, hunk: number | undefined, signal: AbortSignal): Promise<WorkspaceActionResult | undefined> {
+    return this.act(seq, signal, async (record, combined) => {
+      const target = record.targets[index]
+      if (target === undefined) return undefined
+      if (record.repository === null) return { ok: false, reason: 'not-git' }
+      const result = hunk === undefined
+        ? await this.revertFile(record.repository, target, combined)
+        : await this.revertHunk(seq, index, hunk, target, combined)
+      if (result.ok && hunk === undefined) record.reverted.add(index)
+      else if (result.ok && hunk !== undefined) record.revertedHunks.set(index, new Set(record.revertedHunks.get(index)).add(hunk))
+      return result
+    })
+  }
+
+  /**
+   * Stage or unstage one listed file; see `WorkspaceChanges.stage`.
+   * @param seq - the announcing event's sequence number.
+   * @param index - the file's index in the summary's `files`.
+   * @param staged - true to stage, false to unstage.
+   * @param signal - cancels the action.
+   * @returns the result, or undefined for an unknown sequence or index, or once disposed.
+   */
+  stage(seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined> {
+    return this.act(seq, signal, async (record, combined) => {
+      const target = record.targets[index]
+      if (target === undefined) return undefined
+      if (record.repository === null) return { ok: false, reason: 'not-git' }
+      if (target.paths.length === 0) return { ok: false, reason: 'unavailable' }
+      await stagePaths(record.repository.git, record.repository.workspace, target.paths, staged, combined)
+      return { ok: true }
+    })
+  }
+
+  /**
+   * Commit the staged changes of the summary's repository; see `WorkspaceChanges.commit`.
+   * @param seq - the announcing event's sequence number.
+   * @param message - the commit message.
+   * @param signal - cancels the commit.
+   * @returns the result, or undefined for an unknown sequence or once disposed.
+   */
+  commit(seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined> {
+    return this.act(seq, signal, async ({ repository }, combined) => {
+      if (repository === null) return { ok: false, reason: 'not-git' }
+      if (message.trim() === '' || (await stagedPaths(repository.git, repository.workspace, combined)).size === 0) {
+        return { ok: false, reason: 'empty' }
+      }
+      return { ok: true, commit: await commitIndex(repository.git, repository.workspace, message, combined) }
+    })
+  }
+
+  /**
+   * Run one review action after the queued recording work, one at a time per Session. A thrown failure settles as
+   * `failed` with its message; disposal settles as undefined.
+   */
+  private act(
+    seq: number, signal: AbortSignal,
+    task: (record: TurnRecord, signal: AbortSignal) => Promise<WorkspaceActionResult | undefined>,
+  ): Promise<WorkspaceActionResult | undefined> {
+    const run = this.chain.then(async (): Promise<WorkspaceActionResult | undefined> => {
+      const record = this.records.get(seq)
+      if (record === undefined) return undefined
+      const combined = AbortSignal.any([signal, this.lifetime.signal])
+      try {
+        combined.throwIfAborted()
+        return await task(record, combined)
+      } catch (error: unknown) {
+        if (this.lifetime.signal.aborted) return undefined
+        signal.throwIfAborted()
+        /* v8 ignore next -- git, fs, and restore helpers reject with Error instances; the String arm keeps the detail total. */
+        return { ok: false, reason: 'failed', detail: error instanceof Error ? error.message : String(error) }
+      }
+    })
+    this.chain = run.then(() => undefined, () => undefined)
+    return run
+  }
+
+  /** Return a whole file to its turn-start content: through git for a snapshotted path, from its copy for a captured one. */
+  private async revertFile(repository: Repository, target: ReviewTarget, signal: AbortSignal): Promise<WorkspaceActionResult> {
+    const { absolute, origin, paths } = target
+    if (origin === null) return { ok: false, reason: 'unavailable' }
+    if (origin.kind === 'snapshot') {
+      // A rename restores its old path and removes its new one.
+      for (const path of paths) {
+        const blob = await treeBlob(repository.git, repository.workspace, origin.tree, path, signal)
+        if (blob === null) await rm(resolve(repository.workspace.root, path), { force: true })
+        else await restoreWorkTree(repository.git, repository.workspace, origin.tree, path, signal)
+      }
+    } else if (origin.kind === 'absent') {
+      await rm(absolute, { force: true })
+    } else {
+      await mkdir(dirname(absolute), { recursive: true })
+      await copyFile(origin.file, absolute)
+    }
+    return { ok: true }
+  }
+
+  /** Apply the reverse of one comparison hunk to the file's current text. */
+  private async revertHunk(
+    seq: number, index: number, hunk: number, { absolute }: ReviewTarget, signal: AbortSignal,
+  ): Promise<WorkspaceActionResult> {
+    const diff = await this.diff(seq, index, signal)
+    const chosen = diff?.kind === 'text' ? diff.hunks[hunk] : undefined
+    if (chosen === undefined) return { ok: false, reason: 'unavailable' }
+    let current: string
+    try {
+      if ((await stat(absolute)).size > this.env.maxFileBytes) return { ok: false, reason: 'unavailable' }
+      current = await readFile(absolute, { encoding: 'utf8', signal })
+    } catch (error: unknown) {
+      if ((error as { code?: unknown }).code === 'ENOENT') return { ok: false, reason: 'conflict' }
+      throw error
+    }
+    // Comparisons terminate the last line, so the patch applies to terminated text and the result keeps the file's own ending.
+    const terminated = current === '' || current.endsWith('\n')
+    const patch = { oldFileName: '', newFileName: '', oldHeader: undefined, newHeader: undefined, hunks: [chosen] }
+    const reverted = applyPatch(terminated ? current : `${current}\n`, reversePatch(patch))
+    if (reverted === false) return { ok: false, reason: 'conflict' }
+    signal.throwIfAborted()
+    await writeFile(absolute, terminated || !reverted.endsWith('\n') ? reverted : reverted.slice(0, -1))
+    return { ok: true }
+  }
+
+  /**
    * Abort queued work, forget every record, and remove the temporary directory.
    * @returns once the temporary directory is gone.
    */
@@ -334,12 +513,11 @@ export class TurnRecorder {
       const repository: Repository = { git: baseline.git, workspace: baseline.workspace }
       for (const entry of await diffTrees(baseline.git, baseline.workspace, baseline.tree, after, signal)) {
         const absolute = resolve(root, entry.path)
+        const before: ContentSource = { kind: 'snapshot', repository, tree: baseline.tree, path: entry.oldPath ?? entry.path }
         listed.set(absolute, {
           file: changedFile(paths, root, absolute, entry),
-          sources: entry.binary ? { refusal: 'binary' } : {
-            before: { kind: 'snapshot', repository, tree: baseline.tree, path: entry.oldPath ?? entry.path },
-            after: { kind: 'snapshot', repository, tree: after, path: entry.path },
-          },
+          sources: entry.binary ? { refusal: 'binary' } : { before, after: { kind: 'snapshot', repository, tree: after, path: entry.path } },
+          target: { absolute, origin: before, paths: entry.oldPath === undefined ? [entry.path] : [entry.path, entry.oldPath] },
         })
       }
     }
@@ -383,6 +561,10 @@ export class TurnRecorder {
         ...snapshot === undefined ? {} : { snapshot },
       },
       sources: kept.map(entry => entry.sources),
+      targets: kept.map(entry => entry.target),
+      repository: baseline === null ? null : { git: baseline.git, workspace: baseline.workspace },
+      reverted: new Set(),
+      revertedHunks: new Map(),
     })
     state.recordedAfterSeq = event.seq
   }
@@ -393,7 +575,8 @@ export class TurnRecorder {
    * sides carry the counts of their line comparison.
    */
   private async compared(paths: Paths, root: string, absolute: string, before: Capture, after: Capture): Promise<Listed> {
-    const list = (counts: Counts, sources: FileSources): Listed => ({ file: changedFile(paths, root, absolute, counts), sources })
+    const target: ReviewTarget = { absolute, origin: before.kind === 'oversized' ? null : before, paths: [] }
+    const list = (counts: Counts, sources: FileSources): Listed => ({ file: changedFile(paths, root, absolute, counts), sources, target })
     if (before.kind === 'oversized' || after.kind === 'oversized') {
       return list({ added: 0, deleted: 0, binary: false, oversized: true }, { refusal: 'oversized' })
     }

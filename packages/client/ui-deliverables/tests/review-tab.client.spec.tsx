@@ -12,10 +12,12 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceDiffHunk } from '@deepseek-ai/dsh-workspace-changes/types'
 import {
-  changesDiffUrl, changesReviewAddress, changesSummaryUrl, parseChangesReviewAddress, type ChangesDiff, type ChangesSummary,
+  changesDiffUrl, changesReviewAddress, changesReviewUrl, changesSummaryUrl, parseChangesReviewAddress,
+  type ChangesDiff, type ChangesSummary,
 } from '../src/changes.ts'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
+import { ChangesReviewController } from '../src/client/changes-review.ts'
 import { PresentedOpenController } from '../src/client/present-open.ts'
 import {
   ReviewTab, type ReviewInjected, type ReviewTabProps,
@@ -141,6 +143,7 @@ describe('ReviewTab', () => {
     summaries?: ChangesSummaryStore
     diffs?: ChangesDiffStore
     controller?: PresentedOpenController
+    review?: ChangesReviewController
     locale?: typeof en
     params?: unknown
     revision?: number
@@ -150,6 +153,7 @@ describe('ReviewTab', () => {
     const summaries = options.summaries ?? new ChangesSummaryStore()
     const diffs = options.diffs ?? new ChangesDiffStore()
     const controller = options.controller ?? new PresentedOpenController()
+    const review = options.review ?? new ChangesReviewController()
     const store = createReviewStore().create()
     const aborter = new AbortController()
     const tabActions = {
@@ -162,6 +166,10 @@ describe('ReviewTab', () => {
       loadChangesDiff: vi.fn<ReviewInjected['loadChangesDiff']>(() => Promise.resolve()),
       reloadPresentedHost: vi.fn<ReviewInjected['reloadPresentedHost']>(() => Promise.resolve()),
       openChanged: vi.fn<ReviewInjected['openChanged']>(() => Promise.resolve({ kind: 'opened' })),
+      loadChangesReview: vi.fn<ReviewInjected['loadChangesReview']>(() => Promise.resolve()),
+      revertChange: vi.fn<ReviewInjected['revertChange']>(() => Promise.resolve(true)),
+      stageChange: vi.fn<ReviewInjected['stageChange']>(() => Promise.resolve(true)),
+      commitChanges: vi.fn<ReviewInjected['commitChanges']>(() => Promise.resolve(true)),
     }
     const sessions: SessionListState = {
       ids: [SESSION],
@@ -184,12 +192,14 @@ describe('ReviewTab', () => {
       useChangesDiff: hookOf(diffs.state),
       usePresentedOpen: hookOf(controller.state),
       usePresentedHost: hookOf(controller.host),
+      useChangesReview: hookOf(review.state),
+      useChangesAction: hookOf(review.actions),
       t: makeTranslate(options.locale ?? en),
       ...injected,
     } as ReviewTabProps
     const view = render(<ReviewTab {...runtime} />)
     return {
-      view, injected, tabActions, store, aborter, summaries, diffs, controller,
+      view, injected, tabActions, store, aborter, summaries, diffs, controller, review,
       rerender: () => { view.rerender(<ReviewTab {...runtime} />) },
     }
   }
@@ -425,5 +435,134 @@ describe('ReviewTab', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     expect(() => mount({ address: 'dsh-resource://file/session/viewed/a.ts' })).toThrow('not a review address')
     error.mockRestore()
+  })
+
+  describe('actions', () => {
+    const REVIEW_URL = changesReviewUrl(SESSION, 5)
+    const file = { stageable: true, staged: false, revertible: true, reverted: false, revertedHunks: [] as number[] }
+
+    function mountReady(state: Parameters<ChangesReviewController['state']['set']>[0][string]) {
+      const summaries = new ChangesSummaryStore()
+      summaries.state.set({ [SUMMARY_URL]: summary })
+      const diffs = new ChangesDiffStore()
+      diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: text })
+      const review = new ChangesReviewController()
+      if (state !== undefined) review.state.set({ [REVIEW_URL]: state })
+      return mount({ summaries, diffs, review })
+    }
+
+    it('reads the review state once the summary stands, and keeps a non-git turn read-only with a notice', () => {
+      const summaries = new ChangesSummaryStore()
+      const review = new ChangesReviewController()
+      const { view, injected } = mount({ summaries, review })
+      expect(injected.loadChangesReview).not.toHaveBeenCalled()
+      act(() => { summaries.state.set({ [SUMMARY_URL]: summary }) })
+      expect(injected.loadChangesReview).toHaveBeenCalledWith('viewed', 5)
+      act(() => { review.state.set({ [REVIEW_URL]: { git: false } }) })
+      expect(view.getByText(en['review.readOnly'])).toBeTruthy()
+      expect(view.container.querySelector('[data-review-tool="stage"]')).toBeNull()
+      expect(view.container.querySelector('[data-review-tool="revert"]')).toBeNull()
+      expect(view.container.querySelector('[data-review-commit]')).toBeNull()
+      expect(view.container.querySelector('[data-diff-hunk-revert]')).toBeNull()
+    })
+
+    it('asks before reverting a file or a hunk, and reverts only on confirmation', () => {
+      const fixed = { ...file, revertible: false, stageable: false }
+      const { view, injected } = mountReady({ git: true, hasStaged: false, files: [file, fixed, file, file] })
+      fireEvent.click(view.getByRole('button', { name: en['review.revertFileAria'].replace('{name}', 'src/app/main.ts') }))
+      const dialog = view.getByRole('dialog')
+      expect(dialog.textContent).toContain(en['review.confirmFileTitle'])
+      fireEvent.click(view.getByRole('button', { name: en['review.cancel'] }))
+      expect(view.queryByRole('dialog')).toBeNull()
+      expect(injected.revertChange).not.toHaveBeenCalled()
+      fireEvent.click(view.getByRole('button', { name: en['review.revertFileAria'].replace('{name}', 'src/app/main.ts') }))
+      fireEvent.click(view.getByRole('button', { name: en['review.confirmRevert'] }))
+      expect(injected.revertChange).toHaveBeenLastCalledWith('viewed', 5, 0, undefined)
+      expect(view.queryByRole('dialog')).toBeNull()
+      // Each hunk carries its own control, once per hunk in the split view too.
+      const hunks = view.getAllByRole('button', { name: en['review.revertHunk'] })
+      expect(hunks).toHaveLength(3)
+      fireEvent.click(hunks[1]!)
+      expect(view.getByRole('dialog').textContent).toContain(en['review.confirmHunkTitle'])
+      fireEvent.click(view.getByRole('button', { name: en['review.confirmRevert'] }))
+      expect(injected.revertChange).toHaveBeenLastCalledWith('viewed', 5, 0, 1)
+      fireEvent.click(hunks[2]!)
+      fireEvent.click(view.getByRole('button', { name: en['review.close'] }))
+      expect(injected.revertChange).toHaveBeenCalledTimes(2)
+    })
+
+    it('marks reverted hunks and files as done, and disables actions while one runs', () => {
+      const { view, review } = mountReady({ git: true, hasStaged: false, files: [{ ...file, revertedHunks: [0] }] })
+      expect(view.getAllByRole('button', { name: en['review.hunkReverted'] })).toHaveLength(1)
+      act(() => { review.state.set({ [REVIEW_URL]: { git: true, hasStaged: false, files: [{ ...file, reverted: true }] } }) })
+      expect(view.getAllByRole('button', { name: en['review.hunkReverted'] })).toHaveLength(3)
+      expect((view.container.querySelector('[data-review-tool="revert"]') as HTMLButtonElement).disabled).toBe(true)
+      act(() => {
+        review.state.set({ [REVIEW_URL]: { git: true, hasStaged: false, files: [file] } })
+        review.actions.set({ [REVIEW_URL]: { kind: 'running', action: 'stage' } })
+      })
+      expect((view.container.querySelector('[data-review-tool="stage"]') as HTMLButtonElement).disabled).toBe(true)
+      expect((view.container.querySelector('[data-review-tool="revert"]') as HTMLButtonElement).disabled).toBe(true)
+      expect(view.getAllByRole('button', { name: en['review.revertHunk'] }).every(button => (button as HTMLButtonElement).disabled)).toBe(true)
+    })
+
+    it('stages and unstages the shown file and hides staging for a file outside the repository', () => {
+      const { view, injected, review } = mountReady({ git: true, hasStaged: false, files: [file] })
+      const stage = view.container.querySelector('[data-review-tool="stage"]') as HTMLButtonElement
+      expect(stage.getAttribute('aria-pressed')).toBe('false')
+      fireEvent.click(stage)
+      expect(injected.stageChange).toHaveBeenLastCalledWith('viewed', 5, 0, true)
+      act(() => { review.state.set({ [REVIEW_URL]: { git: true, hasStaged: true, files: [{ ...file, staged: true }] } }) })
+      expect(stage.getAttribute('aria-pressed')).toBe('true')
+      fireEvent.click(stage)
+      expect(injected.stageChange).toHaveBeenLastCalledWith('viewed', 5, 0, false)
+      act(() => { review.state.set({ [REVIEW_URL]: { git: true, hasStaged: false, files: [{ ...file, stageable: false }] } }) })
+      expect(view.container.querySelector('[data-review-tool="stage"]')).toBeNull()
+    })
+
+    it('commits staged changes with a message and clears the message after success', async () => {
+      const { view, injected, review } = mountReady({ git: true, hasStaged: false, files: [file] })
+      const input = view.getByRole('textbox', { name: en['review.commitPlaceholder'] }) as HTMLInputElement
+      const submit = view.getByRole('button', { name: en['review.commit'] }) as HTMLButtonElement
+      expect(submit.disabled).toBe(true)
+      fireEvent.change(input, { target: { value: 'Ship it' } })
+      // Nothing staged keeps the commit disabled.
+      expect(submit.disabled).toBe(true)
+      act(() => { review.state.set({ [REVIEW_URL]: { git: true, hasStaged: true, files: [{ ...file, staged: true }] } }) })
+      expect(submit.disabled).toBe(false)
+      injected.commitChanges.mockResolvedValueOnce(false)
+      await act(async () => { fireEvent.submit(input.closest('form')!) })
+      expect(injected.commitChanges).toHaveBeenLastCalledWith('viewed', 5, 'Ship it')
+      expect(input.value).toBe('Ship it')
+      await act(async () => { fireEvent.click(submit) })
+      expect(input.value).toBe('')
+    })
+
+    it('reports each settled action phase', () => {
+      const { view, review } = mountReady({ git: true, hasStaged: false, files: [file] })
+      const notice = (): string | null | undefined => view.container.querySelector('[data-review-notice]')?.textContent
+      const set = (phase: Parameters<ChangesReviewController['actions']['set']>[0][string]) => {
+        act(() => { review.actions.set({ [REVIEW_URL]: phase }) })
+      }
+      set({ kind: 'committed', commit: 'abc1234' })
+      expect(notice()).toBe('Committed abc1234')
+      expect(view.getByRole('status').textContent).toBe('Committed abc1234')
+      set({ kind: 'failed', action: 'revert', reason: 'conflict' })
+      expect(view.getByRole('alert').textContent).toBe(en['review.conflict'])
+      set({ kind: 'failed', action: 'revert', reason: 'unavailable' })
+      expect(notice()).toBe(en['review.unavailable'])
+      set({ kind: 'failed', action: 'commit', reason: 'empty' })
+      expect(notice()).toBe(en['review.nothingToCommit'])
+      set({ kind: 'failed', action: 'commit', reason: 'failed', detail: 'hook said no' })
+      expect(notice()).toBe('Git failed: hook said no')
+      set({ kind: 'failed', action: 'commit', reason: 'failed' })
+      expect(notice()).toBe('Git failed: ')
+      set({ kind: 'failed', action: 'stage', reason: 'error' })
+      expect(notice()).toBe(en['review.actionError'])
+      set({ kind: 'failed', action: 'stage', reason: 'not-git' })
+      expect(notice()).toBe(en['review.readOnly'])
+      set({ kind: 'running', action: 'stage' })
+      expect(view.container.querySelector('[data-review-notice]')).toBeNull()
+    })
   })
 })

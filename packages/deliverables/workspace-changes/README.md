@@ -35,7 +35,7 @@ The shipped Web bundle mounts this plugin. Mount it in any composition with the 
 
 | Field | Default | Meaning |
 |---|---|---|
-| `timeoutMs` | `30000` | Milliseconds one git command may run before the turn's record is abandoned |
+| `timeoutMs` | `30000` | Milliseconds one git command may run; a snapshot command over the limit abandons the turn's record, and a review action over it fails |
 | `outputMaxBytes` | `8388608` | Bytes of git output retained per command; a larger diff listing abandons the record |
 | `maxFiles` | `500` | Maximum files carried by one summary; `total` still reports the complete count |
 | `maxFileBytes` | `2097152` | Bytes a file may hold to be captured around a file-tool edit or read from a snapshot for its comparison; a larger file gets no comparison, and one captured around a file-tool edit is also listed without counts |
@@ -48,6 +48,10 @@ After a `write`, `edit`, or mutating `str_replace_editor` call resolves its targ
 The recorder follows each Host move of the Session's directory: a turn that starts after a Session entered a worktree is snapshotted in that checkout and lists paths relative to it, and a turn already open keeps the directory it started in. Each file carries a durable `path` — relative to the working directory inside it, absolute elsewhere — and a `display` path used for ordering and labels: the relative path, a `../` path for repository files above the working directory, a `~` path under the home directory, otherwise the absolute path. Files sort by `display` in code-unit order, which lists parent and absolute paths before the working directory's own files. The `workspace/changes` event carries only the turn number; `ctx.workspaceChanges.summary(sessionId, seq)` returns the summary the event with that sequence announced, or undefined once the Session is disposed or when this Host process never recorded it. `ctx.workspaceChanges.diff(sessionId, seq, index, signal)` compares the listed file at that index: hunks with three context lines from the two snapshot trees or the two copies, `binary` for a side git reported as binary or that holds a NUL byte, `oversized` for a side larger than `maxFileBytes`. A line comparison that runs longer than `diffTimeoutMs` degrades to one hunk replacing every line, marked `coarse`. A conversation reopened after a Host restart therefore has no card, and no comparison, for its earlier turns.
 
 The intent listeners capture every add, update, delete, and move target of `apply_patch` after policy admission and before provider mutation; a move captures both ends. Review compares each path against its first baseline and lists net changes, including the completed effects of a stopped patch.
+
+### Review actions
+
+The `workspaceChanges` service also acts on a served summary's files. `reviewState` reports whether the turn has a repository and, for each listed file, whether it is staged, whether staging covers it, and whether its turn-start content is still available. `revert` writes a file's turn-start content back to the work tree, or deletes a file the turn created; a snapshotted path is restored with `git restore --source=<baseline tree> --worktree` through the private object directory, and a captured path is copied back from its capture. Given a hunk index, `revert` applies the reverse of that comparison hunk to the current file and refuses with `conflict` once later edits changed its lines. A revert leaves the repository's index, objects, and refs untouched. `stage` updates the repository's own index for a snapshotted path (a rename covers its old path too) and unstages by resetting the entry to `HEAD`; `commit` runs `git commit` with the repository's own configuration, identity, and hooks and returns the short commit id. A summary without a repository refuses every action with `not-git`. Actions on one Session run one at a time, after its queued snapshots.
 
 -----
 
@@ -96,6 +100,8 @@ Nothing here enters a model request, so provider cache reuse is unaffected.
 - A comparison serves the listed file's complete text to the client, including ignored files, repository files above the working directory, and files outside the workspace; the summary route serves only paths, counts, and the directory the turn started in. A deployment that must keep such content on the Host composes this plugin out.
 - A comparison that degrades to whole-file replacement carries every line of both sides, up to twice `maxFileBytes`.
 - Windows paths keep native separators in `path`; `display` is always slash-separated.
+- A revert restores the turn-start content even when the user edited the file after the turn; only a hunk revert detects later edits, and only on the hunk's own lines. Reverting the only hunk of a file the turn created leaves the file empty; the whole-file revert deletes it. Snapshots store files as git stores them, after line-ending conversion, so a whole-file revert of a snapshotted path writes the repository's checkout form: under `core.autocrlf` or `text`/`eol` attributes, a file whose line endings differed from that form at turn start comes back converted. Staging covers paths inside the repository's work tree that are not ignored; a captured ignored file or a file outside the repository can be reverted but not staged.
+- A commit uses the repository's own identity and hooks; without a configured `user.name` and `user.email`, or with a rejecting hook, it fails with git's message. `timeoutMs` bounds the commit together with its hooks: a hook that runs longer, such as one running lint or tests, is stopped and the commit is reported as failed.
 
 <a id="dev-note"></a>
 ### Dev Note

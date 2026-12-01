@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -37,14 +37,21 @@ describe('saved window state', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it('keeps read and write failures from blocking startup or closing', () => {
+  it('keeps a write failure from blocking closing', () => {
     const directory = fixture()
     writeFileSync(join(directory, 'desktop'), 'not a directory')
     const warn = silenceWarnings()
     const state = { bounds: { x: 0, y: 0, width: 800, height: 600 }, maximized: false, fullScreen: false }
     expect(() => { writeDesktopWindowState(directory, state) }).not.toThrow()
+    expect(warn).toHaveBeenCalledOnce()
+  })
+
+  it('opens at the default size when the saved state cannot be read', () => {
+    const directory = fixture()
+    mkdirSync(join(directory, 'desktop', 'window-state.json'), { recursive: true })
+    const warn = silenceWarnings()
     expect(readDesktopWindowState(directory)).toBeUndefined()
-    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledOnce()
   })
 })
 

@@ -1,5 +1,6 @@
 /** Resolve the required policy service from the same deployment as updater publication. */
 import { resolveDesktopAutoUpdateEnvironment } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+import { PRODUCT_IDENTITY } from '../product-identity.mjs'
 
 function origin(value, name) {
   let url
@@ -8,6 +9,17 @@ function origin(value, name) {
     throw new Error(`desktop package: ${name} requires an HTTPS origin without credentials, path, query, or fragment`)
   }
   return url.origin
+}
+
+/**
+ * Decide whether a package embeds, and therefore requires, the mandatory-update policy.
+ * macOS packages embed it only when signed and the product ships updates; Windows packages always do.
+ * @param {'win32' | 'darwin'} platform Target platform.
+ * @param {boolean} unsigned Whether the package is a local unsigned build.
+ * @returns {boolean} Whether packaging must resolve the selected policy origin.
+ */
+export function desktopPackageRequiresPolicy(platform, unsigned) {
+  return platform !== 'darwin' || (!unsigned && PRODUCT_IDENTITY.updatesEnabled)
 }
 
 /**

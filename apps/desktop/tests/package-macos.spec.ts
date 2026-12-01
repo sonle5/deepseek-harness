@@ -12,6 +12,7 @@ import {
 } from '../scripts/package-macos.ts'
 import { desktopElectronBuilderArguments, resolveDesktopPackageTarget } from '../scripts/package-target.ts'
 import { writeMacOSAppUpdateConfig } from '../scripts/macos-app-update-config.mjs'
+import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { PRODUCT_IDENTITY } from '../product-identity.mjs'
 
 const environment = {
@@ -27,18 +28,21 @@ function barrier() {
   return { promise, release }
 }
 
-async function fixture(arch: 'arm64' | 'x64' = 'arm64') {
+async function fixture(arch: 'arm64' | 'x64' = 'arm64', updates = true) {
   const root = await mkdtemp(join(tmpdir(), 'desktop-parallel-notarization-'))
   const artifactsRoot = join(root, 'artifacts')
   const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', `${PRODUCT_IDENTITY.productName}.app`)
   await mkdir(join(appPath, 'Contents', 'Resources'), { recursive: true })
   await writeFile(join(appPath, 'payload'), 'signed content')
-  await writeMacOSAppUpdateConfig(join(appPath, 'Contents', 'Resources'), {
-    publicUrl: `https://desktop-updates.example.com/dsh-desk/0123456789abcdef0123456789abcdef/feeds/mac-${arch}/`,
-  }, `${PRODUCT_IDENTITY.artifactPrefix}-updater`)
+  if (updates) {
+    await writeMacOSAppUpdateConfig(join(appPath, 'Contents', 'Resources'), {
+      publicUrl: `https://desktop-updates.example.com/dsh-desk/0123456789abcdef0123456789abcdef/feeds/mac-${arch}/`,
+    }, `${PRODUCT_IDENTITY.artifactPrefix}-updater`)
+  }
   const version = '1.2.3-alpha.1'
   const base = `${PRODUCT_IDENTITY.artifactPrefix}-${version}-mac-${arch}`
-  const request = { arch, artifactsRoot, version, environment }
+  const update = updates ? resolveDesktopAutoUpdateConfig(environment, 'darwin', arch) : undefined
+  const request = { arch, artifactsRoot, version, environment, update }
   const apple: MacOSArtifactOperations = {
     copyApp: async (source, destination) => {
       await cp(source, destination, { recursive: true, verbatimSymlinks: true })
@@ -56,7 +60,7 @@ async function fixture(arch: 'arm64' | 'x64' = 'arm64') {
       appTicket: existsSync(join(artifact.appPath, 'ticket')),
     })
     await writeFile(join(artifact.output, `${base}.${artifact.format}`), contents)
-    if (artifact.format === 'zip') {
+    if (artifact.format === 'zip' && updates) {
       await writeFile(join(artifact.output, `${base}.zip.blockmap`), 'blockmap')
       await writeFile(join(artifact.output, 'nightly-mac.yml'), 'update metadata')
     }
@@ -191,6 +195,18 @@ describe('parallel macOS artifacts', () => {
       }, apple)).rejects.toThrow()
       expect(await readdir(f.root)).toEqual(['artifacts'])
       expect(await readdir(f.request.artifactsRoot)).toEqual(['mac-arm64'])
+    } finally { await rm(f.root, { recursive: true, force: true }) }
+  })
+
+  it('promotes only the DMG and ZIP of a product without an updater feed', async () => {
+    const f = await fixture('arm64', false)
+    try {
+      await packageMacOSArtifacts(f.request, f.build, f.apple)
+      expect((await readdir(f.request.artifactsRoot)).sort()).toEqual(['mac-arm64', `${f.base}.dmg`, `${f.base}.zip`])
+      expect(existsSync(join(f.appPath, 'Contents', 'Resources', 'app-update.yml'))).toBe(false)
+      expect(await readFile(join(f.appPath, 'ticket'), 'utf8')).toBe('accepted')
+      expect(f.apple.verifySignature).toHaveBeenCalledTimes(4)
+      expect(f.apple.verifyNotarization).toHaveBeenCalledTimes(1)
     } finally { await rm(f.root, { recursive: true, force: true }) }
   })
 

@@ -17,6 +17,7 @@ description: "在本地或 Windows／macOS Actions 中生成 Desktop 安装包�
 - [配置与本地构建](#configuration-and-local-builds)
 - [Windows Actions 打包](#windows-actions)
 - [macOS 自托管打包](#macos-actions)
+- [macOS 托管发布](#macos-hosted-release)
 - [未签名 Windows 测试安装包](#unsigned-windows-test-installer)
 - [无发布签名的本地 macOS DMG](#local-macos-dmg-without-release-signing)
 - [macOS 发布签名与诊断](#macos-release-signing)
@@ -148,6 +149,26 @@ bash apps/desktop/scripts/macos-runner-service.sh status "$HOME/dsh-ci/runner"
 ```
 
 安装脚本将启动脚本复制到 `runner/dsh-service`，将服务 PATH 设为 Node 24 和系统工具，并使用 GitHub 的 `svc.sh` 与 `runsvc.sh`。LaunchAgent 在 SSH 断开后继续运行，但重启后需要该账户登录桌面，注销桌面时停止。FileVault 磁盘解锁仍由操作人员完成，这不提供无人值守开机。日志位于 `runner/dsh-service/stdout.log` 和 `stderr.log`；验收时确认出现 `Connected to GitHub` 与 `Listening for Jobs`。更新已安装的启动脚本或工具路径时，等待 runner 空闲，依次执行 `stop`、`uninstall`，再重新安装。这两个操作都不会注销 runner 或删除打包凭据。卸载保留 `runner/dsh-service`（包括日志）和显式 `.path`；重新安装会替换启动快照和 PATH。
+
+<a id="macos-hosted-release"></a>
+
+## macOS 托管发布
+
+[托管发布工作流](../../../.github/workflows/macos-release.yml)在手动触发或推送 `dsh-v*` 标签时，于 GitHub 托管的 Mac 上构建 Apple Silicon DMG，不需要自托管 runner 或机器预设。工作流根据仓库 secrets 选择模式。下表七个 secrets 齐全时，用 Developer ID Application 证书在 hardened runtime 和[权限声明](../scripts/macos-entitlements.plist)下签名所有可执行文件，用 `notarytool` 公证 App 和 DMG 并装订两份票据，Gatekeeper 不接受 App 时失败。全部缺失时，构建与 `package:desktop:mac:arm64:unsigned` 相同的 ad-hoc 签名 DMG，并在 job summary 和 warning 注释中注明未签名。只配置部分时，在安装依赖前失败并列出缺失项。两种模式都把打包后 App 的 `spctl -a -vv` 与 `codesign -dv` 输出写入 job summary，并保留 DMG 14 天；签名运行还保留已装订的 ZIP。
+
+维护者把以下项添加为仓库 Actions secrets；证书与密钥属于维护者的 Apple Developer 账号：
+
+| Secret | 值 |
+|---|---|
+| `MACOS_CERTIFICATE_P12_BASE64` | 包含 Developer ID Application 证书及其私钥的 `.p12` 导出文件的 Base64，例如 `base64 -i developer-id.p12 \| pbcopy` |
+| `MACOS_CERTIFICATE_PASSWORD` | 该 `.p12` 的导出密码 |
+| `MACOS_SIGNING_IDENTITY` | 证书名称，如 `Example Corp (ABCDE12345)`；开头的 `Developer ID Application:` 会被去掉 |
+| `MACOS_TEAM_ID` | 10 位 Apple Developer Team ID |
+| `APPLE_API_KEY_P8_BASE64` | App Store Connect API 密钥文件 `AuthKey_<id>.p8` 的 Base64，在“用户和访问 → 集成”中以 Developer 角色创建 |
+| `APPLE_API_KEY_ID` | 该 API 密钥的 Key ID |
+| `APPLE_API_ISSUER` | App Store Connect 密钥列表上方显示的 Issuer ID |
+
+工作流把证书和密钥解码到 runner 临时目录下权限为 `0600` 的目录，在 Git 忽略的 `apps/desktop/.env.macos` 中引用它们，并在 job 结束后删除两者。签名运行会像自托管工作流一样，在打包前构建并公证 Computer Use helper。Composer lock 固定了发布版本时，两种模式都会读取 `COMPOSER_BUILDS_TOKEN`。本产品不带更新器，因此托管签名构建不嵌入更新源或强制更新策略，也不生成 blockmap、更新元数据或发布记录；[发布工作流](../publishing/README.zh.md)不使用这些产物。
 
 <a id="unsigned-windows-test-installer"></a>
 
@@ -290,7 +311,7 @@ Desktop 依赖 overrides 在补丁策略模块中单独声明，不从补丁版�
 
 Windows 运行时在原生签名前后封存文件清单，每次最多并发读取八个文件。读取失败时会等待未完成的读取结束，不替换描述符；封存成功后仍须完成后续的完整性与 smoke 检查。
 
-macOS 签名打包在组装 App 时、代码签名前写入 `Contents/Resources/app-update.yml`，供并行 ZIP 与 DMG 路线使用的目录构建也执行此操作。签名钩子验证准确的更新源和 updater 缓存目录。写入发布完成记录前，流程会再次检查两条路线的副本和最终移入的 App；配置缺失或不匹配会阻止移入产物，因而也会阻止上传。
+产品带更新器时，macOS 签名打包在组装 App 时、代码签名前写入 `Contents/Resources/app-update.yml`，供并行 ZIP 与 DMG 路线使用的目录构建也执行此操作。签名钩子验证准确的更新源和 updater 缓存目录。写入发布完成记录前，流程会再次检查两条路线的副本和最终移入的 App；配置缺失或不匹配会阻止移入产物，因而也会阻止上传。不带更新器的产品不生成 `app-update.yml`、blockmap、更新元数据或发布记录。
 
 未压缩产物包含 Electron、物化后的 dsh 生产依赖树、pnpm，以及壳应用。安装包大小与文件系统占用不同；发布验收需要测量两者，以及 profile 插件存储和首次启动耗时。此布局用更多应用内文件换取消除用户机器上的核心包安装过程。
 

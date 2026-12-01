@@ -196,8 +196,10 @@ review measures.
 The review covers the app as shipped from this repository. Two things it must not
 report as gaps:
 
-- **Upstream release plumbing.** Signing, notarisation, publisher environments
-  and the release workflows need organisation secrets this fork does not hold;
-  releases are cut locally instead.
+- **Upstream release plumbing.** Publisher environments and the upstream release
+  workflows need organisation secrets this fork does not hold. macOS signing and
+  notarisation run in the fork's own
+  [hosted release workflow](../apps/desktop/packaging/README.md#macos-hosted-release)
+  once a maintainer adds its secrets; until then it builds the unsigned DMG.
 - **Things the standalone Composer owns.** The embedded sidecar is the product
   surface. The standalone app is being retired and is not parity scope.

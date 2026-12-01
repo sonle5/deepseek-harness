@@ -676,6 +676,10 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'forgePanel/not-waiting': Record<string, never>
     /** The removed worktree could not be checked out again; the message gives the reason. */
     'forgePanel/restore-failed': Record<string, never>
+    /** The worktree to remove has uncommitted changes or untracked files, so it was kept. */
+    'forgePanel/worktree-dirty': Record<string, never>
+    /** The worktree could not be removed; the message gives the reason. */
+    'forgePanel/remove-failed': Record<string, never>
     /** The URL is not a visible binding of the Session that a provider serves, so the panel does not act on it. */
     'forgePanel/not-bound': Record<string, never>
     /**

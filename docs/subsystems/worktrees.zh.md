@@ -6,17 +6,17 @@
 
 ## 创建与保留
 
-调用方 Session 的当前目录决定源仓库。创建操作在分配检出目录前，将请求的本地提交、分支或标签固定为具体提交；省略时选择 `HEAD`。请求也可以要求先获取某个已配置远程的远程跟踪分支，此时只获取这一个分支，并固定获取到的提交。每个名称必须对应新分支与未使用的检出路径。操作既不获取其他提交或缺失对象，也不复制源检出目录中的暂存、未暂存、未跟踪或被忽略文件。
+调用方 Session 的当前目录决定源仓库。创建操作在分配检出目录前，将请求的本地提交、分支或标签固定为具体提交；省略时选择 `HEAD`。请求也可以要求先获取某个已配置远程的远程跟踪分支，此时只获取这一个分支，并固定获取到的提交。每个名称必须对应新分支与未使用的检出路径。操作既不获取其他提交或缺失对象，也不复制暂存或未暂存的变更；源检出中未跟踪或被忽略的文件，只有在检出根目录的 `.worktreeinclude` 文件列出与之匹配的 gitignore 风格模式时才复制。
 
 默认目标为 `<current checkout root>/.agents/worktrees/<name>`。`repositoryRoot` 是调用方当前检出目录的顶层目录；因此，链接检出目录会在自身内部保存工作树父目录。仅当服务的分配操作创建了配置指定的父目录时，服务才会写入内容为 `*` 加换行符的 `.gitignore`。已有文件与忽略规则保持不变。调用方 Session 的现有沙箱策略必须允许写入目标目录与共享 Git 管理目录。Git 初始化成功后才改变工作目录。
 
 `ctx.worktrees.enter(agent, { name })` 把 Session 移入它所在检出的池中已有的工作树。`enter_worktree` 工具对带名称且不带起始修订的请求先调用它，只有它报告 `WORKTREE_NOT_FOUND` 时才调用 `create`。该目录必须位于池内，并且是仓库已登记的工作树：名称不存在、目录未登记、链接指向池外都以 `WORKTREE_NOT_FOUND` 失败。进入不改变 Git 状态和文件，并在 Session 日志中记录这次进入。
 
-`exit_worktree` 工具调用的 `ctx.worktrees.exit(agent)` 找到包含 Session 当前目录的已记录工作树，把 Session 送回创建或进入该工作树时所在的检出；检出目录与分支保留。嵌套的工作树每次退出一层。取消或失败也可能留下部分产物；错误会指出它们的位置。worktree 失败抛出带 `WORKTREE_*` code 的 `WorktreeError`；分配开始后的失败保留被包装错误的 `name` 与 `code`，调用方取消仍为 `AbortError`。服务销毁时会中止待完成操作并等待它们结束。[包 README](../../packages/experimental/worktree/README.zh.md)拥有配置与 Git 要求。
+`exit_worktree` 工具调用的 `ctx.worktrees.exit(agent)` 找到包含 Session 当前目录的已记录工作树，把 Session 送回创建或进入该工作树时所在的检出；检出目录与分支保留。嵌套的工作树每次退出一层。`ctx.worktrees.remove(agent, { force })` 把 Session 从它创建并在其中工作的工作树送回源检出，再用 `git worktree remove` 删除该检出并保留分支；未指定 `force` 时，有未提交变更的检出以 `WORKTREE_DIRTY` 失败并保留。取消或失败也可能留下部分产物；错误会指出它们的位置。worktree 失败抛出带 `WORKTREE_*` code 的 `WorktreeError`；分配开始后的失败保留被包装错误的 `name` 与 `code`，调用方取消仍为 `AbortError`。服务销毁时会中止待完成操作并等待它们结束。[包 README](../../packages/experimental/worktree/README.zh.md)拥有配置与 Git 要求。
 
 ## 请求与结果
 
-创建请求只选择新名称与本地版本。结果标识创建的检出目录与确切提交；它不会改变 Session 的原始项目或写权限。进入请求给出池内工作树的名称；结果标识检出目录、其中检出的分支，以及 Session 进入前所在的检出。可选的回调会在创建的每个阶段开始之前收到该阶段。恢复会在记录的目录重新检出已删除的检出目录：从它的分支检出；分支也已删除时，从它的基准提交检出。
+创建请求只选择新名称与本地版本。结果标识创建的检出目录与确切提交；它不会改变 Session 的原始项目或写权限。进入请求给出池内工作树的名称；结果标识检出目录、其中检出的分支，以及 Session 进入前所在的检出。可选的回调会在创建的每个阶段开始之前收到该阶段。删除请求只选择是否丢弃未提交的变更。恢复会在记录的目录重新检出已删除的检出目录：从它的分支检出；分支也已删除时，从它的基准提交检出。
 
 ```ts type-equiv
 /** A new checkout from a locally available Git commit, branch, or tag, or from a remote branch fetched first. */
@@ -76,6 +76,14 @@ interface EnteredWorktree {
  * writes the files and, for a creation, enters the checkout.
  */
 type CreateWorktreePhase = 'fetch' | 'prepare' | 'checkout'
+```
+
+```ts type-equiv
+/** Removal of the worktree the calling Session created and works in. */
+interface RemoveWorktreeRequest {
+  /** Discard tracked changes and untracked files; omission keeps a checkout that has them. */
+  force?: boolean
+}
 ```
 
 ```ts type-equiv
@@ -206,6 +214,23 @@ async enter(agent: Agent, request: EnterWorktreeRequest, signal?: AbortSignal): 
  *   checkout no longer exists.
  */
 async exit(agent: Agent, signal?: AbortSignal): Promise<CreatedWorktree | EnteredWorktree>
+
+/**
+ * Return the calling Session from the worktree it created and works in to the source checkout, then remove that
+ * checkout and its registration with `git worktree remove`; the branch and its commits remain. Without `force`, a
+ * checkout with tracked changes or untracked files is kept and the Session stays in it; with `force`, Git discards
+ * them. Commands run under the Session's policy bounded by the source checkout. Other Sessions working in the
+ * checkout are not consulted.
+ * @param agent - caller whose current directory lies in a worktree its log records as created.
+ * @param request - `force` discards uncommitted changes.
+ * @param signal - cancellation of inspection, the directory change, and removal.
+ * @returns the removed worktree; the Session now works in its `repositoryRoot`.
+ * @throws {WorktreeError} `WORKTREE_NOT_ENTERED` when no created worktree contains the current directory,
+ *   `WORKTREE_DIRTY` without `force` when the checkout has uncommitted changes, `WORKTREE_LOCKED` for a locked
+ *   checkout, a command failure, and `WORKTREE_UNAVAILABLE` after service disposal; or the working-directory
+ *   service's error when the source checkout no longer exists.
+ */
+async remove(agent: Agent, request: RemoveWorktreeRequest = {}, signal?: AbortSignal): Promise<CreatedWorktree>
 
 /**
  * Read the archive cleanup of a Session's created checkout; waiting never

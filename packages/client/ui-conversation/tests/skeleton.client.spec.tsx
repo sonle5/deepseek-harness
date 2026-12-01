@@ -34,7 +34,7 @@ import type {
   ComposerBarOwnerProps, ConversationContentInputProps, ConversationContentProps,
   WorkspaceSelectedHandler, WorkspaceSessionAdopter,
   ConversationHeaderLineageOwnerProps, ConversationSessionHeaderSlotProps, ConversationSessionSlotProps, ConversationSlotProps,
-  ConversationViewActionsOwnerProps, ConversationViewsProps, HeroFrameOwnerProps,
+  ConversationViewActionsOwnerProps, ConversationViewsProps, HeroFrameOwnerProps, HeroRunLocationOwnerProps,
 } from '../src/client/contract/slots.ts'
 import type { ViewTab } from '../src/client/contract/views.ts'
 import { createComposerFileIntake } from '../src/client/input/file-intake.ts'
@@ -148,6 +148,8 @@ function mount(
     composerBlock?: { reason: string }
     /** Whether the page's Host is this computer (default true). */
     hostIsLocal?: boolean
+    /** Whether a plugin occupies the run-location seat. */
+    runLocationOccupied?: boolean
     /** Mutable view ledger used by registration-order regressions. */
     viewTabs?: ViewTab[]
     /** Persisted ids of unpinned View tabs. */
@@ -213,6 +215,7 @@ function mount(
   const seatOwners: { key: string; owner: unknown }[] = []
   let pickerOwner: unknown
   const frameOwners: HeroFrameOwnerProps[] = []
+  const runLocationOwners: HeroRunLocationOwnerProps[] = []
   let actionsOwner: ConversationViewActionsOwnerProps | undefined
   const setPinned = vi.fn<(id: string, pinned: boolean) => void>()
   const renderSlot = ((key: string, owner: object, opts?: { only?: string; fallback?: ReactNode; children?: ReactNode }) => {
@@ -221,6 +224,10 @@ function mount(
       seatOwners.push({ key, owner })
     }
     if (key === 'conversation.hero.workspace') { pickerOwner = owner; return null }
+    if (key === 'conversation.hero.runLocation') {
+      runLocationOwners.push(owner as HeroRunLocationOwnerProps)
+      return options.runLocationOccupied === true ? <div data-testid="view-conversation.hero.runLocation" /> : opts?.fallback ?? null
+    }
     if (key === 'conversation.hero.frame') {
       // A hoc slot with no layers renders its content unchanged.
       frameOwners.push(owner as HeroFrameOwnerProps)
@@ -429,6 +436,7 @@ function mount(
     open,
     pickerOwner: () => pickerOwner,
     frameOwner: () => frameOwners.at(-1),
+    runLocationOwners: () => runLocationOwners,
     setPinned,
     actionsOwner: () => {
       if (actionsOwner === undefined) throw new Error('View actions not rendered')
@@ -995,6 +1003,18 @@ describe('ConversationRoot resident composer', () => {
     const remote = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined, hostIsLocal: false })
     expect(within(remote.view.container).getByText('远程主机')).toBeTruthy()
     expect(within(remote.view.container).queryByText('本机')).toBeNull()
+  })
+
+  it('lets an occupant replace the run-location label once a Session exists', () => {
+    const b = mount(sessionSnapshotOf({ blank: true }), [], undefined, { runLocationOccupied: true })
+    expect(b.runLocationOwners()).toContainEqual({ local: true, label: '本机' })
+    expect(within(b.view.container).queryByText('本机')).toBeNull()
+    expect(within(b.view.container).getByTestId('view-conversation.hero.runLocation').nextElementSibling)
+      .toBe(b.view.getByRole('button', { name: '选择工作区' }))
+
+    const cold = mount(sessionSnapshotOf(), [], undefined, { sessionId: undefined, runLocationOccupied: true })
+    expect(cold.slotCalls).not.toContain('conversation.hero.runLocation')
+    expect(within(cold.view.container).getByText('本机')).toBeTruthy()
   })
 
   it('seats the New Session options after the agent-preset chip, and only for a Session', () => {

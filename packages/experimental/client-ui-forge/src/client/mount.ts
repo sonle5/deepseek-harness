@@ -7,11 +7,13 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import { IconTrashOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-experimental-client-ui-forge/remote'
@@ -48,10 +50,16 @@ import type { SessionListInjected } from './session-list.ts'
 import { SessionHoverForge } from './SessionHoverForge.tsx'
 import { SessionRowForge } from './SessionRowForge.tsx'
 import {
-  createNoticeSource, createPanelSource, createStreamSource, foldStates, pageVisibility, type PanelSource, type PanelStream,
+  createNoticeSource, createPanelSource, createStreamSource, createValueSource, foldStates, pageVisibility,
+  type PanelSource, type PanelStream,
 } from './source.ts'
 import { numberOf, type ChangeRequestEntry } from './status.ts'
+import {
+  RemoveWorktreeConfirmation, type RemoveWorktreeConfirmationInjected, type RemoveWorktreeOutcome, type RemoveWorktreeRequest,
+} from './RemoveWorktreeConfirmation.tsx'
+import { RunLocationPicker, type RunLocationPickerInjected } from './RunLocationPicker.tsx'
 import type { WorktreeRequestResult } from './WorktreeNameDialog.tsx'
+import { WorktreeHeader } from './WorktreeHeader.tsx'
 import { WorktreeProgress, type WorktreeProgressInjected } from './WorktreeProgress.tsx'
 import { WorktreeSettings } from './WorktreeSettings.tsx'
 import { WorktreeSettingsForm, type WorktreeSettings as WorktreeSettingsFields } from './worktree-settings-form.ts'
@@ -446,11 +454,33 @@ function registerUi(ctx: Context): void {
     return {
       hooks: { panel: store.panel.hooks.panel },
       request: async (from, name) => await requestWorktree(sessionId, from, name),
-      cancel: async () => settled(await ctx.remote.forgePanel.cancelWorktree(sessionId), 'toast.worktreeFailed',
-        { 'forgePanel/session-started': 'toast.worktreeStarted' }),
       bases: (query, signal) => ctx.remote.forgePanel.worktreeBases(sessionId, query, signal),
     }
   }
+  const runLocationFace = (sessionId: SessionId): RunLocationPickerInjected => {
+    const store = storesOf(sessionId)
+    return {
+      hooks: { panel: store.panel.hooks.panel },
+      request: async from => await requestWorktree(sessionId, from, null) === 'accepted',
+      cancel: async () => settled(await ctx.remote.forgePanel.cancelWorktree(sessionId), 'toast.worktreeFailed',
+        { 'forgePanel/session-started': 'toast.worktreeStarted' }),
+    }
+  }
+  const removal = createValueSource<RemoveWorktreeRequest | null>(null)
+  ctx.effect(() => () => { removal.set(null) }, 'forge-panel: worktree removal request')
+  const removeWorktree = async (sessionId: SessionId, force: boolean): Promise<RemoveWorktreeOutcome> => {
+    const result = await ctx.remote.forgePanel.removeWorktree(sessionId, force)
+    if (result.ok) {
+      notices.report('toast.worktreeRemoved', { tone: 'success' })
+      return 'removed'
+    }
+    return result.error.code === 'forgePanel/worktree-dirty' ? 'dirty' : { failed: result.error.message }
+  }
+  const removalFace = (): RemoveWorktreeConfirmationInjected => ({
+    hooks: { removal: removal.observable },
+    close: (sessionId) => { if (removal.observable.getSnapshot()?.sessionId === sessionId) removal.set(null) },
+    remove: removeWorktree,
+  })
   ctx.slots.inject('conversation.session.panel.section', function* () {
     yield ctx.slots.register({
       name: 'conversation.session.panel.section',
@@ -501,9 +531,36 @@ function registerUi(ctx: Context): void {
   ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register({
     name: 'sidebar.right.pane.tab.title', key: CHANGES_ID, locale: NS,
   }, ChangesTabTitle))
+  ctx.slots.inject('conversation.hero.runLocation', () => ctx.slots.register({
+    name: 'conversation.hero.runLocation', locale: NS, inject: runLocationFace,
+  }, RunLocationPicker))
   ctx.slots.inject('conversation.hero.options', () => ctx.slots.register({
     name: 'conversation.hero.options', id: 'forge-panel.worktree', locale: NS, inject: worktreeFace,
   }, WorktreeToggle))
+  ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
+    // Static Session context, after the agent-preset label (-10).
+    name: 'conversation.session.header.actions', id: 'forge-panel.worktree', order: -5, locale: NS,
+  }, WorktreeHeader))
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'forge-panel.remove-worktree', locale: NS, inject: removalFace,
+  }, RemoveWorktreeConfirmation))
+  ctx.inject(['contextMenus'], (menus) => {
+    menus.slots.inject('contextMenu.icon', () => menus.slots.register({
+      name: 'contextMenu.icon', key: 'forge-panel.remove-worktree',
+    }, IconTrashOutlineRegular))
+    // The directory menu of the worktree a Session works in, after the file manager and copy rows (100).
+    menus.effect(() => menus.contextMenus.register({
+      id: 'forge-panel.remove-worktree', target: 'directory', order: 200,
+      resolve: ({ sessionId, path }) => {
+        const worktree = ctx.sessions.list.getSnapshot().byId[sessionId]?.projectionValues?.forgeWorktree ?? null
+        if (worktree === null || worktree.path !== path) return []
+        return [{
+          id: 'remove', label: t('menu.removeWorktree'), icon: { key: 'forge-panel.remove-worktree' }, danger: true, separatorBefore: true,
+          run: () => { removal.set({ sessionId, branch: worktree.branch, path: worktree.path }) },
+        }]
+      },
+    }), 'forge-panel: remove worktree menu')
+  })
   ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
     name: 'conversation.input.dock', id: 'forge-panel.worktree', order: 5, locale: NS, inject: progressFace,
   }, WorktreeProgress))

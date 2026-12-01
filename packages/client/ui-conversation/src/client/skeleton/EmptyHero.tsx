@@ -63,14 +63,16 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
 
 /**
  * Static run-location label: whether the New Session's tasks run on this computer or on a
- * remote Host. Informational only; the workspace chip after it chooses the project.
+ * remote Host. Informational only; the workspace chip after it chooses the project. The
+ * `conversation.hero.runLocation` occupant replaces it once a Session exists.
  * @param props.local - whether the Host is this computer.
+ * @param props.label - localized run location.
  * @returns the label element.
  */
-export function RunLocationChip({ local, t }: { local: boolean; t: HeroTranslate }) {
+export function RunLocationChip({ local, label }: { local: boolean; label: string }) {
   return (
     <span className={css.runLocation} data-run-location={local ? 'local' : 'remote'}>
-      {t(local ? 'hero.runLocal' : 'hero.runRemote')}
+      {label}
     </span>
   )
 }

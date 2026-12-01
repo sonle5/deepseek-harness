@@ -1959,6 +1959,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'session', description: 'Session with a created worktree.' }, { name: 'signal', description: 'request cancellation.' }],
         throws: ['`forgePanel/no-worktree` without a created worktree; `forgePanel/session-busy` while the Session\'s Agent is not loaded or has other work; the working-directory service\'s error when the source checkout no longer exists.'],
       },
+      {
+        signature: '@Remote async removeWorktree(session: Session, force: boolean, signal: AbortSignal): Promise<void>',
+        description: 'Move a Session from the worktree it created and works in to the source checkout, then delete the worktree\'s directory; its branch and commits remain. Without `force`, a worktree with uncommitted changes or untracked files is kept and the Session stays in it. Runs as Agent maintenance.',
+        parameters: [{ name: 'session', description: 'Session that works in its created worktree.' }, { name: 'force', description: 'discard uncommitted changes and untracked files.' }, { name: 'signal', description: 'request cancellation, which aborts the removal.' }],
+        throws: ['`forgePanel/no-worktree` without a created worktree; `forgePanel/worktrees-unavailable` without a worktree service; `forgePanel/session-busy` while the Session\'s Agent is not loaded or has other work; `forgePanel/worktree-dirty` without `force` when the worktree has uncommitted changes; `forgePanel/remove-failed` when the Session does not work in the worktree or Git fails.'],
+      },
     ],
   },
   {
@@ -5544,6 +5550,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'agent', description: 'caller whose current directory lies in a recorded worktree.' }, { name: 'signal', description: 'cancellation of directory validation and of the working-directory change.' }],
         returns: 'the worktree the Session left; the Session now works in its `repositoryRoot`.',
         throws: ['{WorktreeError} `WORKTREE_NOT_ENTERED` when no recorded worktree contains the current directory and `WORKTREE_UNAVAILABLE` after service disposal, or the working-directory service\'s error when the source checkout no longer exists.'],
+      },
+      {
+        signature: 'async remove(agent: Agent, request: RemoveWorktreeRequest = {}, signal?: AbortSignal): Promise<CreatedWorktree>',
+        description: 'Return the calling Session from the worktree it created and works in to the source checkout, then remove that checkout and its registration with `git worktree remove`; the branch and its commits remain. Without `force`, a checkout with tracked changes or untracked files is kept and the Session stays in it; with `force`, Git discards them. Commands run under the Session\'s policy bounded by the source checkout. Other Sessions working in the checkout are not consulted.',
+        parameters: [{ name: 'agent', description: 'caller whose current directory lies in a worktree its log records as created.' }, { name: 'request', description: '`force` discards uncommitted changes.' }, { name: 'signal', description: 'cancellation of inspection, the directory change, and removal.' }],
+        returns: 'the removed worktree; the Session now works in its `repositoryRoot`.',
+        throws: ['{WorktreeError} `WORKTREE_NOT_ENTERED` when no created worktree contains the current directory, `WORKTREE_DIRTY` without `force` when the checkout has uncommitted changes, `WORKTREE_LOCKED` for a locked checkout, a command failure, and `WORKTREE_UNAVAILABLE` after service disposal; or the working-directory service\'s error when the source checkout no longer exists.'],
       },
       {
         signature: 'async cleanupOf(sessionId: SessionId, revision: number | null): Promise<WorktreeCleanup | null>',
@@ -9516,6 +9529,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'RemoteUplinkWindow',
     declaration: 'export interface RemoteUplinkWindow {\n    readonly maxBytes: number;\n    readonly frameOverheadBytes: number;\n}',
+  },
+  {
+    name: 'RemoveWorktreeRequest',
+    declaration: 'export interface RemoveWorktreeRequest {\n    force?: boolean;\n}',
   },
   {
     name: 'RenderedDocumentBytes',

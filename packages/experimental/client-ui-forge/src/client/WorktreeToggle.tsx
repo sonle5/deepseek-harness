@@ -1,4 +1,7 @@
-/** New Session option: start the Session in a new worktree, on a chosen or generated branch, from a local or remote branch. */
+/**
+ * New Session branch option: the current branch, or the base and name of the new worktree's branch once the
+ * run-location picker requests one.
+ */
 
 import { useState, type ReactNode } from 'react'
 import clsx from 'clsx'
@@ -28,11 +31,6 @@ export interface WorktreeToggleInjected {
    * @returns the outcome; a failure other than a refused name is already reported.
    */
   readonly request: (from: string | null, name: string | null) => Promise<WorktreeRequestResult>
-  /**
-   * Withdraw the open request.
-   * @returns whether the Host accepted it.
-   */
-  readonly cancel: () => Promise<boolean>
   /**
    * List the branches a worktree of the Session's checkout can start from whose names contain `query`.
    * @param query - search text; empty for every branch.
@@ -200,8 +198,13 @@ function WorktreeMenu({ from, name, held, bases, choose, nameBranch, t }: {
   )
 }
 
-/** What the option shows for a panel state, or undefined while it stays hidden. */
-function optionOf(state: ForgePanelState | null): {
+/**
+ * What the worktree options show for a panel state: a Git checkout whose Session can still start in a worktree.
+ * @param state - panel state, or null before the first one.
+ * @returns why a worktree cannot be requested, or null when it can, and the checked-out branch and commit;
+ * undefined outside a known Git checkout, once a turn started, or the request settled.
+ */
+export function optionOf(state: ForgePanelState | null): {
   readonly blocker: Exclude<ForgeWorktreeBlocker, 'not-git'> | null
   readonly current: string | null
   readonly commit: string | null
@@ -215,27 +218,24 @@ function optionOf(state: ForgePanelState | null): {
 }
 
 /**
- * Render the worktree option while the Session can still start in a worktree:
- * the current branch, or the base and branch name menu once requested, then the
- * checkbox. The menu searches local branches and each remote's branches and
+ * Render the branch option while the Session can still start in a worktree:
+ * the current branch, or the base and branch name menu once a worktree is
+ * requested. The menu searches local branches and each remote's branches and
  * opens the naming dialog. A blocked request keeps its selected base visible
- * without a menu; the checkbox only withdraws it. Branch details support
- * pointer, touch, and keyboard access. The request stays fixed while the
- * worktree is being created.
- * @param props - panel snapshot hook, request actions, the base listing, and copy.
+ * without a menu. Branch details support pointer, touch, and keyboard access.
+ * The request stays fixed while the worktree is being created.
+ * @param props - panel snapshot hook, the request action, the base listing, and copy.
  * @returns the option, or nothing outside a known Git checkout, once a turn started,
  * the request settled, or no worktree service is mounted.
  */
-export function WorktreeToggle({ usePanel, request, cancel, bases, t }: WorktreeToggleProps): ReactNode {
+export function WorktreeToggle({ usePanel, request, bases, t }: WorktreeToggleProps): ReactNode {
   const state = usePanel(snapshot => snapshot.state)
-  const [pending, setPending] = useState<boolean | null>(null)
   const [naming, setNaming] = useState(false)
   const option = optionOf(state)
   if (state === null || option === undefined) return null
   const held = state.worktree.creation !== null
-  const requested = pending ?? state.worktree.request !== null
+  const requested = state.worktree.request !== null
   const usable = option.blocker === null
-  const disabled = held || pending !== null || (!usable && !requested)
   const currentRef = option.current === null ? null : `${LOCAL_REF_PREFIX}${option.current}`
   const current = option.current ?? (option.commit === null ? t('checkout.detached') : t('worktree.detachedTip', { commit: option.commit }))
   const from = state.worktree.request === null ? currentRef : state.worktree.request.from
@@ -243,10 +243,6 @@ export function WorktreeToggle({ usePanel, request, cancel, bases, t }: Worktree
   const requestedText = name === null ? baseTextOf(from, t) : namedTipOf(name, from, t)
   const branchText = requested ? requestedText : current
   const branchTip = requested || option.current === null ? branchText : t('worktree.currentBranchTip', { branch: option.current })
-  const change = (checked: boolean): void => {
-    setPending(checked)
-    void (checked ? request(currentRef, null) : cancel()).then(() => { setPending(null) })
-  }
   return (
     <span className={css.root} data-forge-worktree="">
       {requested && usable ? (
@@ -261,18 +257,6 @@ export function WorktreeToggle({ usePanel, request, cancel, bases, t }: Worktree
           </button>
         </Tooltip>
       )}
-      <Tooltip label={option.blocker === null ? t('worktree.hint') : t(`worktree.blocked.${option.blocker}`)} side="bottom" delayMs={500}>
-        <label className={css.toggle} data-disabled={disabled ? '' : undefined}>
-          <input
-            type="checkbox"
-            className={css.checkbox}
-            checked={requested}
-            disabled={disabled}
-            onChange={(event) => { change(event.currentTarget.checked) }}
-          />
-          {t('worktree.label')}
-        </label>
-      </Tooltip>
       {naming && requested && (
         <WorktreeNameDialog mode="name" initial={name ?? state.worktree.namePrefix} prefix={state.worktree.namePrefix} from={from}
           named={name !== null} submit={next => request(from, next)} close={() => { setNaming(false) }} t={t} />

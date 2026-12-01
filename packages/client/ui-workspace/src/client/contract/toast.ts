@@ -29,13 +29,15 @@ export type ToastEntryProps<P extends PropsRuntime<'workspace.toast'>> =
   P & PropsLocale<'workspace'> & PropsRenderFactories & InjectFace<{
     display: (notice: P, t: PropsLocale<'workspace'>['t'], dismiss: () => void) => ToastDisplay
   }>
+/** Notices that report an archive and offer its undo. */
+export type ArchiveToastKind = 'archived' | 'stoppedAndArchived' | 'archivedMany'
 /** Archive adapters additionally read the existing viewing store. */
-export interface ArchiveToastInjected extends ToastDisplayInjected<'archived' | 'stoppedAndArchived'> {
+export interface ArchiveToastInjected extends ToastDisplayInjected<ArchiveToastKind> {
   filterAction: (t: PropsLocale<'workspace'>['t'], dismiss: () => void) => NonNullable<ToastDisplay['actions']>[number]
 }
 /** Archive adapter props with its injected action and viewing-state seats. */
 export type ArchiveToastEntryProps =
-  PropsRuntime<'workspace.toast', 'archived' | 'stoppedAndArchived'> & PropsLocale<'workspace'> & PropsRenderFactories
+  PropsRuntime<'workspace.toast', ArchiveToastKind> & PropsLocale<'workspace'> & PropsRenderFactories
   & PropsStore<WorkspaceViewStoreHandle> & InjectFace<ArchiveToastInjected>
 
 /** Complete props of the shared Workspace Toast Factory. */

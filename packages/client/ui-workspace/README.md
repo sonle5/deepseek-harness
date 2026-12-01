@@ -102,7 +102,9 @@ Grouped and flat Session rows show a clock mark when the Session has active sche
 
 Workspace headers share one `workspace` context-menu target, declared by this package, between right-click and the ellipsis. Rename and Delete use the existing confirmation dialogs and recheck Workspace existence and access before opening; native directory reveal is contributed by [ui-open-in-app](../ui-open-in-app/README.md). The menu remains available for native and plugin actions when mutation permissions are absent. Opening it changes neither expansion nor Session selection.
 
-Session rows share their existing action contributions between right-click and the ellipsis trigger through [ui-context-menu](../ui-context-menu/README.md). The captured Session stays the target without changing selection; `sidebar.workspaces.session.menu.item` remains the component extension position. The shipped groups are Pin, Rename, Fork; Copy session ID, Copy link in Desktop, and the optional native directory reveal; then Archive, with separators before Copy session ID and Archive.
+The Workspace menu also offers **Pin project**, **Mark all as read**, and **Archive chats**. Pinned Workspaces appear above unpinned ones, and both groups keep the Host order; pinned rows show the pin marker at rest, and dragging reorders a Workspace only among Workspaces with the same pin state. The pin is saved in this browser's viewing state, needs no Host permission, and is removed when the Workspace is deleted. **Mark all as read** marks each unread chat listed in the Workspace as read. **Archive chats** opens a confirmation that states how many idle, unarchived chats it captured; running chats are excluded, and a chat that starts running before confirmation is skipped. Archiving runs one chat at a time and raises one notice with a single undo for every archived chat. Both batch actions count only the Workspace's own non-blank, non-subagent chats that grant the action; they are hidden when no listed chat grants it and disabled when none qualifies.
+
+Session rows share their existing action contributions between right-click and the ellipsis trigger through [ui-context-menu](../ui-context-menu/README.md). The captured Session stays the target without changing selection; `sidebar.workspaces.session.menu.item` remains the component extension position. The shipped groups are Pin, Rename, Fork; Copy session ID and the optional native directory reveal; then Archive, with separators before Copy session ID and Archive.
 
 -----
 
@@ -314,6 +316,7 @@ These limits cover search, navigation, archival, and folder selection.
 - **Rows show no branch or pull request status** — neither the Session tree nor Recents reads a Session's Git branch or pull request, so rows carry no such indicator.
 - **Pending user interaction is not aggregated into collapsed groups** — a waiting row inside a collapsed group lights no group-header indicator and becomes visible only after that group is expanded.
 - **Tree keyboard navigation is incomplete** — Workspace and search-result rows do not accept Tab focus, and the browser tree does not implement arrow-key navigation.
+- **Project pins are per browser** — Workspace pins live in the browser's viewing state, so another browser or device shows its own pins.
 - **Native folder selection depends on the local Host carrier** — under the `-native` composition, in-process or remote browser deployments cannot open a local operating-system dialog; remote-capable picking is the `-browse` composition's in-app flow.
 - **Custom sections are browser-local** — sections and their members persist in the browser's view state, not on the Host, so another browser or device does not see them.
 

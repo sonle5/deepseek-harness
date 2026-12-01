@@ -280,6 +280,17 @@
   margin-inline-end: -1px;
 }
 
+.pinIndicator {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  color: var(--dsw-alias-label-caption);
+}
+
 /* Archived rows stay in place but read as inactive: titles drop to
    the caption label step (one step above dimmed, which reads as too faint
    over the sidebar fill). Archived search rows drop their meta line to the
@@ -313,6 +324,15 @@
   .searchResultRow:hover .rowActions {
     display: inline-flex;
   }
+
+  /* The hover actions take the pinned marker's place. */
+  .projectRow:hover .pinIndicator {
+    display: none;
+  }
+}
+
+.projectRow.menuOpen .pinIndicator {
+  display: none;
 }
 
 .projectRow.menuOpen .rowActions {

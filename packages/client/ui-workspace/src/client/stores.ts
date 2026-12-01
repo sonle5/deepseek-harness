@@ -46,6 +46,8 @@ type WorkspaceViewState = {
    * omitted in pre-Pinned-section v5 snapshots and read as empty.
    */
   pinnedSessionOrder?: string[]
+  /** Workspaces listed before the others in Host order; omitted in pre-pin v5 snapshots and read as none. */
+  pinnedWorkspaceIds?: string[]
 }
 
 /**
@@ -79,6 +81,7 @@ type WorkspaceViewActions = {
   renameSection: (draft: WorkspaceViewState, sectionId: string, name: string) => void
   deleteSection: (draft: WorkspaceViewState, sectionId: string) => void
   moveToSection: (draft: WorkspaceViewState, memberKey: string, sectionId: string | null) => void
+  setWorkspacePinned: (draft: WorkspaceViewState, workspaceId: string, pinned: boolean) => void
 }
 
 /** Copy read-only projections into the persisted mutable store representation. */
@@ -101,6 +104,7 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
       sessionOrderByAccount: {},
       archivedFilter: 'default',
       recentsCollapsed: false,
+      pinnedWorkspaceIds: [],
     }),
     persist: 'dsh.workspace.view.v5',
     actions: {
@@ -119,6 +123,7 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
         d.sessionOrderByAccount = Object.fromEntries(
           Object.entries(d.sessionOrderByAccount).filter(([key]) => retained.has(key)),
         )
+        d.pinnedWorkspaceIds = (d.pinnedWorkspaceIds ?? []).filter(key => retained.has(key))
         delete (d as WorkspaceViewState & { sessionUpdatedAtByAccount?: unknown }).sessionUpdatedAtByAccount
       },
       syncSessionOrders: (d, orders) => {
@@ -161,6 +166,10 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
         } else if (d.customSections?.some(section => section.id === sectionId) === true) {
           d.sectionMembers = { ...d.sectionMembers, [memberKey]: sectionId }
         }
+      },
+      setWorkspacePinned: (d, workspaceId: string, pinned: boolean) => {
+        const others = (d.pinnedWorkspaceIds ?? []).filter(id => id !== workspaceId)
+        d.pinnedWorkspaceIds = pinned ? [...others, workspaceId] : others
       },
     },
   })

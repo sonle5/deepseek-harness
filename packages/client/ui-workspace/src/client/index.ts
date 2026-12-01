@@ -360,6 +360,72 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     resolve: ({ workspaceId, displayTitle }) => ctx.remoteAccess.source('workspace', workspaceId, 'workspace/rename').getSnapshot()
       ? [{ id: 'rename', label: ctx.locale.bind(NS)('rename'), icon: { key: 'workspace.rename' }, run: () => { requestWorkspaceAction(workspaceId, displayTitle, 'rename') } }] : [],
   }), 'workspace: rename menu action')
+  // The Workspace's own listed chats; nested Workspaces keep theirs and archived chats are excluded.
+  const projectSessions = (workspaceId: WorkspaceId): SessionId[] => {
+    const { items, archivedSessionIds } = workspaces.list.getSnapshot()
+    const { byId } = sessions.list.getSnapshot()
+    return (items.find(row => row.workspaceId === workspaceId)?.sessionIds ?? []).filter((sessionId) => {
+      const row = byId[sessionId]
+      return row !== undefined && !row.blank && row.origin !== 'subagent' && !archivedSessionIds.includes(sessionId)
+    })
+  }
+  const permitted = (sessionIds: readonly SessionId[], action: RemoteEndpoint): SessionId[] =>
+    sessionIds.filter(sessionId => ctx.remoteAccess.source('session', sessionId, action).getSnapshot())
+  const archivableSessions = (workspaceId: WorkspaceId): SessionId[] => {
+    const statuses = ctx.uiSession.sessionStatus.getSnapshot()
+    const { byId } = sessions.list.getSnapshot()
+    return permitted(projectSessions(workspaceId), 'workspace/archiveSession')
+      .filter(sessionId => !(statuses.get(sessionId)?.running ?? byId[sessionId]?.running))
+  }
+  const unreadSessions = (workspaceId: WorkspaceId): SessionId[] => {
+    const statuses = ctx.uiSession.sessionStatus.getSnapshot()
+    return permitted(projectSessions(workspaceId), 'sessionStatus/mark')
+      .filter(sessionId => statuses.get(sessionId)?.completionUnread === true)
+  }
+  // A batch action appears while at least one listed chat grants it, and is disabled while none qualifies.
+  const batchOffered = (workspaceId: WorkspaceId, action: RemoteEndpoint): boolean =>
+    permitted(projectSessions(workspaceId), action).length > 0
+  const projectSources = (workspaceId: WorkspaceId, action: RemoteEndpoint) => [
+    workspaces.list, sessions.list, ctx.uiSession.sessionStatus, ctx.locale,
+    ...projectSessions(workspaceId).map(sessionId => ctx.remoteAccess.source('session', sessionId, action)),
+  ]
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'workspace.pin', target: 'workspace', order: 50,
+    observe: () => [viewInstance, ctx.locale],
+    resolve: ({ workspaceId }) => {
+      const pinned = viewInstance.getSnapshot().pinnedWorkspaceIds?.includes(workspaceId) === true
+      return [{
+        id: 'pin', label: ctx.locale.bind(NS)(pinned ? 'menu.unpinWorkspace' : 'menu.pinWorkspace'),
+        icon: { key: pinned ? 'workspace.unpin' : 'workspace.pin' },
+        run: () => { viewInstance.actions.setWorkspacePinned(workspaceId, !pinned) },
+      }]
+    },
+  }), 'workspace: pin menu action')
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'workspace.read-state', target: 'workspace', order: 255,
+    observe: ({ workspaceId }) => [...projectSources(workspaceId, 'sessionStatus/mark'), ctx.uiSession.sessionStatus.readingReady],
+    resolve: ({ workspaceId }) => batchOffered(workspaceId, 'sessionStatus/mark') ? [{
+      id: 'mark-read', label: ctx.locale.bind(NS)('menu.markWorkspaceRead'), icon: { key: 'workspace.markRead' },
+      disabled: unreadSessions(workspaceId).length === 0 || !ctx.uiSession.sessionStatus.readingReady.getSnapshot(),
+      run: () => {
+        // One notice covers every failed write in the batch.
+        void Promise.allSettled(unreadSessions(workspaceId).map(id => ctx.uiSession.sessionStatus.mark(id, false)))
+          .then((results) => { if (results.some(result => result.status === 'rejected')) notify({ kind: 'readingFailed' }) })
+      },
+    }] : [],
+  }), 'workspace: mark all read menu action')
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'workspace.archive-sessions', target: 'workspace', order: 260,
+    observe: ({ workspaceId }) => projectSources(workspaceId, 'workspace/archiveSession'),
+    resolve: ({ workspaceId, displayTitle }) => batchOffered(workspaceId, 'workspace/archiveSession') ? [{
+      id: 'archive-sessions', label: ctx.locale.bind(NS)('menu.archiveWorkspaceSessions'), icon: { key: 'workspace.archive' },
+      disabled: archivableSessions(workspaceId).length === 0,
+      run: () => {
+        const sessionIds = archivableSessions(workspaceId)
+        if (sessionIds.length > 0) workspaceActionRequest.set({ action: 'archiveSessions', workspaceId, displayTitle, sessionIds })
+      },
+    }] : [],
+  }), 'workspace: archive chats menu action')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'workspace.delete', target: 'workspace', order: 300,
     resolve: ({ workspaceId, displayTitle }) => ctx.remoteAccess.source('workspace', workspaceId, 'workspace/delete').getSnapshot()
@@ -386,6 +452,23 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       await workspaces.insertBefore(workspaceId, beforeWorkspaceId)
     },
     unarchiveSession: async (sessionId) => { await uiWorkspace.unarchiveSession(sessionId) },
+    archiveSessions: async (sessionIds) => {
+      const archived: SessionId[] = []
+      let failure: Promise<void> | undefined
+      // Sequential: each archive is one queued Host write, and a chat that started running is skipped.
+      for (const sessionId of sessionIds) {
+        const attempt = uiWorkspace.archiveSession(sessionId)
+        try {
+          await attempt
+          archived.push(sessionId)
+        } catch (error: unknown) {
+          if (activeSessionRefusal(error) === undefined) failure ??= attempt
+        }
+      }
+      if (archived.length > 0) notify({ kind: 'archivedMany', sessionIds: archived })
+      // The first other refusal rejects the batch after its notice.
+      await failure
+    },
     createWorkspace: input => workspaces.create(input),
     requestSearch: shortcutControls.search,
     requestAddWorkspace: shortcutControls.add,

@@ -382,11 +382,11 @@ describe('ui-workspace apply', () => {
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'readingFailed',
       'sessionIdCopied', 'sessionIdCopyFailed', 'threadLinkCopied', 'threadLinkNotFound', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
-      'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
+      'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived', 'archivedMany',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {
       expect(registration.locale).toBe('workspace')
-      expect(registration.store).toBe(['archived', 'stoppedAndArchived'].includes(String(registration.options.key)) ? browser.store : undefined)
+      expect(registration.store).toBe(['archived', 'stoppedAndArchived', 'archivedMany'].includes(String(registration.options.key)) ? browser.store : undefined)
     }
     for (const registration of [...b.slots.entries(MENU_ITEM), ...b.slots.entries(ROW_ACTION), ...b.slots.entries('shell.overlay')]) {
       if (registration === rowToastEntry) continue
@@ -1118,7 +1118,7 @@ it('captures Workspace menu requests, rechecks mutable access, and withdraws reg
   const menu = b.ctx.contextMenus.resolve(target)
   await menu.ready
   expect(menu.source.getSnapshot().map(item => item.id))
-    .toEqual(['workspace.rename/rename', 'workspace.section/move', 'workspace.delete/delete'])
+    .toEqual(['workspace.pin/pin', 'workspace.rename/rename', 'workspace.section/move', 'workspace.delete/delete'])
   menu.select('workspace.rename/rename')
   expect(browser.hooks.workspaceActionRequest.getSnapshot()).toEqual({ action: 'rename', workspaceId: 'alpha', displayTitle: 'Alpha', storedTitle: 'alpha' })
   browser.settleWorkspaceAction()
@@ -1218,4 +1218,91 @@ it('moves Sessions and Workspaces between sections from their menus and edits a 
   await pending.ready
   await fiber.dispose()
   expect(pending.source.getSnapshot()).toEqual([])
+})
+
+it('pins projects in the viewing store, marks the project read, and archives its idle chats after a counted confirmation', async () => {
+  const b = await bench()
+  b.setWorkspaces(workspaceState([workspace('alpha', ['idle', 'unread', 'busy', 'gone', 'blank', 'child', 'denied']), workspace('beta', [])], [sid('gone')]))
+  b.setSessions(sessionState([
+    summary('idle', 1), summary('unread', 2), summary('busy', 3), summary('gone', 4),
+    { ...summary('blank', 5), blank: true }, { ...summary('child', 6), origin: 'subagent' }, summary('denied', 7),
+  ]))
+  const running = { running: true, pendingInteraction: undefined, completionUnread: false, completionFailed: false }
+  const unread = { running: false, pendingInteraction: undefined, completionUnread: true, completionFailed: false }
+  b.status.table.set(new Map([[sid('busy'), running], [sid('unread'), unread], [sid('denied'), unread]]))
+  const denied = createSnapshotStore(false)
+  b.accessSource.mockImplementation((_kind, id) => id === 'denied' ? denied : ALLOWED)
+  declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+  await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+  const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
+  const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+  const view = viewInstance(b.slots)
+  const menuFor = async (id: string) => {
+    const menu = b.ctx.contextMenus.resolve({ kind: 'workspace', value: { workspaceId: id as WorkspaceId, path: `/projects/${id}`, displayTitle: id.toUpperCase() } })
+    await menu.ready
+    return menu
+  }
+
+  // Pin toggles the browser-persisted project pin.
+  let menu = await menuFor('alpha')
+  expect(menu.source.getSnapshot().find(item => item.id === 'workspace.pin/pin')?.label).toBe('置顶工作区')
+  menu.select('workspace.pin/pin')
+  expect(view.getSnapshot().pinnedWorkspaceIds).toEqual(['alpha'])
+  menu = await menuFor('alpha')
+  expect(menu.source.getSnapshot().find(item => item.id === 'workspace.pin/pin')?.label).toBe('取消置顶工作区')
+  menu.select('workspace.pin/pin')
+  expect(view.getSnapshot().pinnedWorkspaceIds).toEqual([])
+
+  // A project without a permitted chat offers neither batch action.
+  const empty = await menuFor('beta')
+  expect(empty.source.getSnapshot().map(item => item.id))
+    .toEqual(['workspace.pin/pin', 'workspace.rename/rename', 'workspace.section/move', 'workspace.delete/delete'])
+
+  // Mark all as read clears every permitted unread chat; one failed write raises one notice.
+  b.status.mark.mockResolvedValue(undefined)
+  menu = await menuFor('alpha')
+  menu.select('workspace.read-state/mark-read')
+  await settled()
+  expect(b.status.mark.mock.calls).toEqual([['unread', false]])
+  expect(toast.hooks.toast.getSnapshot()).toBeNull()
+  b.status.mark.mockRejectedValueOnce(new Error('offline'))
+  menu = await menuFor('alpha')
+  menu.select('workspace.read-state/mark-read')
+  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()?.kind).toBe('readingFailed') })
+  toast.dismissToast()
+  // Reading state that is not synchronized disables the action.
+  b.status.readingReady.set(false)
+  menu = await menuFor('alpha')
+  expect(menu.source.getSnapshot().find(item => item.id === 'workspace.read-state/mark-read')?.disabled).toBe(true)
+
+  // Archive chats captures the idle, unarchived, permitted chats and asks before archiving.
+  menu.select('workspace.archive-sessions/archive-sessions')
+  expect(browser.hooks.workspaceActionRequest.getSnapshot())
+    .toEqual({ action: 'archiveSessions', workspaceId: 'alpha', displayTitle: 'ALPHA', sessionIds: ['idle', 'unread'] })
+  browser.settleWorkspaceAction()
+  // A chat that starts running in the meantime is skipped; other refusals reject after the rest are archived.
+  const refusal = Object.assign(new Error('active'), {
+    name: 'WorkspaceArchiveError', rpcError: new RemoteError('workspace/session-active', 'active', { sessionId: sid('idle'), activity: [] }),
+  })
+  const archiveSession = vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockRejectedValueOnce(refusal).mockResolvedValue(undefined)
+  await browser.archiveSessions([sid('idle'), sid('unread')])
+  expect(archiveSession.mock.calls).toEqual([['idle'], ['unread']])
+  expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedMany', sessionIds: ['unread'], seq: 2 })
+  const failure = new Error('disk full')
+  archiveSession.mockRejectedValueOnce(failure).mockRejectedValueOnce(new Error('later'))
+  await expect(browser.archiveSessions([sid('idle'), sid('unread')])).rejects.toBe(failure)
+  expect(toast.hooks.toast.getSnapshot()?.seq).toBe(2)
+
+  // The batch notice states the count and undoes every archived chat.
+  const unarchiveSession = vi.spyOn(b.ctx.uiWorkspace, 'unarchiveSession').mockResolvedValue(undefined)
+  const archivedMany = faceOf(b.slots.entries('workspace.toast').find(row => row.options.key === 'archivedMany')!) as ArchiveToastInjected
+  const t = b.locale.bind('workspace')
+  const one = archivedMany.display({ kind: 'archivedMany', sessionIds: [sid('a')], seq: 3 }, t, toast.dismissToast)
+  const two = archivedMany.display({ kind: 'archivedMany', sessionIds: [sid('a'), sid('b')], seq: 4 }, t, toast.dismissToast)
+  b.locale.setLocale('en')
+  expect(archivedMany.display({ kind: 'archivedMany', sessionIds: [sid('a')], seq: 3 }, t, toast.dismissToast).text).toBe('1 chat archived. You can ')
+  expect(archivedMany.display({ kind: 'archivedMany', sessionIds: [sid('a'), sid('b')], seq: 4 }, t, toast.dismissToast).text).toBe('2 chats archived. You can ')
+  expect(one.tone).toBe('success')
+  two.actions![0]!.onClick()
+  expect(unarchiveSession.mock.calls).toEqual([['a'], ['b']])
 })

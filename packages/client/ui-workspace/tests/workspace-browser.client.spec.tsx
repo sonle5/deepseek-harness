@@ -180,6 +180,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
     notifyArchivedNotOpenable: vi.fn(),
     renameWorkspace: vi.fn(async () => {}),
     deleteWorkspace: vi.fn(async () => {}),
+    archiveSessions: vi.fn(async () => {}),
     unarchiveSession: vi.fn(async () => {}),
     insertWorkspaceBefore: vi.fn(async () => {}),
     createWorkspace: vi.fn(async () => workspace('created', [])),
@@ -191,7 +192,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
     ...overrides,
   }
   const view = render(<Sidebar {...props} />)
-  return { view, props, store, controls, sectionRequest, openDialog: (workspaceId: WorkspaceId, displayTitle: string, action: 'rename' | 'delete') => {
+  return { view, props, store, controls, sectionRequest, request, openDialog: (workspaceId: WorkspaceId, displayTitle: string, action: 'rename' | 'delete') => {
     const storedTitle = props.useWorkspaces(state => state.items.find(row => row.workspaceId === workspaceId)?.title ?? displayTitle)
     act(() => { request.set({ action, workspaceId, displayTitle, storedTitle }) })
   } }
@@ -558,6 +559,8 @@ describe('WorkspaceBrowser', () => {
         useWorkspaces: hook(workspaceState([workspace('alpha', ['alive', 'gone'])], [sid('gone')])),
       })
       expect(b.store.getSnapshot().archivedFilter).toBeUndefined()
+      // The ready baseline's pruning writes the empty pin list a pre-pin blob lacks.
+      expect(b.store.getSnapshot().pinnedWorkspaceIds).toEqual([])
       expect(screen.getByText('alive')).toBeTruthy()
       expect(screen.queryByText('gone')).toBeNull()
       fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
@@ -569,6 +572,47 @@ describe('WorkspaceBrowser', () => {
       if (previous === null) localStorage.removeItem(key)
       else localStorage.setItem(key, previous)
     }
+  })
+
+  it('pins a project from a persisted v5 view written before project pins', () => {
+    const key = 'dsh.workspace.view.v5'
+    const previous = localStorage.getItem(key)
+    try {
+      localStorage.setItem(key, JSON.stringify({ groupBy: 'workspace', orderBy: 'manual', groupExpansion: {}, sessionOrderByAccount: {} }))
+      const store = createWorkspaceViewStore().create()
+      expect(store.getSnapshot().pinnedWorkspaceIds).toBeUndefined()
+      store.actions.setWorkspacePinned('alpha', true)
+      expect(store.getSnapshot().pinnedWorkspaceIds).toEqual(['alpha'])
+    } finally {
+      if (previous === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, previous)
+    }
+  })
+
+  it('reorders a project only among projects with the same pin state', () => {
+    const insertWorkspaceBefore = vi.fn(async () => {})
+    const b = mount({
+      useWorkspaces: hook(workspaceState([workspace('alpha', [], 'Alpha'), workspace('beta', [], 'Beta'), workspace('gamma', [], 'Gamma')])),
+      insertWorkspaceBefore,
+    })
+    act(() => { b.store.actions.setWorkspacePinned('gamma', true) })
+    const row = (name: string) => screen.getAllByRole('treeitem').find(item => item.textContent === name) as HTMLElement
+    const section = (name: string) => {
+      let element = row(name).parentElement as HTMLElement
+      while (element.parentElement?.getAttribute('role') !== 'tree') element = element.parentElement as HTMLElement
+      element.getBoundingClientRect = () => ({
+        top: 0, bottom: 20, left: 0, right: 200, width: 200, height: 20, x: 0, y: 0, toJSON: () => ({}),
+      })
+      return element
+    }
+    // Alpha is unpinned: the pinned Gamma section ends the drag without a reorder.
+    fireEvent.dragStart(row('Alpha'), { dataTransfer: dragData() })
+    fireDrag(section('Gamma'), 'drop', 1)
+    expect(insertWorkspaceBefore).not.toHaveBeenCalled()
+    // Dropping after the last unpinned row moves Alpha to the Host list end.
+    fireEvent.dragStart(row('Alpha'), { dataTransfer: dragData() })
+    fireDrag(section('Beta'), 'drop', 19)
+    expect(insertWorkspaceBefore).toHaveBeenCalledWith(wid('alpha'), undefined)
   })
 
   it('renders the grouped tree by default and switches to the flat list via Group by', () => {
@@ -3026,6 +3070,56 @@ describe('WorkspaceBrowser', () => {
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('denied') })
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog', { name: '删除工作区' })).toBeNull()
+  })
+
+  it('lists pinned projects first in Host order and marks them pinned', () => {
+    const b = mount({
+      useWorkspaces: hook(workspaceState([workspace('alpha', [], 'Alpha'), workspace('beta', [], 'Beta'), workspace('gamma', [], 'Gamma')])),
+    })
+    const projects = () => screen.getAllByRole('treeitem').map(row => row.textContent)
+    expect(projects()).toEqual(['Alpha', 'Beta', 'Gamma'])
+    expect(screen.queryByLabelText('已置顶')).toBeNull()
+    act(() => { b.store.actions.setWorkspacePinned('gamma', true) })
+    act(() => { b.store.actions.setWorkspacePinned('beta', true) })
+    expect(projects()).toEqual([expect.stringContaining('Beta'), expect.stringContaining('Gamma'), 'Alpha'])
+    expect(screen.getAllByLabelText('已置顶')).toHaveLength(2)
+    act(() => { b.store.actions.setWorkspacePinned('gamma', false) })
+    expect(projects()).toEqual([expect.stringContaining('Beta'), 'Alpha', 'Gamma'])
+  })
+
+  it('confirms Archive chats with the captured count, blocks duplicates, and keeps failures open', async () => {
+    let finish!: (error?: Error) => void
+    const archiveSessions = vi.fn(() => new Promise<void>((resolve, reject) => {
+      finish = (error) => { if (error === undefined) resolve(); else reject(error) }
+    }))
+    const b = mount({ useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two'], 'Alpha')])), archiveSessions })
+    const ask = (sessionIds: string[]) => {
+      act(() => { b.request.set({ action: 'archiveSessions', workspaceId: wid('alpha'), displayTitle: 'Alpha', sessionIds: sessionIds.map(sid) }) })
+    }
+    ask(['one'])
+    expect(screen.getByRole('dialog', { name: '归档对话' }).textContent).toContain('归档“Alpha”中的 1 个对话？')
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog', { name: '归档对话' })).toBeNull()
+    expect(archiveSessions).not.toHaveBeenCalled()
+
+    ask(['one', 'two'])
+    expect(screen.getByRole('dialog', { name: '归档对话' }).textContent).toContain('2 个对话')
+    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: '归档对话' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    expect(archiveSessions).toHaveBeenCalledOnce()
+    expect(archiveSessions).toHaveBeenCalledWith([sid('one'), sid('two')])
+    expect(screen.getByRole('status').textContent).toBe('正在归档对话…')
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+    expect(screen.getByRole('dialog', { name: '归档对话' })).toBeTruthy()
+    await act(async () => { finish(new Error('disk full')) })
+    expect(screen.getByRole('alert').textContent).toBe('disk full')
+    archiveSessions.mockRejectedValueOnce('denied')
+    fireEvent.click(screen.getByRole('button', { name: '归档对话' }))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('denied') })
+    fireEvent.click(screen.getByRole('button', { name: '归档对话' }))
+    await act(async () => { finish() })
+    expect(screen.queryByRole('dialog', { name: '归档对话' })).toBeNull()
   })
 
   it('Cancel, Escape, and Close dismiss deletion without calling the action', () => {

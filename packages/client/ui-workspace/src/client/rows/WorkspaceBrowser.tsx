@@ -57,6 +57,8 @@ const SEARCH_QUERY_MAX_CODE_UNITS = 500
 const SESSION_WATERMARK_BASE = 5
 /** Highest watermark that attention-bearing Sessions raise automatically; Show more and search reveals may exceed it. */
 const SESSION_WATERMARK_AUTO_MAX = 50
+/** Stable empty pin list for view blobs without the field. */
+const EMPTY_IDS: readonly string[] = []
 
 /** Show the blank row plus the first `watermark` non-blank rows, in list order. */
 function watermarkRows(sessions: readonly SessionNode[], watermark: number): {
@@ -456,8 +458,10 @@ type SessionTreeProps = Pick<
   list: SessionListState
   /** Host account home for POSIX hover-path abbreviation. */
   home?: string | undefined
-  /** Workspaces in Host group order with browser-projected Session order. */
+  /** Workspaces in display order (pinned first, then Host order) with browser-projected Session order. */
   workspaces: readonly WorkspaceView[]
+  /** Browser-pinned Workspaces, which show a pinned marker and reorder only among themselves. */
+  pinnedWorkspaceIds: readonly string[]
   /** Browser-projected order for Sessions outside every Workspace. */
   ungroupedSessionIds: readonly SessionId[]
   /** Custom sections in display order with their members; they lead the list. */
@@ -513,7 +517,7 @@ function SessionTree({
   workspaceReady, animationResetKey, usePanelInfo, useSessionAccess, useWorkspaceAccess,
   onSessionRenameRequest,
   renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu,
-  insertWorkspaceBefore,
+  insertWorkspaceBefore, pinnedWorkspaceIds,
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
   revealSessionId, onSessionRevealed, shortcuts, sections, hiddenSessionIds, moveToSection,
@@ -637,7 +641,10 @@ function SessionTree({
     workspaceDropCommitted.current = true
     setWorkspaceDrag(null)
     const owner = parents.get(activeDrag.workspaceId)
-    const siblings = workspaces.filter(workspace => parents.get(workspace.workspaceId) === owner)
+    const pinned = pinnedWorkspaceIds.includes(activeDrag.workspaceId)
+    // Siblings share the parent and the pin partition; the end of either partition is the Host list end.
+    const siblings = workspaces.filter(workspace => parents.get(workspace.workspaceId) === owner
+      && pinnedWorkspaceIds.includes(workspace.workspaceId) === pinned)
     const rowIndex = siblings.findIndex(workspace => workspace.workspaceId === over.id)
     if (rowIndex === -1) return
     const anchor = over.half === 'before' ? over.id : siblings[rowIndex + 1]?.workspaceId
@@ -678,6 +685,7 @@ function SessionTree({
     const workspaceId = group.workspaceId
     const children = childrenByParent.get(group.key) ?? []
     const compatibleDrag = workspaceDrag !== null && parents.get(workspaceDrag.workspaceId) === parents.get(group.key)
+      && pinnedWorkspaceIds.includes(workspaceDrag.workspaceId) === pinnedWorkspaceIds.includes(group.key)
     const watermark = sessionWatermarks[group.key] ?? SESSION_WATERMARK_BASE
     const collapsed = watermarkRows(group.sessions, baselines.get(group.key) ?? SESSION_WATERMARK_BASE)
     const visible = watermarkRows(group.sessions, watermark)
@@ -760,6 +768,7 @@ function SessionTree({
         <ProjectRowItem
           newShortcut={shortcuts.find(row => row.id === 'session.new')}
           group={group}
+          pinned={workspaceId !== undefined && pinnedWorkspaceIds.includes(workspaceId)}
           renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu} useContextMenuTarget={useContextMenuTarget}
           useWorkspaceAccess={useWorkspaceAccess}
           containsCurrentDescendant={currentAncestors.has(group.key)}
@@ -1273,6 +1282,7 @@ export function WorkspaceBrowser({
   renameWorkspace, useWorkspaceActionRequest, settleWorkspaceAction,
   useSectionActionRequest, requestSectionAction, settleSectionAction,
   deleteWorkspace,
+  archiveSessions,
   insertWorkspaceBefore,
   unarchiveSession,
   createWorkspace,
@@ -1346,6 +1356,8 @@ export function WorkspaceBrowser({
   const sectionMembers = useStore(s => s.sectionMembers ?? NO_SECTION_MEMBERS)
   // View blobs written before the Pinned section existed rehydrate without the field; they read as empty.
   const pinnedSessionOrder = useStore(s => s.pinnedSessionOrder)
+  // View blobs written before project pins existed rehydrate without the field; they read as none pinned.
+  const pinnedWorkspaceIds = useStore(s => s.pinnedWorkspaceIds ?? EMPTY_IDS)
   // Archived sessions are not openable: the row stays visible under the
   // filter but a click explains instead of navigating.
   const guardedOpen = (sessionId: SessionId): void => {
@@ -1385,7 +1397,11 @@ export function WorkspaceBrowser({
     () => new Set(pinnedSectionIds(list, orderedPinnedSessionIds, rowState)),
     [list, orderedPinnedSessionIds, rowState],
   )
-  const orderedWorkspaces = useMemo(() => workspaces.map((workspace) => {
+  // Pinned projects lead; both partitions keep the Host order, so a drag inside one maps onto Host positions.
+  const orderedWorkspaces = useMemo(() => [
+    ...workspaces.filter(workspace => pinnedWorkspaceIds.includes(workspace.workspaceId)),
+    ...workspaces.filter(workspace => !pinnedWorkspaceIds.includes(workspace.workspaceId)),
+  ].map((workspace) => {
     const memberIds = workspace.sessionIds
     const baseOrder = orderBy !== 'manual'
       ? timeOrder(memberIds, list.byId)
@@ -1397,7 +1413,7 @@ export function WorkspaceBrowser({
         currentBlank !== undefined && memberIds.includes(currentBlank) ? currentBlank : undefined,
       ),
     }
-  }), [currentBlank, list.byId, orderBy, orderState, sessionOrderByAccount, timeOrder, workspaces])
+  }), [currentBlank, list.byId, orderBy, orderState, pinnedWorkspaceIds, sessionOrderByAccount, timeOrder, workspaces])
   const orderedUngroupedSessionIds = useMemo(() => {
     const baseOrder = orderBy !== 'manual'
       ? timeOrder(ungroupedMemberIds, list.byId)
@@ -1864,6 +1880,7 @@ export function WorkspaceBrowser({
                 startSession={startSession}
                 open={guardedOpen}
                 insertWorkspaceBefore={insertWorkspaceBefore}
+                pinnedWorkspaceIds={pinnedWorkspaceIds}
                 revealSessionId={listRevealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
                 sections={sectionViews}
@@ -1877,6 +1894,7 @@ export function WorkspaceBrowser({
 
       {workspaceActionRequest !== null && <WorkspaceDialogs key={`${workspaceActionRequest.action}/${workspaceActionRequest.workspaceId}`}
         request={workspaceActionRequest} workspaces={workspaces} renameWorkspace={renameWorkspace} deleteWorkspace={deleteWorkspace}
+        archiveSessions={archiveSessions}
         settleWorkspaceAction={settleWorkspaceAction} t={t} />}
       {sectionActionRequest !== null && <SectionDialog
         key={sectionActionRequest.action === 'create' ? 'create' : `${sectionActionRequest.action}/${sectionActionRequest.sectionId}`}

@@ -306,12 +306,13 @@ describe('review actions in a repository', () => {
     const cwd = await repository()
     const ctx = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
-    const spawn = LocalSubprocessRuntime.prototype.spawn
-    vi.spyOn(LocalSubprocessRuntime.prototype, 'spawn').mockImplementation(function (this: LocalSubprocessRuntime, spec) {
+    const spawn = ctx.subprocess.spawn.bind(ctx.subprocess)
+    const spied = vi.spyOn(ctx.subprocess, 'spawn').mockImplementation((spec) => {
       if (spec.argv.includes('update-index')) ctx.emit('session/disposed', session)
-      return spawn.call(this, spec)
+      return spawn(spec)
     })
     expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toBeUndefined()
+    expect(spied.mock.calls.some(([spec]) => spec.argv.includes('update-index'))).toBe(true)
     expect(git(cwd, 'diff', '--cached', '--name-only')).toBe('')
   })
 

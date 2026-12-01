@@ -24,7 +24,7 @@ import type { ArchiveToastEntryProps } from '../src/client/contract/toast.ts'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type {
-  RowToast, RowToastState, SessionArchiveConfirmInjected, SessionArchiveConfirmRequest,
+  RowToast, RowToastState, SessionArchiveConfirmInjected, SessionArchiveConfirmRequest, SessionArchiveConfirmTarget,
   SessionRenameDialogInjected, SessionRenameTarget,
 } from '../src/client/contract/slots.ts'
 import {
@@ -308,7 +308,7 @@ describe('SessionRenameDialog', () => {
 
 describe('SessionArchiveConfirmDialog', () => {
   /** The dialog over a test-owned request source; settling clears the request the way apply does. */
-  function archiveDialog(stopAndArchiveSession: SessionArchiveConfirmInjected['stopAndArchiveSession'], translate = t) {
+  function archiveDialog(stopAndArchiveSessions: SessionArchiveConfirmInjected['stopAndArchiveSessions'], translate = t) {
     const request = createSnapshotStore<SessionArchiveConfirmRequest | null>(null)
     const settleSessionArchive = vi.fn(() => { request.set(null) })
     render(
@@ -317,13 +317,16 @@ describe('SessionArchiveConfirmDialog', () => {
         t={translate}
         useArchiveRequest={bindSnapshotSelector(request)}
         settleSessionArchive={settleSessionArchive}
-        stopAndArchiveSession={stopAndArchiveSession}
+        stopAndArchiveSessions={stopAndArchiveSessions}
       />,
     )
-    const ask = (activity: SessionArchiveConfirmRequest['activity']): void => {
-      act(() => { request.set({ sessionId: sid('one'), displayTitle: 'Busy session', activity }) })
+    const ask = (activity: SessionArchiveConfirmTarget['activity']): void => {
+      act(() => { request.set({ sessions: [{ sessionId: sid('one'), displayTitle: 'Busy session', activity }] }) })
     }
-    return { settleSessionArchive, ask }
+    const askMany = (sessions: SessionArchiveConfirmRequest['sessions']): void => {
+      act(() => { request.set({ sessions }) })
+    }
+    return { settleSessionArchive, ask, askMany }
   }
 
   it('renders nothing until a confirmation is requested', () => {
@@ -333,8 +336,8 @@ describe('SessionArchiveConfirmDialog', () => {
 
   it('names the session and lists every reported family with its items, then stops and archives on confirm', async () => {
     const pending = Promise.withResolvers<undefined>()
-    const stopAndArchiveSession = vi.fn(() => pending.promise)
-    const { settleSessionArchive, ask } = archiveDialog(stopAndArchiveSession)
+    const stopAndArchiveSessions = vi.fn(() => pending.promise)
+    const { settleSessionArchive, ask } = archiveDialog(stopAndArchiveSessions)
     ask([
       { kind: 'turn' },
       { kind: 'subagent', items: [{ id: 'child-1', label: 'reviewer' }, { id: 'child-2' }] },
@@ -351,7 +354,7 @@ describe('SessionArchiveConfirmDialog', () => {
       '1 条定时提醒：check the build',
     ])
     fireEvent.click(screen.getByRole('button', { name: '停止并归档' }))
-    expect(stopAndArchiveSession).toHaveBeenCalledWith(sid('one'))
+    expect(stopAndArchiveSessions).toHaveBeenCalledWith([sid('one')])
     // While the Host call is pending, closing is blocked and the status shows.
     expect(screen.getByRole('status').textContent).toBe('正在停止并归档…')
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
@@ -362,23 +365,23 @@ describe('SessionArchiveConfirmDialog', () => {
   })
 
   it('keeps the dialog open with a rejection surfaced, and Cancel settles without archiving', async () => {
-    const stopAndArchiveSession = vi.fn<SessionArchiveConfirmInjected['stopAndArchiveSession']>()
+    const stopAndArchiveSessions = vi.fn<SessionArchiveConfirmInjected['stopAndArchiveSessions']>()
       .mockRejectedValueOnce(new Error('stop exploded'))
-    const { settleSessionArchive, ask } = archiveDialog(stopAndArchiveSession)
+    const { settleSessionArchive, ask } = archiveDialog(stopAndArchiveSessions)
     ask([{ kind: 'turn' }])
     fireEvent.click(screen.getByRole('button', { name: '停止并归档' }))
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('stop exploded') })
     expect(settleSessionArchive).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(settleSessionArchive).toHaveBeenCalledOnce()
-    expect(stopAndArchiveSession).toHaveBeenCalledOnce()
+    expect(stopAndArchiveSessions).toHaveBeenCalledOnce()
   })
 
   it('ignores Escape while the Host call is pending and reports a non-Error reason as text', async () => {
     const pending = Promise.withResolvers<undefined>()
-    const stopAndArchiveSession = vi.fn<SessionArchiveConfirmInjected['stopAndArchiveSession']>()
+    const stopAndArchiveSessions = vi.fn<SessionArchiveConfirmInjected['stopAndArchiveSessions']>()
       .mockReturnValueOnce(pending.promise)
-    const { settleSessionArchive, ask } = archiveDialog(stopAndArchiveSession)
+    const { settleSessionArchive, ask } = archiveDialog(stopAndArchiveSessions)
     ask([{ kind: 'turn' }])
     fireEvent.click(screen.getByRole('button', { name: '停止并归档' }))
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -387,6 +390,22 @@ describe('SessionArchiveConfirmDialog', () => {
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('plain failure') })
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(settleSessionArchive).toHaveBeenCalledOnce()
+  })
+
+  it('asks once for several refused sessions, listing each title with its work, and stops all of them on confirm', async () => {
+    const stopAndArchiveSessions = vi.fn(async () => {})
+    const { settleSessionArchive, askMany } = archiveDialog(stopAndArchiveSessions, tEn)
+    askMany([
+      { sessionId: sid('one'), displayTitle: 'Busy session', activity: [{ kind: 'turn' }] },
+      { sessionId: sid('two'), displayTitle: 'Build session', activity: [{ kind: 'job', items: [{ id: 'bash-1', label: 'pnpm run build' }] }] },
+    ])
+    const dialog = screen.getByRole('dialog', { name: 'Stop and archive 2 sessions?' })
+    expect(dialog.textContent).toContain('These sessions still have work in progress.')
+    const sessions = [...screen.getByRole('list', { name: 'Work that will be stopped' }).children].map(li => li.textContent)
+    expect(sessions).toEqual(['Busy sessionThe turn in progress', 'Build session1 background job: pnpm run build'])
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and archive' }))
+    expect(stopAndArchiveSessions).toHaveBeenCalledWith([sid('one'), sid('two')])
+    await waitFor(() => { expect(settleSessionArchive).toHaveBeenCalledOnce() })
   })
 
   it('describes a family merged by another provider with the generic line', () => {

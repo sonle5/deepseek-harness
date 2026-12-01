@@ -24,6 +24,7 @@ import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionDragType, WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, RecentSessionNode, SearchResultNode, SessionNode } from '../tree.ts'
+import type { SessionSelectGesture } from '../selection.ts'
 import css from './Rows.module.css'
 
 /** Sidebar-owned layout values needed by row copies mounted outside the sidebar. */
@@ -530,11 +531,14 @@ export function RecentSessionItem({ node, currentId, onOpen, t }: {
  * appears beside the row's own state dot. An archived row keeps the cell blank:
  * neither marker renders there, and its live status stays on the hover card.
  * The row accepts Tab focus and opens with unmodified Enter or Space; descendant controls
- * handle their own activation without opening the row.
+ * handle their own activation without opening the row. With `onSelect`, a Cmd/Ctrl-click
+ * toggles the row in the multi-selection and a Shift-click selects a range instead of opening it.
  * @param props.node - derived session node.
  * @param props.currentId - selected session id (row highlight).
  * @param props.now - epoch ms for relative-time formatting.
  * @param props.onOpen - open a session by id.
+ * @param props.multiSelected - whether the row is part of the multi-selection.
+ * @param props.onSelect - apply a modifier click to the multi-selection; without it a modified click opens the row.
  * @param props.onRenameRequest - open the rename dialog from a title double-click (id + current title);
  * called only after a single press on the title since the window last lost focus.
  * @param props.renderSlot - child-seat renderer for the row's action lists
@@ -551,7 +555,7 @@ export function RecentSessionItem({ node, currentId, onOpen, t }: {
  */
 export function SessionNodeItem({
   node, currentId, now, onOpen, onRenameRequest, renderSlot, renderFactorySlot, useContextMenuTarget,
-  useContextMenu, onReveal, drag, home, useSessionAccess, t,
+  useContextMenu, onReveal, drag, home, useSessionAccess, multiSelected = false, onSelect, t,
 }: {
   useContextMenu: WorkspaceBrowserProps['useContextMenu']
   renderFactorySlot: WorkspaceBrowserProps['renderFactorySlot']
@@ -560,6 +564,10 @@ export function SessionNodeItem({
   currentId: string | undefined
   now: number
   onOpen: (id: SessionNode['id']) => void
+  /** Whether the row is part of the multi-selection. */
+  multiSelected?: boolean | undefined
+  /** Apply a modifier click to the multi-selection. */
+  onSelect?: ((id: SessionNode['id'], gesture: SessionSelectGesture) => void) | undefined
   /** Open the rename dialog from a title double-click (id + current title); see the function JSDoc for the press precondition. */
   onRenameRequest: (id: SessionNode['id'], currentTitle: string) => void
   /** Scroll this row into view after search navigation, then acknowledge it. */
@@ -609,16 +617,20 @@ export function SessionNodeItem({
       ref={rowRef}
       data-row-key={`session:${node.id}`}
       className={clsx(
-        css.sessionRow, selected && css.selected, menuOpen && css.menuOpen,
+        css.sessionRow, selected && css.selected, multiSelected && css.multiSelected, menuOpen && css.menuOpen,
         row.archived && css.archived,
         drag?.marker === 'before' && css.dropBefore, drag?.marker === 'after' && css.dropAfter,
       )}
       role="treeitem"
-      aria-selected={selected}
+      aria-selected={selected || multiSelected}
       aria-description={row.archived ? t('toast.archivedNotOpenable') : undefined}
       tabIndex={0}
 
-      onClick={() => { onOpen(node.id) }}
+      onClick={(event) => {
+        const gesture = event.metaKey || event.ctrlKey ? 'toggle' : event.shiftKey ? 'range' : undefined
+        if (gesture !== undefined && onSelect !== undefined) onSelect(node.id, gesture)
+        else onOpen(node.id)
+      }}
       {...getTriggerProps(row.blank ? undefined : { kind: 'session', value: { sessionId: node.id, displayTitle: row.title } }, { onKeyDown: (event) => {
         if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return

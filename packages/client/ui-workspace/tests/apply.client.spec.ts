@@ -6,7 +6,7 @@ import type {
   ISessions, SessionListState, SessionReference, SessionSnapshot, SessionSummary,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import { SessionForkError } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionActivity, WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { HostObservable, PropsRenderSlots, StoredEntry } from '@deepseek-ai/dsh-client-ui-slots'
@@ -385,10 +385,11 @@ describe('ui-workspace apply', () => {
       'readingFailed',
       'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
       'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
+      'archivedMany',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {
       expect(registration.locale).toBe('workspace')
-      expect(registration.store).toBe(['archived', 'stoppedAndArchived'].includes(String(registration.options.key)) ? browser.store : undefined)
+      expect(registration.store).toBe(['archived', 'stoppedAndArchived', 'archivedMany'].includes(String(registration.options.key)) ? browser.store : undefined)
     }
     for (const registration of [...b.slots.entries(MENU_ITEM), ...b.slots.entries(ROW_ACTION), ...b.slots.entries('shell.overlay')]) {
       if (registration === rowToastEntry) continue
@@ -649,7 +650,7 @@ describe('ui-workspace apply', () => {
     try {
       archive.archiveSession(sid('busy'))
       await vi.waitFor(() => {
-        expect(confirm.hooks.archiveRequest.getSnapshot()).toEqual({ sessionId: 'busy', displayTitle: 'Busy session', activity })
+        expect(confirm.hooks.archiveRequest.getSnapshot()).toEqual({ sessions: [{ sessionId: 'busy', displayTitle: 'Busy session', activity }] })
       })
       // The refusal is a question, not a diagnostic, and nothing is archived yet.
       expect(warn).not.toHaveBeenCalled()
@@ -659,7 +660,7 @@ describe('ui-workspace apply', () => {
       // Cancelling settles the request; confirming asks the Host to stop the work.
       confirm.settleSessionArchive()
       expect(confirm.hooks.archiveRequest.getSnapshot()).toBeNull()
-      await confirm.stopAndArchiveSession(sid('busy'))
+      await confirm.stopAndArchiveSessions([sid('busy')])
       expect(archiveSession).toHaveBeenLastCalledWith('busy', { stopActivity: true })
       expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'stoppedAndArchived', sessionId: 'busy', seq: 1 })
     } finally {
@@ -1115,4 +1116,167 @@ it('captures Workspace menu requests, rechecks mutable access, and withdraws reg
   await pending.ready
   await fiber.dispose()
   expect(pending.source.getSnapshot()).toEqual([])
+})
+
+describe('multi-selection archive', () => {
+  async function selectionBench() {
+    const b = await bench()
+    b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two', 'three', 'busy'])]))
+    b.setSessions(sessionState([summary('one', 4), summary('two', 3), summary('three', 2), { ...summary('busy', 1), displayTitle: 'Busy session' }]))
+    declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+    await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
+    const archive = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
+    const confirm = faceOf(entry(b.slots, 'shell.overlay', 'workspace.session-archive')) as SessionArchiveConfirmInjected
+    const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+    const order = ['one', 'two', 'three', 'busy'].map(sid)
+    return { ...b, browser, archive, confirm, toast, order }
+  }
+  const refusal = (sessionId: string, activity: readonly SessionActivity[]) => Object.assign(new Error('active'), {
+    name: 'WorkspaceArchiveError',
+    rpcError: new RemoteError('workspace/session-active', 'active', { sessionId: sid(sessionId), activity }),
+  })
+
+  it('publishes modifier clicks as the selection and drops it on clear', async () => {
+    const b = await selectionBench()
+    b.browser.selectSession(sid('two'), 'toggle', b.order, sid('one'))
+    expect(b.browser.hooks.sessionSelection.getSnapshot()).toEqual({ ids: ['one', 'two'], anchor: 'two' })
+    b.browser.selectSession(sid('busy'), 'range', b.order, sid('one'))
+    expect(b.browser.hooks.sessionSelection.getSnapshot()).toEqual({ ids: ['two', 'three', 'busy'], anchor: 'two' })
+    const selected = b.browser.hooks.sessionSelection.getSnapshot()
+    b.browser.clearSessionSelection()
+    expect(b.browser.hooks.sessionSelection.getSnapshot()).toEqual({ ids: [], anchor: null })
+    const cleared = b.browser.hooks.sessionSelection.getSnapshot()
+    b.browser.clearSessionSelection()
+    expect(b.browser.hooks.sessionSelection.getSnapshot()).toBe(cleared)
+    expect(cleared).not.toBe(selected)
+  })
+
+  it('archives every selected row from one row, raises one count notice, and asks once for running ones', async () => {
+    const b = await selectionBench()
+    const archiveSession = vi.spyOn(b.ctx.uiWorkspace, 'archiveSession')
+      .mockImplementation(async (sessionId, options) => {
+        if (sessionId === 'busy' && options?.stopActivity !== true) throw refusal('busy', [{ kind: 'turn' }])
+      })
+    const unarchiveSession = vi.spyOn(b.ctx.uiWorkspace, 'unarchiveSession').mockResolvedValue(undefined)
+    b.browser.selectSession(sid('one'), 'toggle', b.order, undefined)
+    b.browser.selectSession(sid('busy'), 'range', b.order, undefined)
+
+    // The context menu names the count while the clicked row is selected.
+    const menu = b.ctx.contextMenus.resolve({ kind: 'session', value: { sessionId: sid('two'), displayTitle: 'two' } })
+    await menu.ready
+    expect(menu.source.getSnapshot().at(-1)).toMatchObject({ label: '归档 4 个会话' })
+    menu.dispose()
+
+    b.archive.archiveSession(sid('two'))
+    expect(b.browser.hooks.sessionSelection.getSnapshot().ids).toEqual([])
+    expect(archiveSession.mock.calls.map(call => call[0])).toEqual(['two', 'one', 'three', 'busy'])
+    await vi.waitFor(() => {
+      expect(b.confirm.hooks.archiveRequest.getSnapshot()).toEqual({
+        sessions: [{ sessionId: 'busy', displayTitle: 'Busy session', activity: [{ kind: 'turn' }] }],
+      })
+    })
+    expect(b.toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedMany', sessionIds: ['two', 'one', 'three'], seq: 1 })
+    const archived = b.slots.entries('workspace.toast').find(row => row.options.key === 'archivedMany')!
+    const display = (faceOf(archived) as ArchiveToastInjected).display(
+      { kind: 'archivedMany', sessionIds: [sid('two'), sid('one'), sid('three')], seq: 1 }, b.locale.bind('workspace'), b.toast.dismissToast)
+    expect(display.text).toBe('已归档 3 个会话，可')
+    display.actions![0]!.onClick()
+    expect(unarchiveSession.mock.calls.map(call => call[0])).toEqual(['two', 'one', 'three'])
+
+    await b.confirm.stopAndArchiveSessions([sid('busy')])
+    expect(archiveSession).toHaveBeenLastCalledWith('busy', { stopActivity: true })
+    expect(b.toast.hooks.toast.getSnapshot()).toEqual({ kind: 'stoppedAndArchived', sessionId: 'busy', seq: 2 })
+  })
+
+  it('stops and archives several sessions, keeps the successes, and rejects with the first failure', async () => {
+    const b = await selectionBench()
+    const failure = new Error('stop exploded')
+    vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockImplementation(async (sessionId) => {
+      if (sessionId === 'three') throw failure
+    })
+    await b.confirm.stopAndArchiveSessions([sid('one'), sid('two')])
+    expect(b.toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedMany', sessionIds: ['one', 'two'], seq: 1 })
+    await expect(b.confirm.stopAndArchiveSessions([sid('three'), sid('busy')])).rejects.toBe(failure)
+    await vi.waitFor(() => { expect(b.toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'stoppedAndArchived', sessionId: 'busy', seq: 2 }) })
+    await expect(b.confirm.stopAndArchiveSessions([sid('three')])).rejects.toBe(failure)
+    expect(b.toast.hooks.toast.getSnapshot()?.seq).toBe(2)
+  })
+
+  it('restores every selected archived row from one archived row and leaves unselected rows alone', async () => {
+    const b = await selectionBench()
+    b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two', 'three', 'busy'])], [sid('one'), sid('two')]))
+    const unarchiveSession = vi.spyOn(b.ctx.uiWorkspace, 'unarchiveSession').mockResolvedValue(undefined)
+    const archiveSession = vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockResolvedValue(undefined)
+    b.browser.selectSession(sid('one'), 'toggle', b.order, undefined)
+    b.browser.selectSession(sid('three'), 'range', b.order, undefined)
+    const menu = b.ctx.contextMenus.resolve({ kind: 'session', value: { sessionId: sid('one'), displayTitle: 'one' } })
+    await menu.ready
+    expect(menu.source.getSnapshot().at(-1)).toMatchObject({ label: '取消归档 2 个会话' })
+    menu.dispose()
+    b.archive.unarchiveSession(sid('one'))
+    expect(unarchiveSession.mock.calls.map(call => call[0])).toEqual(['one', 'two'])
+    expect(archiveSession).not.toHaveBeenCalled()
+    // A row outside the selection acts alone and keeps the selection.
+    b.browser.selectSession(sid('one'), 'toggle', b.order, undefined)
+    b.browser.selectSession(sid('two'), 'toggle', b.order, undefined)
+    b.archive.archiveSession(sid('busy'))
+    expect(archiveSession.mock.calls.map(call => call[0])).toEqual(['busy'])
+    expect(b.browser.hooks.sessionSelection.getSnapshot().ids).toEqual(['one', 'two'])
+    await vi.waitFor(() => { expect(b.toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archived', sessionId: 'busy' }) })
+  })
+
+  it('reports a batch member\'s non-activity rejection as a diagnostic and still archives the rest', async () => {
+    const b = await selectionBench()
+    const rejection = new Error('archive exploded')
+    vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockImplementation(async (sessionId) => {
+      if (sessionId === 'two') throw rejection
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      b.browser.selectSession(sid('one'), 'toggle', b.order, undefined)
+      b.browser.selectSession(sid('two'), 'toggle', b.order, undefined)
+      b.archive.archiveSession(sid('one'))
+      await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('session archive rejected:', rejection) })
+      await vi.waitFor(() => { expect(b.toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'archived', sessionId: 'one' }) })
+      expect(b.confirm.hooks.archiveRequest.getSnapshot()).toBeNull()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})
+
+it('offers Archive chats for a project with archivable sessions and archives them together', async () => {
+  const b = await bench()
+  b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two', 'old', 'blank', 'child', 'gone', 'denied'])], [sid('old')]))
+  b.setSessions(sessionState([
+    summary('one', 5), summary('two', 4), summary('old', 3), { ...summary('blank', 2), blank: true },
+    { ...summary('child', 1), origin: 'subagent' }, summary('denied', 0),
+  ]))
+  b.accessSource.mockImplementation((_kind, id, action) => createSnapshotStore(!(id === 'denied' && action === 'workspace/archiveSession')))
+  declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+  await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+  const archiveSession = vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockResolvedValue(undefined)
+  const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+  const target = { kind: 'workspace' as const, value: { workspaceId: 'alpha' as WorkspaceId, path: '/projects/alpha', displayTitle: 'Alpha' } }
+  const menu = b.ctx.contextMenus.resolve(target)
+  await menu.ready
+  expect(menu.source.getSnapshot().map(item => item.id)).toEqual([
+    'workspace.rename/rename', 'workspace.archive-sessions/archive-sessions', 'workspace.delete/delete',
+  ])
+  expect(menu.source.getSnapshot()[1]).toMatchObject({ label: '归档对话' })
+  menu.select('workspace.archive-sessions/archive-sessions')
+  expect(archiveSession.mock.calls.map(call => call[0])).toEqual(['one', 'two'])
+  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedMany', sessionIds: ['one', 'two'], seq: 1 }) })
+
+  // Nothing left to archive, or an unknown project, withdraws the entry.
+  b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two'])], [sid('one'), sid('two')]))
+  const empty = b.ctx.contextMenus.resolve(target)
+  await empty.ready
+  expect(empty.source.getSnapshot().map(item => item.id)).not.toContain('workspace.archive-sessions/archive-sessions')
+  empty.dispose()
+  const unknown = b.ctx.contextMenus.resolve({ ...target, value: { ...target.value, workspaceId: 'beta' as WorkspaceId } })
+  await unknown.ready
+  expect(unknown.source.getSnapshot().map(item => item.id)).not.toContain('workspace.archive-sessions/archive-sessions')
+  unknown.dispose()
 })

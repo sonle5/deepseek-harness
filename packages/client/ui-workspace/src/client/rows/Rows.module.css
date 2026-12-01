@@ -536,3 +536,7 @@
     transition: none;
   }
 }
+
+.sessionRow.multiSelected {
+  background-color: var(--dsw-alias-bg-multi-select);
+}

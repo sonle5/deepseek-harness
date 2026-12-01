@@ -11,7 +11,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   ArchiveSessionInjected, SessionArchiveConfirmInjected, SessionArchiveConfirmProps, SessionArchiveConfirmRequest,
-  SessionRowActionProps,
+  SessionArchiveConfirmTarget, SessionRowActionProps,
 } from '../contract/slots.ts'
 import css from '../rows/Rows.module.css'
 import browserCss from '../rows/WorkspaceBrowser.module.css'
@@ -44,22 +44,23 @@ export function ArchiveSessionRowButton({
 
 /**
  * The `shell.overlay` entry: nothing while no confirmation is pending,
- * otherwise one dialog per request (keyed by the Session). Confirming asks
+ * otherwise one dialog per request (keyed by its Sessions). Confirming asks
  * the Host to stop the listed work and archive; cancelling leaves the
- * Session running and visible.
+ * Sessions running and visible. Several refused Sessions share one dialog
+ * that lists each Session's work under its title.
  * @param props - the request hook, its settlement, the stop-and-archive hop, and the locale seat.
  * @returns the open dialog, or null.
  */
 export function SessionArchiveConfirmDialog({
-  useArchiveRequest, settleSessionArchive, stopAndArchiveSession, t,
+  useArchiveRequest, settleSessionArchive, stopAndArchiveSessions, t,
 }: SessionArchiveConfirmProps) {
   const request = useArchiveRequest(pending => pending)
   if (request === null) return null
   return (
     <ArchiveConfirmForm
-      key={request.sessionId}
+      key={request.sessions.map(session => session.sessionId).join('\n')}
       request={request}
-      stopAndArchiveSession={stopAndArchiveSession}
+      stopAndArchiveSessions={stopAndArchiveSessions}
       onSettle={settleSessionArchive}
       t={t}
     />
@@ -67,14 +68,15 @@ export function SessionArchiveConfirmDialog({
 }
 
 /** One request's dialog: in-flight and error state die with it. */
-function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
+function ArchiveConfirmForm({ request, stopAndArchiveSessions, onSettle, t }: {
   request: SessionArchiveConfirmRequest
-  stopAndArchiveSession: SessionArchiveConfirmInjected['stopAndArchiveSession']
+  stopAndArchiveSessions: SessionArchiveConfirmInjected['stopAndArchiveSessions']
   onSettle: () => void
   t: SessionArchiveConfirmProps['t']
 }) {
   const [archiving, setArchiving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const only = request.sessions.length === 1 ? request.sessions[0] : undefined
   const close = () => {
     if (archiving) return
     onSettle()
@@ -82,7 +84,7 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
   const confirm = () => {
     setArchiving(true)
     setError(null)
-    stopAndArchiveSession(request.sessionId).then(() => {
+    stopAndArchiveSessions(request.sessions.map(session => session.sessionId)).then(() => {
       setArchiving(false)
       onSettle()
     }).catch((reason: unknown) => {
@@ -95,8 +97,10 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
       open
       onClose={close}
       closeLabel={t('close')}
-      title={t('archive.confirm.title')}
-      description={t('archive.confirm.desc', { title: request.displayTitle })}
+      title={only === undefined ? t('archive.confirm.titleMany', { n: request.sessions.length }) : t('archive.confirm.title')}
+      description={only === undefined
+        ? t('archive.confirm.descMany', { n: request.sessions.length })
+        : t('archive.confirm.desc', { title: only.displayTitle })}
       footer={(
         <>
           <Button variant="outline" disabled={archiving} onClick={close}>{t('cancel')}</Button>
@@ -111,14 +115,36 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
         </>
       )}
     >
-      <ul className={browserCss.archiveActivity} aria-label={t('archive.confirm.activity')}>
-        {request.activity.map((entry, index) => (
-          <li key={`${entry.kind}-${String(index)}`}>{activityLine(entry, t)}</li>
-        ))}
-      </ul>
+      {only === undefined
+        ? (
+          <ul className={browserCss.archiveActivity} aria-label={t('archive.confirm.activity')}>
+            {request.sessions.map(session => (
+              <li key={session.sessionId}>
+                {session.displayTitle}
+                <ActivityList activity={session.activity} t={t} />
+              </li>
+            ))}
+          </ul>
+        )
+        : <ActivityList activity={only.activity} label={t('archive.confirm.activity')} t={t} />}
       {archiving && <div className={browserCss.deleteStatus} role="status">{t('archive.confirm.pending')}</div>}
       {error !== null && <div className={browserCss.renameError} role="alert">{error}</div>}
     </Modal>
+  )
+}
+
+/** One Session's running work, one line per family. */
+function ActivityList({ activity, label, t }: {
+  activity: SessionArchiveConfirmTarget['activity']
+  label?: string
+  t: SessionArchiveConfirmProps['t']
+}) {
+  return (
+    <ul className={browserCss.archiveActivity} aria-label={label}>
+      {activity.map((entry, index) => (
+        <li key={`${entry.kind}-${String(index)}`}>{activityLine(entry, t)}</li>
+      ))}
+    </ul>
   )
 }
 

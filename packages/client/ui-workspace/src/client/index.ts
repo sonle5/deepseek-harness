@@ -46,7 +46,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import {
   type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
-  type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
+  type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest, type SessionArchiveConfirmTarget,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SessionIdInjected, type SessionSearchActionInjected, type WorkspaceBrowserInjected,
   type WorkspacePickerInjected,
@@ -54,6 +54,7 @@ import {
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
 import { UiWorkspaceService } from './navigation.ts'
 import { createWorkspaceViewStore } from './stores.ts'
+import { EMPTY_SELECTION, selectSession, selectionTargets, type SessionSelection } from './selection.ts'
 import { SessionSearchAction } from './rows/SessionSearchAction.tsx'
 import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
@@ -214,11 +215,25 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   // its bound hook.
   const renameRequest = derive(shortcutControls.state, state => state.renameTarget)
   const archiveRequest = createSnapshotStore<SessionArchiveConfirmRequest | null>(null)
+  const sessionSelection = createSnapshotStore<SessionSelection>(EMPTY_SELECTION)
+  const clearSessionSelection = (): void => {
+    if (sessionSelection.getSnapshot() !== EMPTY_SELECTION) sessionSelection.set(EMPTY_SELECTION)
+  }
+  // The rows one row's archive or restore applies to; acting on a selected row drops the selection.
+  const targetsOf = (sessionId: SessionId): readonly SessionId[] => {
+    const selection = sessionSelection.getSnapshot()
+    const targets = selectionTargets(selection, sessionId, workspaces.list.getSnapshot().archivedSessionIds)
+    if (selection.ids.includes(sessionId)) clearSessionSelection()
+    return targets
+  }
   const requestSessionRename = shortcutControls.rename
-  const unarchiveSession = (sessionId: SessionId): void => {
+  const restoreSession = (sessionId: SessionId): void => {
     uiWorkspace.unarchiveSession(sessionId).catch((reason: unknown) => {
       console.warn('session unarchive rejected:', reason)
     })
+  }
+  const unarchiveSession = (sessionId: SessionId): void => {
+    for (const id of targetsOf(sessionId)) restoreSession(id)
   }
   const renameSession: SessionRenameDialogInjected['renameSession'] = async (sessionId, title) => {
     const result = await sessions.using(
@@ -254,23 +269,45 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     }
     notify({ kind, sessionId, ...message === undefined ? {} : { message: message.text, tone: message.tone } })
   }
+  // One notice for what an archive request archived: a single Session keeps
+  // its follow-up text; several share one count notice whose undo restores all.
+  const archivedNotice = async (sessionIds: readonly SessionId[], kind: 'archived' | 'stoppedAndArchived'): Promise<void> => {
+    const [only, ...rest] = sessionIds
+    if (rest.length > 0) notify({ kind: 'archivedMany', sessionIds })
+    else if (only !== undefined) await archiveNotice(only, kind)
+  }
+  // Settle one Host archive per Session, each paired with its own Session id.
+  const archiveEach = (sessionIds: readonly SessionId[], stopActivity: boolean) => Promise.all(sessionIds.map(
+    sessionId => (stopActivity ? uiWorkspace.archiveSession(sessionId, { stopActivity }) : uiWorkspace.archiveSession(sessionId)).then(
+      () => ({ sessionId, ok: true as const }),
+      (reason: unknown) => ({ sessionId, ok: false as const, reason }),
+    ),
+  ))
+  // Archive preserves the log and the account position, so quiet Sessions
+  // need no confirmation; the notice offers undo and the archived filter.
+  // The Host's refusal for running work is the one case that asks first:
+  // one confirmation names every refused Session's work and offers to stop it.
+  const archiveSessions = (sessionIds: readonly SessionId[]): void => {
+    void archiveEach(sessionIds, false).then(async (results) => {
+      const archived: SessionId[] = []
+      const refused: SessionArchiveConfirmTarget[] = []
+      for (const result of results) {
+        const { sessionId } = result
+        if (result.ok) {
+          archived.push(sessionId)
+          continue
+        }
+        const activity = activeSessionRefusal(result.reason)
+        if (activity === undefined) console.warn('session archive rejected:', result.reason)
+        else refused.push({ sessionId, displayTitle: sessions.list.getSnapshot().byId[sessionId]?.displayTitle ?? sessionId, activity })
+      }
+      if (refused.length > 0) archiveRequest.set({ sessions: refused })
+      await archivedNotice(archived, 'archived')
+    })
+  }
   const archiveInjected = (): ArchiveSessionInjected => ({
     hooks: { archived: archivedSet },
-    // Archive preserves the log and the account position, so a quiet Session
-    // needs no confirmation; the notice offers undo and the archived filter.
-    // The Host's refusal for running work is the one case that asks first:
-    // the confirmation names that work and offers to stop it.
-    archiveSession: (sessionId) => {
-      uiWorkspace.archiveSession(sessionId).then(() => archiveNotice(sessionId, 'archived')).catch((reason: unknown) => {
-        const activity = activeSessionRefusal(reason)
-        if (activity === undefined) {
-          console.warn('session archive rejected:', reason)
-          return
-        }
-        const displayTitle = sessions.list.getSnapshot().byId[sessionId]?.displayTitle ?? sessionId
-        archiveRequest.set({ sessionId, displayTitle, activity })
-      })
-    },
+    archiveSession: (sessionId) => { archiveSessions(targetsOf(sessionId)) },
     unarchiveSession,
   })
   installWorkspaceShortcuts(ctx, uiWorkspace, shortcutControls, archiveInjected().archiveSession,
@@ -278,9 +315,11 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   const archiveConfirmInjected = (): SessionArchiveConfirmInjected => ({
     hooks: { archiveRequest },
     settleSessionArchive: () => { archiveRequest.set(null) },
-    stopAndArchiveSession: async (sessionId) => {
-      await uiWorkspace.archiveSession(sessionId, { stopActivity: true })
-      await archiveNotice(sessionId, 'stoppedAndArchived')
+    stopAndArchiveSessions: async (sessionIds) => {
+      const results = await archiveEach(sessionIds, true)
+      await archivedNotice(results.filter(result => result.ok).map(result => result.sessionId), 'stoppedAndArchived')
+      const failure = results.find(result => !result.ok)
+      if (failure !== undefined) throw failure.reason
     },
   })
   const forkInjected = (): ForkSessionInjected => ({
@@ -308,7 +347,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     renameSession,
   })
   const toastActions = {
-    undoArchive: unarchiveSession,
+    undoArchive: restoreSession,
     showArchived: () => { viewInstance.actions.setArchivedFilter('show') },
     openForkSource: (sessionId: SessionId) => {
       if (workspaces.list.getSnapshot().archivedSessionIds.includes(sessionId)) {
@@ -343,6 +382,24 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     resolve: ({ workspaceId, displayTitle }) => ctx.remoteAccess.source('workspace', workspaceId, 'workspace/rename').getSnapshot()
       ? [{ id: 'rename', label: ctx.locale.bind(NS)('rename'), icon: { key: 'workspace.rename' }, run: () => { requestWorkspaceAction(workspaceId, displayTitle, 'rename') } }] : [],
   }), 'workspace: rename menu action')
+  // The Workspace's own listed Sessions the caller may archive; nested Workspaces keep theirs.
+  const archivableSessions = (workspaceId: WorkspaceId): SessionId[] => {
+    const { items, archivedSessionIds } = workspaces.list.getSnapshot()
+    const { byId } = sessions.list.getSnapshot()
+    return (items.find(row => row.workspaceId === workspaceId)?.sessionIds ?? []).filter((sessionId) => {
+      const row = byId[sessionId]
+      return row !== undefined && !row.blank && row.origin !== 'subagent' && !archivedSessionIds.includes(sessionId)
+        && ctx.remoteAccess.source('session', sessionId, 'workspace/archiveSession').getSnapshot()
+    })
+  }
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'workspace.archive-sessions', target: 'workspace', order: 200,
+    observe: () => [workspaces.list, sessions.list, ctx.locale],
+    resolve: ({ workspaceId }) => archivableSessions(workspaceId).length === 0 ? [] : [{
+      id: 'archive-sessions', label: ctx.locale.bind(NS)('menu.archiveWorkspaceSessions'), icon: { key: 'workspace.archive' },
+      run: () => { archiveSessions(archivableSessions(workspaceId)) },
+    }],
+  }), 'workspace: archive sessions menu action')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'workspace.delete', target: 'workspace', order: 300,
     resolve: ({ workspaceId, displayTitle }) => ctx.remoteAccess.source('workspace', workspaceId, 'workspace/delete').getSnapshot()
@@ -370,8 +427,14 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     requestAddWorkspace: shortcutControls.add,
     closeAddWorkspace: shortcutControls.closeAdd,
     setDirectoryBusy: shortcutControls.directoryBusy,
-    hooks: { workspaceActionRequest, contextMenuTarget: ctx.contextMenus.active, directoryFlow: browserFlowSource, hostInfo,
-      workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog, recentSessionLimit: config.recentSessionLimit },
+    selectSession: (sessionId, gesture, order, current) => {
+      sessionSelection.set(selectSession(sessionSelection.getSnapshot(), sessionId, gesture, order, current))
+    },
+    clearSessionSelection,
+    hooks: {
+      workspaceActionRequest, sessionSelection, contextMenuTarget: ctx.contextMenus.active, directoryFlow: browserFlowSource, hostInfo,
+      workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog, recentSessionLimit: config.recentSessionLimit,
+    },
   })
   const pickerInjected = (directoryFlow: HostObservable<boolean>) => (): WorkspacePickerInjected => ({
     createWorkspace: input => workspaces.create(input),
@@ -411,7 +474,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   }, SessionMenu))
   registerSessionMenus(ctx, {
     ...pinInjected(), ...archiveInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
-    markSession,
+    markSession, sessionSelection,
   })
   ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)

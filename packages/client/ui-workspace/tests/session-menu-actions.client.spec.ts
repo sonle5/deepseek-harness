@@ -6,9 +6,12 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { registerSessionMenus } from '../src/client/session-actions/context-menus.tsx'
+import { EMPTY_SELECTION, type SessionSelection } from '../src/client/selection.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { provideSessionStatus } from './session-status.client.ts'
+
+const sid = (id: string) => brandString<SessionId>(id)
 
 function bench() {
   const ctx = new Context()
@@ -32,7 +35,8 @@ function bench() {
   }
   ctx.provide('remoteAccess', { source: (_kind: string, _id: string, action: string) => access(action) } as never)
   const actions = { pinSession: vi.fn(), unpinSession: vi.fn(), archiveSession: vi.fn(), unarchiveSession: vi.fn(),
-    forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}), markSession: vi.fn() }
+    forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}), markSession: vi.fn(),
+    sessionSelection: createSnapshotStore<SessionSelection>(EMPTY_SELECTION) }
   const fiber = ctx.plugin({ apply: (plugin: Context) => { registerSessionMenus(plugin, actions) } })
   const target = { kind: 'session' as const, value: { sessionId: brandString<SessionId>('background'), displayTitle: 'Background' } }
   const open = () => registry.resolve(target)
@@ -74,6 +78,14 @@ it('preserves built-in order, groups, icons, command identities, and captured ac
   expect(archive.commandId).toBeUndefined()
   restore.select(archive.id)
   expect(b.actions.unarchiveSession).toHaveBeenCalledWith('background')
+
+  // A row in a selection of two or more names the count of selected rows sharing its archived state.
+  b.actions.sessionSelection.set({ ids: [b.target.value.sessionId, sid('other'), sid('third')], anchor: sid('third') })
+  expect(b.open().source.getSnapshot().at(-1)).toMatchObject({ label: 'Unarchive session' })
+  b.list.set({ ...b.list.getSnapshot(), archivedSessionIds: [b.target.value.sessionId, sid('other')] })
+  expect(b.open().source.getSnapshot().at(-1)).toMatchObject({ label: 'Unarchive 2 sessions' })
+  b.list.set({ ...b.list.getSnapshot(), archivedSessionIds: [] })
+  expect(b.open().source.getSnapshot().at(-1)).toMatchObject({ label: 'Archive 3 sessions' })
 })
 
 it('reacts to permission and locale updates, prevents withdrawn actions, and disposes subscriptions', async () => {

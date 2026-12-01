@@ -5,14 +5,20 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { MenuContribution, ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {
   ArchiveSessionInjected, ForkSessionInjected, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
 } from '../contract/slots.ts'
+import { selectionTargets, type SessionSelection } from '../selection.ts'
 
 type Actions = Omit<PinSessionInjected & ArchiveSessionInjected, 'hooks'>
   & ForkSessionInjected & RenameSessionInjected & SessionIdInjected
-  & { readonly markSession: (sessionId: SessionId, unread: boolean) => void }
+  & {
+    readonly markSession: (sessionId: SessionId, unread: boolean) => void
+    /** Sidebar multi-selection; Archive names the selected count when the row belongs to it. */
+    readonly sessionSelection: HostObservable<SessionSelection>
+  }
 
 /**
  * Register built-in actions while retaining the legacy Slot for external components.
@@ -76,11 +82,17 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
   register('archive', 600, ['workspace/archiveSession', 'workspace/unarchiveSession'], (target) => {
     const restoring = archived(target)
     if (!allowed(target, restoring ? 'workspace/unarchiveSession' : 'workspace/archiveSession')) return []
+    const n = selectionTargets(
+      actions.sessionSelection.getSnapshot(), target.sessionId, ctx.workspaces.list.getSnapshot().archivedSessionIds,
+    ).length
+    const label = n > 1
+      ? t(restoring ? 'menu.unarchiveSelected' : 'menu.archiveSelected', { n })
+      : t(restoring ? 'menu.unarchiveSession' : 'menu.archiveSession')
     return [{
-      id: 'archive', label: t(restoring ? 'menu.unarchiveSession' : 'menu.archiveSession'),
+      id: 'archive', label,
       icon: { key: restoring ? 'workspace.unarchive' : 'workspace.archive' }, separatorBefore: true, afterContent: true,
       ...restoring ? {} : { commandId: 'session.archive' as ShortcutCommandId },
       run: () => { (restoring ? actions.unarchiveSession : actions.archiveSession)(target.sessionId) },
     }]
-  })
+  }, [actions.sessionSelection])
 }

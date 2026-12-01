@@ -391,8 +391,10 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   ]
   ctx.effect(() => ctx.contextMenus.register({
     id: 'workspace.pin', target: 'workspace', order: 50,
-    observe: () => [viewInstance, ctx.locale],
+    observe: ({ workspaceId }) => [viewInstance, ctx.locale, ctx.remoteAccess.source('workspace', workspaceId, 'workspace/insertBefore')],
     resolve: ({ workspaceId }) => {
+      // A pin reorders the list, so it follows the Workspace's reorder grant.
+      if (!ctx.remoteAccess.source('workspace', workspaceId, 'workspace/insertBefore').getSnapshot()) return []
       const pinned = viewInstance.getSnapshot().pinnedWorkspaceIds?.includes(workspaceId) === true
       return [{
         id: 'pin', label: ctx.locale.bind(NS)(pinned ? 'menu.unpinWorkspace' : 'menu.pinWorkspace'),

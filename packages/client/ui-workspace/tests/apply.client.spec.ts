@@ -1257,6 +1257,10 @@ it('pins projects in the viewing store, marks the project read, and archives its
   const empty = await menuFor('beta')
   expect(empty.source.getSnapshot().map(item => item.id))
     .toEqual(['workspace.pin/pin', 'workspace.rename/rename', 'workspace.section/move', 'workspace.delete/delete'])
+  // Pinning reorders the list, so a Workspace without the reorder grant offers no pin.
+  b.accessSource.mockImplementation((_kind, id, action) => id === 'denied' || action === 'workspace/insertBefore' ? denied : ALLOWED)
+  expect((await menuFor('beta')).source.getSnapshot().map(item => item.id)).toEqual(['workspace.rename/rename', 'workspace.delete/delete'])
+  b.accessSource.mockImplementation((_kind, id) => id === 'denied' ? denied : ALLOWED)
 
   // Mark all as read clears every permitted unread chat; one failed write raises one notice.
   b.status.mark.mockResolvedValue(undefined)

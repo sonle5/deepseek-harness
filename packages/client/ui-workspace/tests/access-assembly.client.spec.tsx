@@ -102,8 +102,8 @@ describe('Workspace header actions under the page access snapshot', () => {
       const target = { kind: 'workspace' as const, value: { workspaceId: WORKSPACE, path: '/projects/project', displayTitle: 'Project' } }
       const deniedMenu = runtime.ctx.contextMenus.resolve(target)
       await deniedMenu.ready
-      // Only the browser-local project pin remains; it changes no Host state.
-      expect(deniedMenu.source.getSnapshot().map(item => item.id)).toEqual(['workspace.pin/pin'])
+      // Pinning reorders the list, so it follows the reorder grant like the drag handle.
+      expect(deniedMenu.source.getSnapshot()).toEqual([])
       deniedMenu.dispose()
       expect(header.getAttribute('draggable')).toBe('false')
 

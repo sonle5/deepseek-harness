@@ -28,9 +28,15 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
     : reason === 'error' ? t('message.turnProcess.failed')
       : duration === undefined ? t('message.turnProcess.worked')
         : t('message.turnProcess.took')
-  const announcement = stopped ? t('message.stopped')
+  const failedCalls = node.data.failedToolCallCount
+  const failures = failedCalls === 0 ? '' : t(
+    failedCalls === 1 ? 'message.turnProcess.failedToolCalls.one' : 'message.turnProcess.failedToolCalls.other',
+    { count: failedCalls },
+  )
+  const status = stopped ? t('message.stopped')
     : reason === 'error' ? t('message.turnProcess.failed')
       : t('message.turnProcess.worked')
+  const announcement = failures === '' ? status : `${status}${t('message.turnProcess.separator')}${failures}`
   return (
     <>
       <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{announcement}</span>
@@ -42,6 +48,7 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
         data-turn-process-messages={node.data.messageCount}
         data-turn-process-tool-calls={node.data.toolCallCount}
         data-turn-process-subagents={node.data.subagentCount}
+        data-turn-process-failed-tool-calls={failedCalls}
         disabled={!canCollapse}
         aria-expanded={turnProcess.hasContent ? open : undefined}
         onClick={(event) => {
@@ -54,6 +61,7 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
           {duration?.map((part, index) => (
             <span key={index} className={part.numeric ? css.durationNumber : undefined}>{part.text}</span>
           ))}
+          {failures !== '' && <>{t('message.turnProcess.separator')}<span className={css.failures}>{failures}</span></>}
         </span>
         {canCollapse && <IconChevronDownOutlineRegular className={css.chevron} />}
       </button>

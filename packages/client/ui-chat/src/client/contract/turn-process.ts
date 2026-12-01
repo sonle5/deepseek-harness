@@ -15,6 +15,8 @@ export interface TurnProcessSpec {
   readonly toolCallCount: number
   /** Tool calls whose configured name identifies a subagent delegation. */
   readonly subagentCount: number
+  /** Recorded Tool results of this Turn marked as errors, including sandbox denials. */
+  readonly failedToolCallCount: number
 }
 
 /**
@@ -33,6 +35,18 @@ export function sameTurnProcessSpec(left: TurnProcessSpec, right: TurnProcessSpe
     && left.messageCount === right.messageCount
     && left.toolCallCount === right.toolCallCount
     && left.subagentCount === right.subagentCount
+    && left.failedToolCallCount === right.failedToolCallCount
+}
+
+/**
+ * Recognize a Tool result that its row presents as failed: an error that is not a projected
+ * interruption or an `ask_user_question` cancellation (`ASK_CANCELLED`) or abort (`ASK_ABORTED`).
+ * @param isError - whether the result is marked as an error.
+ * @param code - structured error code, when recorded.
+ * @returns whether the result counts as a failed Tool call.
+ */
+export function isFailedToolResult(isError: boolean | undefined, code: string | undefined): boolean {
+  return isError === true && code !== 'interrupted' && code !== 'ASK_CANCELLED' && code !== 'ASK_ABORTED'
 }
 
 /**

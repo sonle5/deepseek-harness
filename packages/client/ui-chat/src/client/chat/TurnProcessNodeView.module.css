@@ -49,6 +49,10 @@
   white-space: nowrap;
 }
 
+.failures {
+  color: var(--dsw-alias-state-error-primary);
+}
+
 .durationNumber {
   font-family: var(--ds-font-family-code);
   font-variant-numeric: tabular-nums;

@@ -2876,6 +2876,28 @@ describe('ChatView', () => {
     expect(notice.getAttribute('hidden')).toBeNull()
   })
 
+  it('keeps a failed Tool row visible after its Turn folds and counts it in the Turn header', () => {
+    const denied: ToolResultNode = {
+      ...toolResult(4, 'denied', 'write'),
+      content: [{ type: 'text', text: '[sandbox: file access denied under read-only mode]' }],
+      isError: true,
+    }
+    const h = makeHarness({
+      nodes: [user(1, 'question'), reasoningAssistant(2, 'plan the write'), toolResult(3, 'ok'), denied, assistant(5, 'Wrote b.txt.', 1, 2)],
+      turnTimings: new Map([[1, { startTime: 1_000, endTime: 5_000 }]]),
+      turnEnds: new Map([[1, 6]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    const toggle = view.getByRole('button', { name: '已完成，用时 4秒 · 1 次工具调用失败' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.getAttribute('data-turn-process-failed-tool-calls')).toBe('1')
+    expect(view.getByRole('status').textContent).toBe('已完成 · 1 次工具调用失败')
+    const failed = view.container.querySelector<HTMLElement>('[data-chat-flow-key="fixture:tool:denied"]')!
+    expect(failed.closest('[hidden]')).toBeNull()
+    expect(failed.hasAttribute('data-turn-process-member')).toBe(false)
+    expect(view.container.querySelector('[data-chat-flow-key="fixture:tool:ok"]')?.closest('[hidden]')).not.toBeNull()
+  })
+
   it('folds Think and Tool rows around visible replies without unmounting them', () => {
     const first = {
       ...assistant(2, 'earlier reply', 1, 1),

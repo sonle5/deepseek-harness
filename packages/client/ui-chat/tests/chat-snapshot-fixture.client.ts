@@ -292,7 +292,13 @@ function settledNode(
     case 'assistant':
       return { ...base, kind: 'assistant-step', data: assistantData(node) }
     case 'tool-result':
-      return { ...base, key: `fixture:tool:${node.callId}`, kind: 'tool-call', data: { root: node } }
+      return {
+        ...base,
+        key: `fixture:tool:${node.callId}`,
+        kind: 'tool-call',
+        data: { root: node },
+        groupTree: node.isError && node.error?.code !== 'interrupted' ? 'turn' : undefined,
+      }
     case 'model-retry':
       return { ...base, key: 'fixture:model-retry', kind: 'model-retry', data: { attempts: [node], current: node } }
     default:
@@ -463,6 +469,7 @@ export function chatSnapshotFixture(input: {
         const name = toolCallName(call)
         return name !== null && isSubagentDelegationTool(name)
       }).length,
+      failedToolCallCount: toolCalls.filter(call => 'kind' in call && call.isError).length,
     }
     const previousSpec = dataStore.get('turn-process')
     const spec = previousSpec !== undefined && sameTurnProcessSpec(previousSpec, candidate)

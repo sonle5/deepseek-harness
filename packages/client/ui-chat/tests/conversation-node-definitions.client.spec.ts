@@ -536,7 +536,7 @@ describe('built-in conversation node Definitions', () => {
         turn: 1, step: 1, callId: 'call-subagent', name: 'subagent_fork', arguments: '{}',
       }),
       at(7, 'tool/result', {
-        turn: 1, step: 1, message: toolResult('call-subagent', 'delegation done'),
+        turn: 1, step: 1, message: toolResult('call-subagent', 'delegation done', true),
       }, { surfaceOp: 'append' }),
       at(8, 'step/end', { turn: 1, step: 1 }),
       at(9, 'step/start', { turn: 1, step: 2 }),
@@ -551,7 +551,30 @@ describe('built-in conversation node Definitions', () => {
       messageCount: 1,
       toolCallCount: 1,
       subagentCount: 1,
+      failedToolCallCount: 1,
     })
+  })
+
+  it('keeps cancelled and aborted questions folded and out of the failed Tool call count', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      ...(['ASK_CANCELLED', 'ASK_ABORTED'] as const).flatMap((code, index) => [
+        at(3 + index * 2, 'tool/call', {
+          turn: 1, step: 1, callId: code, name: 'ask_user_question', arguments: '{}',
+        }),
+        at(4 + index * 2, 'tool/result', {
+          turn: 1, step: 1, message: toolResult(code, 'not answered', true), error: { name: 'UserQuestionError', code },
+        }, { surfaceOp: 'append' }),
+      ]),
+      at(7, 'step/end', { turn: 1, step: 1 }),
+      at(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ])
+    const settled = snapshot(value)
+    expect(settled.timeline.turns.get(1)?.data.get('turn-process')).toMatchObject({ failedToolCallCount: 0 })
+    const questions = [...settled.nodes.values()].filter(chat => chat.kind === 'tool-call')
+    expect(questions).toHaveLength(2)
+    expect(questions.map(chat => chat.groupTree)).toEqual([undefined, undefined])
   })
 
   it('orders the opening User before its process control and later steering', () => {
@@ -1710,6 +1733,18 @@ describe('built-in conversation node Definitions', () => {
 
     const settledSnapshot = snapshot(value)
     const settled = node(settledSnapshot, 'tool-call')
+    expect(running?.groupTree).toBeUndefined()
+    expect(settled?.groupTree).toBe('turn')
+    const stopped = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'tool/call', { turn: 1, step: 1, callId: 'cut', name: 'bash', arguments: '{}' }),
+      at(4, 'step/end', { turn: 1, step: 1 }),
+      at(5, 'turn/end', { turn: 1, reason: { kind: 'interrupted' } }),
+    ])
+    const projected = node(snapshot(stopped), 'tool-call')
+    expect((projected?.data as ToolChatData).root).toMatchObject({ isError: true, error: { code: 'interrupted' } })
+    expect(projected?.groupTree).toBeUndefined()
     expect(settled?.key).toBe(running?.key)
     expect(settledSnapshot.order).toBe(order)
     expect((settled?.data as ToolChatData).root).toMatchObject({

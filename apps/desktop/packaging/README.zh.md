@@ -161,14 +161,14 @@ bash apps/desktop/scripts/macos-runner-service.sh status "$HOME/dsh-ci/runner"
 | Secret | 值 |
 |---|---|
 | `MACOS_CERTIFICATE_P12_BASE64` | 包含 Developer ID Application 证书及其私钥的 `.p12` 导出文件的 Base64，例如 `base64 -i developer-id.p12 \| pbcopy` |
-| `MACOS_CERTIFICATE_PASSWORD` | 该 `.p12` 的导出密码 |
+| `MACOS_CERTIFICATE_PASSWORD` | 该 `.p12` 的导出密码，按原样使用；若任何 dotenv 引号方式都无法原样保留（仅在同时含 `'`、`"` 和 `` ` `` 时出现），job 会在打包前失败 |
 | `MACOS_SIGNING_IDENTITY` | 证书名称，如 `Example Corp (ABCDE12345)`；开头的 `Developer ID Application:` 会被去掉 |
 | `MACOS_TEAM_ID` | 10 位 Apple Developer Team ID |
 | `APPLE_API_KEY_P8_BASE64` | App Store Connect API 密钥文件 `AuthKey_<id>.p8` 的 Base64，在“用户和访问 → 集成”中以 Developer 角色创建 |
 | `APPLE_API_KEY_ID` | 该 API 密钥的 Key ID |
 | `APPLE_API_ISSUER` | App Store Connect 密钥列表上方显示的 Issuer ID |
 
-工作流把证书和密钥解码到 runner 临时目录下权限为 `0600` 的目录，在 Git 忽略的 `apps/desktop/.env.macos` 中引用它们，并在 job 结束后删除两者。签名运行会像自托管工作流一样，在打包前构建并公证 Computer Use helper。Composer lock 固定了发布版本时，两种模式都会读取 `COMPOSER_BUILDS_TOKEN`。本产品不带更新器，因此托管签名构建不嵌入更新源或强制更新策略，也不生成 blockmap、更新元数据或发布记录；[发布工作流](../publishing/README.zh.md)不使用这些产物。
+工作流把证书和密钥解码到 runner 临时目录下的私有（`0700`）目录，在 Git 忽略的 `apps/desktop/.env.macos` 中引用它们，并在 job 结束后删除两者。签名运行会像自托管工作流一样，在打包前构建并公证 Computer Use helper。Composer lock 固定了发布版本时，两种模式都会读取 `COMPOSER_BUILDS_TOKEN`。本产品不带更新器，因此托管签名构建不嵌入更新源或强制更新策略，也不生成 blockmap、更新元数据或发布记录；[发布工作流](../publishing/README.zh.md)不使用这些产物。
 
 <a id="unsigned-windows-test-installer"></a>
 

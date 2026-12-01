@@ -161,14 +161,14 @@ A maintainer adds these as repository Actions secrets; the certificate and keys 
 | Secret | Value |
 |---|---|
 | `MACOS_CERTIFICATE_P12_BASE64` | Base64 of a `.p12` export holding the Developer ID Application certificate and its private key, for example `base64 -i developer-id.p12 \| pbcopy` |
-| `MACOS_CERTIFICATE_PASSWORD` | Export password of that `.p12` |
+| `MACOS_CERTIFICATE_PASSWORD` | Export password of that `.p12`, used exactly as stored; the job fails before packaging if no dotenv quoting reproduces it, which happens only when it contains all three of `'`, `"` and `` ` `` |
 | `MACOS_SIGNING_IDENTITY` | Certificate name, such as `Example Corp (ABCDE12345)`; a leading `Developer ID Application:` is removed |
 | `MACOS_TEAM_ID` | 10-character Apple Developer Team ID |
 | `APPLE_API_KEY_P8_BASE64` | Base64 of the App Store Connect API key file `AuthKey_<id>.p8`, created under Users and Access → Integrations with the Developer role |
 | `APPLE_API_KEY_ID` | Key ID of that API key |
 | `APPLE_API_ISSUER` | Issuer ID shown above the App Store Connect key list |
 
-The workflow decodes the certificate and key into a mode-`0600` directory under the runner's temporary directory, names them in the ignored `apps/desktop/.env.macos`, and removes both after the job. Signed runs also build and notarize the Computer Use helpers before packaging, as the self-hosted workflow does. `COMPOSER_BUILDS_TOKEN` is read in both modes when the Composer lock pins a release. This product ships no updater, so signed hosted builds embed no update feed or mandatory-update policy and produce no blockmap, update metadata or release record; the [publication workflows](../publishing/README.md) do not consume these artifacts.
+The workflow decodes the certificate and key into a private (`0700`) directory under the runner's temporary directory, names them in the ignored `apps/desktop/.env.macos`, and removes both after the job. Signed runs also build and notarize the Computer Use helpers before packaging, as the self-hosted workflow does. `COMPOSER_BUILDS_TOKEN` is read in both modes when the Composer lock pins a release. This product ships no updater, so signed hosted builds embed no update feed or mandatory-update policy and produce no blockmap, update metadata or release record; the [publication workflows](../publishing/README.md) do not consume these artifacts.
 
 <a id="unsigned-windows-test-installer"></a>
 

@@ -5,12 +5,15 @@ name: Release Desktop · macOS · Apple Silicon
 # hardened runtime, notarizes with notarytool, staples, and records Gatekeeper's
 # verdict; with none of them it builds today's ad-hoc signed DMG and says so in
 # the job summary. A partial set fails. Secret names and formats are documented
-# in apps/desktop/packaging/README.md#macos-hosted-release.
+# in apps/desktop/packaging/README.md#macos-hosted-release. A pull request that
+# changes this file runs it too, so the change is exercised before it merges.
 
 on:
   workflow_dispatch:
   push:
     tags: ['dsh-v*']
+  pull_request:
+    paths: ['.github/workflows/macos-release.yml']
 
 permissions:
   contents: read
@@ -89,23 +92,26 @@ jobs:
           node --input-type=module -e '
             import { writeFileSync } from "node:fs"
             import { join } from "node:path"
+            import { parseEnv } from "node:util"
             const { PRODUCT_IDENTITY } = await import(join(process.cwd(), "apps/desktop/product-identity.mjs"))
             const dir = process.env.SIGNING_DIR
+            // Identifiers tolerate surrounding whitespace from a pasted secret; the password is used exactly.
             const settings = {
               DSH_DESKTOP_APP_ID: PRODUCT_IDENTITY.appId,
-              DSH_DESKTOP_MACOS_SIGNING_IDENTITY: process.env.MACOS_SIGNING_IDENTITY.replace(/^Developer ID Application:\s*/u, ""),
-              DSH_DESKTOP_MACOS_TEAM_ID: process.env.MACOS_TEAM_ID,
+              DSH_DESKTOP_MACOS_SIGNING_IDENTITY: process.env.MACOS_SIGNING_IDENTITY.trim().replace(/^Developer ID Application:\s*/u, ""),
+              DSH_DESKTOP_MACOS_TEAM_ID: process.env.MACOS_TEAM_ID.trim(),
               CSC_LINK: join(dir, "developer-id.p12"),
               CSC_KEY_PASSWORD: process.env.MACOS_CERTIFICATE_PASSWORD,
               APPLE_API_KEY: join(dir, "AuthKey.p8"),
-              APPLE_API_KEY_ID: process.env.APPLE_API_KEY_ID,
-              APPLE_API_ISSUER: process.env.APPLE_API_ISSUER,
+              APPLE_API_KEY_ID: process.env.APPLE_API_KEY_ID.trim(),
+              APPLE_API_ISSUER: process.env.APPLE_API_ISSUER.trim(),
             }
-            const lines = Object.entries(settings).map(([name, raw]) => {
-              const value = raw.trim()
-              const quote = ["\x27", "\"", "`"].find(mark => !value.includes(mark))
-              if (/[\r\n]/u.test(value) || quote === undefined) throw new Error(`${name} cannot be written to a dotenv value`)
-              return `${name}=${quote}${value}${quote}`
+            const lines = Object.entries(settings).map(([name, value]) => {
+              // The packaging loader reads this file with parseEnv; use the first quoting it reads back unchanged.
+              const line = ["\x27", "`", "\""].map(quote => `${name}=${quote}${value}${quote}`)
+                .find(candidate => parseEnv(candidate)[name] === value)
+              if (line === undefined) throw new Error(`${name} cannot be written to apps/desktop/.env.macos without changing it; re-export the secret without that character combination`)
+              return line
             })
             writeFileSync("apps/desktop/.env.macos", `${lines.join("\n")}\n`, { mode: 0o600 })
           '

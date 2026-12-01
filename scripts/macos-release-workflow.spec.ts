@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { parseEnv } from 'node:util'
 import yaml from 'js-yaml'
 import { describe, expect, it } from 'vitest'
 
@@ -51,8 +52,9 @@ function selectMode(values: Record<string, string>): ModeSelection {
 }
 
 describe('macOS hosted release workflow', () => {
-  it('runs on a hosted Apple Silicon Mac for manual and tag releases with read-only permissions', () => {
-    expect(workflow.on).toEqual({ workflow_dispatch: null, push: { tags: ['dsh-v*'] } })
+  it('runs on a hosted Apple Silicon Mac for manual and tag releases, and for changes to itself, with read-only permissions', () => {
+    expect(workflow.on).toEqual({ workflow_dispatch: null, push: { tags: ['dsh-v*'] },
+      pull_request: { paths: ['.github/workflows/macos-release.yml'] } })
     expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(workflow.jobs.package!['runs-on']).toBe('macos-latest')
     expect(step('Select signing mode').env).toEqual(Object.fromEntries(SECRETS.map(name => [name, `\${{ secrets.${name} }}`])))
@@ -100,6 +102,34 @@ describe('macOS hosted release workflow', () => {
     expect(assess).toContain('spctl -a -vv "$app" 2>&1 || true')
     expect(assess).toContain('codesign -dv "$app"')
     expect(assess).toMatch(/if \[\[ "\$MODE" = signed \]\]; then\n\s+spctl -a -vv "\$app"\n\s+xcrun stapler validate/u)
+  })
+
+  it.skipIf(process.platform === 'win32')('writes signing settings that the dotenv parser reads back exactly, or fails', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'macos-release-writer-'))
+    try {
+      mkdirSync(join(directory, 'apps', 'desktop'), { recursive: true })
+      copyFileSync(resolve(import.meta.dirname, '../apps/desktop/product-identity.mjs'), join(directory, 'apps', 'desktop', 'product-identity.mjs'))
+      const write = (password: string) => spawnSync('bash', ['-e', '-c', step('Write signing configuration').run!], {
+        cwd: directory,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, RUNNER_TEMP: join(directory, 'runner'),
+          MACOS_CERTIFICATE_P12_BASE64: Buffer.from('p12').toString('base64'), APPLE_API_KEY_P8_BASE64: Buffer.from('p8').toString('base64'),
+          MACOS_CERTIFICATE_PASSWORD: password, MACOS_SIGNING_IDENTITY: ' Developer ID Application: Example (ABCDE12345) ',
+          MACOS_TEAM_ID: 'ABCDE12345\n', APPLE_API_KEY_ID: 'KEY', APPLE_API_ISSUER: 'issuer' },
+      })
+      for (const password of ['  spaced  ', "a'b\\nc", 'pa"ss#w rd', 'line\nbreak']) {
+        expect(write(password).status).toBe(0)
+        const settings = parseEnv(readFileSync(join(directory, 'apps', 'desktop', '.env.macos'), 'utf8'))
+        expect(settings.CSC_KEY_PASSWORD).toBe(password)
+        expect(settings.DSH_DESKTOP_MACOS_SIGNING_IDENTITY).toBe('Example (ABCDE12345)')
+        expect(settings.DSH_DESKTOP_MACOS_TEAM_ID).toBe('ABCDE12345')
+        expect(statSync(join(directory, 'runner', 'macos-signing')).mode & 0o777).toBe(0o700)
+      }
+      const rejected = write('a\'b"c`d')
+      expect(rejected.status).not.toBe(0)
+      expect(rejected.stderr).toContain('CSC_KEY_PASSWORD cannot be written')
+      expect(rejected.stderr).not.toContain('a\'b"c`d')
+    } finally { rmSync(directory, { recursive: true, force: true }) }
   })
 
   it('keeps decoded credentials outside the checkout and removes them afterwards', () => {

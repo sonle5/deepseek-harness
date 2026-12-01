@@ -11,9 +11,9 @@ import type {} from '@deepseek-ai/dsh-compaction/types'
 import type { ProductEvent } from './events.ts'
 import { collectEnvironment, type EnvironmentAttributes } from './environment.ts'
 
-/** Application-owned collection policy; no user settings surface. */
+/** Usage-data consent and environment query bounds. */
 export interface Config {
-  /** Live application collection policy; ordinary Web does not mount this service. */
+  /** Live user consent from Settings → General → Share usage data; off until the user turns it on. */
   enabled: Volatile<boolean>
   /** Running Desktop release, absent when unavailable. */
   appVersion?: string
@@ -29,11 +29,14 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** Authenticated event intake; disabled instances do not inspect identity or accept new events. */
+/**
+ * Authenticated event intake; disabled instances do not inspect identity or accept new events.
+ * Without a mounted `productTelemetry` exporter, accepted events are dropped before any environment or identity read.
+ */
 export default class ProductAnalytics extends TypertRemoteService {
-  static inject = ['deepseekAccount', 'productTelemetry']
+  static inject = ['deepseekAccount']
   static Config = z.object({
-    enabled: z.boolean().default(true).volatile(), appVersion: z.string(),
+    enabled: z.boolean().default(false).volatile(), appVersion: z.string(),
     environmentQueryTimeoutMillis: z.number().step(1).min(1).max(2_147_483_647).default(5000),
     environmentQueryMaxOutputBytes: z.number().step(1).min(1).max(2_147_483_647).default(16384),
   })
@@ -98,7 +101,7 @@ export default class ProductAnalytics extends TypertRemoteService {
    */
   @Remote
   async report(event: ProductEvent): Promise<void> {
-    if (!this.enabled()) return
+    if (!this.enabled() || this.ctx.get('productTelemetry') === undefined) return
     try {
       this.environment ??= collectEnvironment({
         timeoutMillis: this.config.environmentQueryTimeoutMillis,
@@ -108,11 +111,12 @@ export default class ProductAnalytics extends TypertRemoteService {
       const [environment, identity] = await Promise.all([
         this.environment, this.ctx.deepseekAccount.getDeviceIdentity().catch(() => undefined),
       ])
-      if (!this.enabled()) return
+      const telemetry = this.ctx.get('productTelemetry')
+      if (!this.enabled() || telemetry === undefined) return
       const { missing_fields: missingFields, ...metadata } = environment
       const missing = Object.entries(missingFields).sort(([a], [b]) => a.localeCompare(b))
         .map(([field, reason]) => `${field}=${reason}`).join(',')
-      this.ctx.productTelemetry.emit({
+      telemetry.emit({
         ...event, body: event.eventName,
         attributes: {
           ...event.attributes,

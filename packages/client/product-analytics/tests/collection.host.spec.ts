@@ -43,6 +43,25 @@ it('disabled collection does not read identity or submit an event', async () => 
   expect(b.emit).not.toHaveBeenCalled()
 })
 
+it('collects nothing by default', async () => {
+  const ctx = new Context()
+  cleanup.push(() => ctx.fiber.dispose())
+  ctx.provide('deepseekAccount', { getDeviceIdentity: vi.fn() } as never)
+  await ctx.plugin(Analytics, { appVersion: 'test-version' })
+  expect(ctx.productAnalytics.enabled()).toBe(false)
+})
+
+it('drops consented events before reading identity when no exporter is mounted', async () => {
+  const ctx = new Context()
+  cleanup.push(() => ctx.fiber.dispose())
+  const getDeviceIdentity = vi.fn()
+  ctx.provide('deepseekAccount', { getDeviceIdentity } as never)
+  await ctx.plugin(Analytics, { enabled: true, appVersion: 'test-version' })
+  await ctx.productAnalytics.report({ eventName: 'desktop_app_launch', timestamp: 100, attributes: {} })
+  expect(collectEnvironment).not.toHaveBeenCalled()
+  expect(getDeviceIdentity).not.toHaveBeenCalled()
+})
+
 it('reuses login identity and copies only approved common fields', async () => {
   const b = await setup(true)
   await b.ctx.productAnalytics.report({ eventName: 'auth_page_click', timestamp: 100, attributes: { button_name: 'sign_in' } })

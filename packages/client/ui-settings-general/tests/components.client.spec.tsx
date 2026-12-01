@@ -13,6 +13,8 @@ import { DesktopChannelRow, DesktopChannelToast } from '../src/client/DesktopCha
 import { DesktopChannelSource } from '../src/client/desktop-channel-source.ts'
 import type { DesktopChannelChangeResult, DesktopChannelState } from '../src/types.ts'
 import { DeveloperToolsRow } from '../src/client/DeveloperToolsRow.tsx'
+import { UsageDataRow, type UsageDataSettings } from '../src/client/UsageDataRow.tsx'
+import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SettingsDescribeMirror } from '@deepseek-ai/dsh-client-ui-settings/src/client/settings-mirror.ts'
 import { SettingsDocumentStore } from '../src/client/settings-document-store.ts'
@@ -432,4 +434,61 @@ it('labels uncertain settings saves without claiming they were not written', () 
 it('does not describe a saved selection that failed to apply as unsaved', () => {
   expect(zh['desktop.channel.result.apply']).toBe('设置保存异常')
   expect(en['desktop.channel.result.apply']).toBe('Settings save error')
+})
+
+describe('UsageDataRow', () => {
+  function usageData(enabled: boolean, writable = true) {
+    return createSnapshotStore<ConfigFormSnapshot<UsageDataSettings>>({
+      status: 'ready', value: { enabled }, base: {}, user: {}, revision: 0, writable,
+    })
+  }
+
+  it('starts off and shows the consent once the Host accepts it', async () => {
+    const state = usageData(false)
+    const setEnabled = vi.fn(async (enabled: boolean) => {
+      state.update((draft) => { draft.value = { enabled } })
+      return true
+    })
+    render(<UsageDataRow {...kit} t={t} useUsageData={bindSnapshotSelector(state)} setEnabled={setEnabled} />)
+    const toggle = screen.getByRole('switch', { name: 'Share usage data' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(en['usageData.description'])).toBeTruthy()
+    fireEvent.click(toggle)
+    expect(setEnabled).toHaveBeenCalledExactlyOnceWith(true)
+    await waitFor(() => { expect(toggle.getAttribute('aria-checked')).toBe('true') })
+    expect(toggle.hasAttribute('disabled')).toBe(false)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each(['refused', 'rejected'] as const)('keeps the accepted consent after a %s write', async (failure) => {
+    const setEnabled = failure === 'refused' ? vi.fn().mockResolvedValue(false) : vi.fn().mockRejectedValue(new Error('Disconnected'))
+    render(<UsageDataRow {...kit} t={t} useUsageData={bindSnapshotSelector(usageData(false))} setEnabled={setEnabled} />)
+    const toggle = screen.getByRole('switch', { name: 'Share usage data' })
+    fireEvent.click(toggle)
+    expect((await screen.findByRole('alert')).textContent).toBe(en['usageData.error'])
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    const pending = Promise.withResolvers<boolean>()
+    setEnabled.mockReturnValueOnce(pending.promise)
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(toggle.hasAttribute('disabled')).toBe(true)
+    pending.resolve(true)
+    await waitFor(() => { expect(toggle.hasAttribute('disabled')).toBe(false) })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('cannot change read-only or unloaded settings', () => {
+    const loading = createSnapshotStore<ConfigFormSnapshot<UsageDataSettings>>({
+      status: 'loading', value: undefined, base: {}, user: {}, revision: 0, writable: true,
+    })
+    const setEnabled = vi.fn()
+    const { unmount } = render(<UsageDataRow {...kit} t={t} useUsageData={bindSnapshotSelector(loading)} setEnabled={setEnabled} />)
+    expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+    unmount()
+    render(<UsageDataRow {...kit} t={t} useUsageData={bindSnapshotSelector(usageData(true, false))} setEnabled={setEnabled} />)
+    expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('switch'))
+    expect(setEnabled).not.toHaveBeenCalled()
+  })
 })

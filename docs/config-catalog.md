@@ -590,14 +590,14 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-client-product-analytics`
 
-- `inject`: `deepseekAccount` · `productTelemetry`
+- `inject`: `deepseekAccount`
 - `refs`: `Volatile` (`@deepseek-ai/cordis`)
 - `source`: [`packages/client/product-analytics/src/index.ts:15`](../packages/client/product-analytics/src/index.ts)
 
 ```ts config-catalog
-/** Application-owned collection policy; no user settings surface. */
+/** Usage-data consent and environment query bounds. */
 export interface Config {
-  /** Live application collection policy; ordinary Web does not mount this service. */
+  /** Live user consent from Settings → General → Share usage data; off until the user turns it on. */
   enabled: Volatile<boolean>
   /** Running Desktop release, absent when unavailable. */
   appVersion?: string
@@ -2128,7 +2128,7 @@ export interface Config {
 ```ts config-catalog
 /** Collector routing, application identity, and bounded in-memory batch settings. */
 export interface Config {
-  /** Full HTTP(S) logs URL. */
+  /** Full HTTP(S) logs URL; required, with no built-in collector. */
   endpoint: string
   /** Collector routing header. */
   channel: string

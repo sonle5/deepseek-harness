@@ -61,6 +61,30 @@ it('closes the Desktop window with the latest accepted revision and propagates b
   await expect(service.closeWindow()).rejects.toBe(failure)
 })
 
+it('invokes a command against the focused element and top modal scope', () => {
+  const { service } = mount()
+  const resolve = vi.fn(() => ({ status: 'handled' as const, run }))
+  const run = vi.fn()
+  service.register({ id: 'test.run' as ShortcutCommandId, label: () => 'Run', aliases: [], defaults: {},
+    regions: ['page'], modals: ['palette'], resolve })
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  service.invoke('test.run' as ShortcutCommandId)
+  expect(resolve).toHaveBeenLastCalledWith({ source: 'menu', target: field, region: 'editable', modal: null })
+  const dialog = document.body.appendChild(document.createElement('div'))
+  dialog.setAttribute('role', 'dialog')
+  dialog.setAttribute('aria-modal', 'true')
+  dialog.dataset.shortcutModal = 'palette'
+  service.invoke('test.run' as ShortcutCommandId)
+  expect(resolve).toHaveBeenLastCalledWith(expect.objectContaining({ modal: 'palette' }))
+  delete dialog.dataset.shortcutModal
+  service.invoke('test.run' as ShortcutCommandId)
+  expect(resolve).toHaveBeenCalledTimes(2)
+  expect(run).toHaveBeenCalledTimes(2)
+  dialog.remove()
+  field.remove()
+})
+
 it('rejects a native window close outside Desktop', async () => {
   const { service } = mount()
   await expect(service.closeWindow()).rejects.toThrow('Desktop keyboard bridge unavailable')

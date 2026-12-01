@@ -23,9 +23,10 @@ export interface ReferenceInjected {
 type Store = PropsStore<ReturnType<typeof createShortcutsStore>>
 type Locale = PropsLocale<'shortcuts'>
 
-/** Core reference positions are independent of labels and plugin registration order. */
-const coreActionOrder = new Map<string, number>([
+/** Core reference and palette positions are independent of labels and plugin registration order. */
+export const coreActionOrder = new Map<string, number>([
   'shortcuts.open',
+  'commandPalette.open',
   'session.new',
   'sidebar.left.toggle',
   'session.search',

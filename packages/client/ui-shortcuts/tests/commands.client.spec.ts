@@ -11,6 +11,8 @@ import type { createSettingsShellStore } from '../../ui-settings-general/src/cli
 import type { createLayoutStore } from '../../ui-layout/src/client/stores.ts'
 import type { ReferenceInjected } from '../src/client/Reference.tsx'
 import type { createShortcutsStore } from '../src/client/store.ts'
+import type { PaletteInjected } from '../src/client/Palette.tsx'
+import type { createPaletteStore } from '../src/client/palette-store.ts'
 
 const it = createClientTest({ roster: webApp })
 
@@ -195,4 +197,35 @@ describe('assembled shortcut command owners', () => {
     menu('shortcuts.open' as ShortcutCommandId)
     expect(reference.getSnapshot().open).toBe(false)
   })
+
+  it('toggles the command palette from the menu, runs commands and Sessions, and removes it on owner unload', async ({ start }) => {
+    const client = await start()
+    const shortcuts = client.ctx.shortcuts
+    const entry = () => client.ctx.slots.entries('shell.overlay').find(item => item.options.id === 'command-palette')
+    const palette = (entry()!.store as ReturnType<typeof createPaletteStore>).create()
+    const injected: Partial<PaletteInjected> | undefined = entry()!.inject?.()
+    if (injected?.invoke === undefined || injected.openSession === undefined || injected.hooks === undefined) {
+      throw new Error('expected the command palette actions')
+    }
+    expect(injected.hooks.catalog).toBe(shortcuts.catalog)
+    const id = 'commandPalette.open' as ShortcutCommandId
+    expect(shortcuts.catalog.getSnapshot().find(row => row.id === id)).toMatchObject({ label: 'Open command palette' })
+    act(() => { shortcuts.invoke(id) })
+    expect(palette.getSnapshot().open).toBe(true)
+    onTestFinished(cleanup)
+    render(createElement(Modal, { open: true, title: 'Palette', headless: true, shortcutModal: 'command-palette', onClose: palette.actions.close }))
+    act(() => { shortcuts.invoke(id) })
+    expect(palette.getSnapshot().open).toBe(false)
+    cleanup()
+    const invoke = vi.spyOn(shortcuts, 'invoke')
+    injected.invoke('settings.open' as ShortcutCommandId)
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('settings.open')
+    const workspace = client.ctx.get('uiWorkspace')!
+    const openSession = vi.spyOn(workspace, 'openSession').mockImplementation(() => {})
+    injected.openSession('s-1' as Parameters<PaletteInjected['openSession']>[0])
+    expect(openSession).toHaveBeenCalledExactlyOnceWith('s-1')
+    await client.unload('@deepseek-ai/dsh-client-ui-shortcuts')
+    expect(entry()).toBeUndefined()
+    expect(shortcuts.catalog.getSnapshot().some(row => row.id === id)).toBe(false)
+  }, 60_000)
 })

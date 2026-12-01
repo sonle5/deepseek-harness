@@ -102,8 +102,7 @@ describe('Workspace header actions under the page access snapshot', () => {
       const target = { kind: 'workspace' as const, value: { workspaceId: WORKSPACE, path: '/projects/project', displayTitle: 'Project' } }
       const deniedMenu = runtime.ctx.contextMenus.resolve(target)
       await deniedMenu.ready
-      // Sections are this browser's own view, so a follower can still file the Workspace.
-      expect(deniedMenu.source.getSnapshot().map(item => item.id)).toEqual(['workspace.section/move'])
+      expect(deniedMenu.source.getSnapshot()).toEqual([])
       deniedMenu.dispose()
       expect(header.getAttribute('draggable')).toBe('false')
 

@@ -49,7 +49,7 @@ Every non-blank, unarchived Session row in the tree and the single list also dra
 
 **Created** sorts each partition by Session creation time, newest first; a summary without a creation time uses its update time. Like Last updated, it reads no saved positions, and a drag selects Manual.
 
-**New section** in View options, or **Move to section** › **New section** on a Session or Workspace menu, creates a custom section. Sections lead the list in creation order, each under a heading whose menu renames or deletes it. **Move to section** on a Session or Workspace menu, or dropping a dragged row on a section, moves the item into it; a Workspace moves with its tree descendants. Rows inside a section follow the selected time order, with Manual using Last updated. Removing an item from its section, or deleting the section, returns the item to its Workspace, Ungrouped, or flat-list place.
+**New section** in View options, or **Move to section** › **New section** on a Session or Workspace menu, creates a custom section. Sections lead the list in creation order, each under a heading whose menu renames or deletes it. **Move to section** on a Session or Workspace menu, or dropping a dragged row on a section, moves the item into it; a Workspace moves with its tree descendants. **Move to section** appears only where the page may reorder the row, the same grant that lets it be dragged. Rows inside a section follow the selected time order, with Manual using Last updated. Removing an item from its section, or deleting the section, returns the item to its Workspace, Ungrouped, or flat-list place.
 
 ### Workspace hierarchy
 

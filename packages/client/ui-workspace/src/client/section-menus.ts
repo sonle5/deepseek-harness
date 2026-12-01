@@ -7,8 +7,9 @@ type ViewInstance = ReturnType<WorkspaceViewStoreHandle['create']>
 
 /**
  * Register Move to section on Session and Workspace rows, and rename and
- * delete on section headings.
- * @param ctx - workspace plugin context owning menus and locale.
+ * delete on section headings. A row offers Move to section only where the
+ * Peer may reorder it, the same grant that lets the row be dragged onto a section.
+ * @param ctx - workspace plugin context owning menus, access, and locale.
  * @param view - the browser's viewing-store instance, which owns sections and their members.
  * @param requestSectionAction - open the section dialog.
  */
@@ -41,13 +42,15 @@ export function registerSectionMenus(
   }
   ctx.effect(() => ctx.contextMenus.register({
     id: 'session.section', target: 'session', order: 350,
-    observe: () => [view.store, ctx.locale],
-    resolve: ({ sessionId }) => moveActions(`session:${sessionId}`),
+    observe: ({ sessionId }) => [view.store, ctx.locale, ctx.remoteAccess.source('session', sessionId, 'workspace/insertSessionBefore')],
+    resolve: ({ sessionId }) => ctx.remoteAccess.source('session', sessionId, 'workspace/insertSessionBefore').getSnapshot()
+      ? moveActions(`session:${sessionId}`) : [],
   }), 'ui-workspace: session section menu')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'workspace.section', target: 'workspace', order: 250,
-    observe: () => [view.store, ctx.locale],
-    resolve: ({ workspaceId }) => moveActions(`workspace:${workspaceId}`),
+    observe: ({ workspaceId }) => [view.store, ctx.locale, ctx.remoteAccess.source('workspace', workspaceId, 'workspace/insertBefore')],
+    resolve: ({ workspaceId }) => ctx.remoteAccess.source('workspace', workspaceId, 'workspace/insertBefore').getSnapshot()
+      ? moveActions(`workspace:${workspaceId}`) : [],
   }), 'ui-workspace: workspace section menu')
   ctx.effect(() => ctx.contextMenus.register({
     id: 'section.edit', target: 'section', order: 100,

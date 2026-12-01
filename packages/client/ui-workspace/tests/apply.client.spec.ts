@@ -1182,6 +1182,13 @@ it('moves Sessions and Workspaces between sections from their menus and edits a 
   browser.requestSectionAction({ action: 'create' })
   expect(browser.hooks.sectionActionRequest.getSnapshot()).toEqual({ action: 'create' })
 
+  // A Peer that may not reorder a row cannot file it into a section either.
+  const denied = createSnapshotStore(false)
+  b.accessSource.mockImplementation((_kind, _id, action) =>
+    action === 'workspace/insertSessionBefore' || action === 'workspace/insertBefore' ? denied : ALLOWED)
+  expect(moveChildren(session, 'session.section').children).toBeUndefined()
+  expect(moveChildren(workspaceTarget, 'workspace.section').children).toBeUndefined()
+
   const pending = b.ctx.contextMenus.resolve({ kind: 'section', value: { sectionId: '2', name: 'Later' } })
   await pending.ready
   await fiber.dispose()

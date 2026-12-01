@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
-import { resolveDesktopPolicyEnvironment } from '../scripts/desktop-policy-environment.mjs'
+import { desktopPackageRequiresPolicy, resolveDesktopPolicyEnvironment } from '../scripts/desktop-policy-environment.mjs'
 import { validateDesktopPackageEnvironment } from '../scripts/desktop-package-environment.mjs'
 import { resolveDesktopPolicyConfig } from '../src/mandatory-update-policy.ts'
+import { PRODUCT_IDENTITY } from '../product-identity.mjs'
 
 const origins = { DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://test.example.com',
   DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://prod.example.com' }
@@ -47,11 +48,19 @@ it('rejects login origins in production', () => {
     .toThrow('must not configure allowedAuthOrigins')
 })
 
-it.each([{ unsigned: true }, { prepareOnly: true }, {}])('requires policy outside local macOS builds in %j', (options) => {
+it('requires policy on Windows always and on macOS only for signed builds of an updating product', () => {
+  expect(desktopPackageRequiresPolicy('win32', true)).toBe(true)
+  expect(desktopPackageRequiresPolicy('win32', false)).toBe(true)
+  expect(desktopPackageRequiresPolicy('darwin', true)).toBe(false)
+  expect(desktopPackageRequiresPolicy('darwin', false)).toBe(PRODUCT_IDENTITY.updatesEnabled)
+})
+
+it.each([{ unsigned: true }, { prepareOnly: true }, {}])('requires policy only where the package embeds it in %j', (options) => {
   for (const platform of ['win32', 'darwin'] as const) {
-    if (platform === 'darwin' && options.unsigned) {
+    if (!desktopPackageRequiresPolicy(platform, options.unsigned === true)) {
+      // Signed macOS validation still fails later, on the missing Apple identity, never on the policy origin.
       expect(() => { validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.example.test' }, { platform, arch: 'x64' }, options) })
-        .not.toThrow()
+        .not.toThrow(options.unsigned ? undefined : 'DSH_DESKTOP_MANDATORY_UPDATE')
       continue
     }
     expect(() => { validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.example.test' }, { platform, arch: 'x64' }, options) })

@@ -17,6 +17,7 @@ Build Desktop installers locally or through Windows or macOS Actions, choose dep
 - [Configuration and local builds](#configuration-and-local-builds)
 - [Windows Actions packaging](#windows-actions)
 - [macOS self-hosted packaging](#macos-actions)
+- [macOS hosted release](#macos-hosted-release)
 - [Unsigned Windows test installer](#unsigned-windows-test-installer)
 - [Local macOS DMG without release signing](#local-macos-dmg-without-release-signing)
 - [macOS release signing and diagnostics](#macos-release-signing)
@@ -148,6 +149,26 @@ bash apps/desktop/scripts/macos-runner-service.sh status "$HOME/dsh-ci/runner"
 ```
 
 The installer copies its startup script into `runner/dsh-service`, sets the service PATH to Node 24 plus system tools, and uses GitHub's `svc.sh` and `runsvc.sh`. The LaunchAgent survives SSH disconnection, but requires that account's desktop login after reboot and stops on desktop logout. FileVault disk unlock remains an operator step; this does not provide unattended boot. Logs are `runner/dsh-service/stdout.log` and `stderr.log`; verify `Connected to GitHub` and `Listening for Jobs`. To update installed startup code or tool paths, wait until the runner is idle, run `stop`, then `uninstall`, and repeat installation. Neither action unregisters the runner or removes packaging credentials. Uninstall retains `runner/dsh-service` (including logs) and the explicit `.path`; reinstall replaces the startup snapshot and PATH.
+
+<a id="macos-hosted-release"></a>
+
+## macOS hosted release
+
+The [hosted release workflow](../../../.github/workflows/macos-release.yml) builds the Apple Silicon DMG on a GitHub-hosted Mac when started manually or by a pushed `dsh-v*` tag. It needs no self-hosted runner or machine preset. The workflow chooses its mode from repository secrets. With all seven secrets below, it signs every executable with the Developer ID Application certificate under the hardened runtime and [entitlements](../scripts/macos-entitlements.plist). It then notarizes the App and DMG with `notarytool`, staples both tickets, and fails unless Gatekeeper accepts the App. With none of them, it builds the same ad-hoc signed DMG as `package:desktop:mac:arm64:unsigned`, and both the job summary and a warning annotation say the build is unsigned. A partial set fails before installation and names the missing secrets. Either mode writes `spctl -a -vv` and `codesign -dv` output for the packaged App to the job summary and retains the DMG for 14 days. A signed run also retains the stapled ZIP.
+
+A maintainer adds these as repository Actions secrets; the certificate and keys belong to the maintainer's Apple Developer account:
+
+| Secret | Value |
+|---|---|
+| `MACOS_CERTIFICATE_P12_BASE64` | Base64 of a `.p12` export holding the Developer ID Application certificate and its private key, for example `base64 -i developer-id.p12 \| pbcopy` |
+| `MACOS_CERTIFICATE_PASSWORD` | Export password of that `.p12`, used exactly as stored; the job fails before packaging if no dotenv quoting reproduces it, which happens only when it contains all three of `'`, `"` and `` ` `` |
+| `MACOS_SIGNING_IDENTITY` | Certificate name, such as `Example Corp (ABCDE12345)`; a leading `Developer ID Application:` is removed |
+| `MACOS_TEAM_ID` | 10-character Apple Developer Team ID |
+| `APPLE_API_KEY_P8_BASE64` | Base64 of the App Store Connect API key file `AuthKey_<id>.p8`, created under Users and Access → Integrations with the Developer role |
+| `APPLE_API_KEY_ID` | Key ID of that API key |
+| `APPLE_API_ISSUER` | Issuer ID shown above the App Store Connect key list |
+
+The workflow decodes the certificate and key into a private (`0700`) directory under the runner's temporary directory, names them in the ignored `apps/desktop/.env.macos`, and removes both after the job. Signed runs also build and notarize the Computer Use helpers before packaging, as the self-hosted workflow does. `COMPOSER_BUILDS_TOKEN` is read in both modes when the Composer lock pins a release. This product ships no updater, so signed hosted builds embed no update feed or mandatory-update policy and produce no blockmap, update metadata or release record; the [publication workflows](../publishing/README.md) do not consume these artifacts.
 
 <a id="unsigned-windows-test-installer"></a>
 
@@ -290,7 +311,7 @@ Every package command builds the repository, packs the first-party production cl
 
 Windows runtime sealing reads at most eight files concurrently, before and after native signing. A read failure drains outstanding reads without replacing the descriptor; successful sealing still requires the subsequent complete integrity and smoke checks.
 
-Signed macOS packaging writes `Contents/Resources/app-update.yml` while assembling the App and before code signing, including the directory build that feeds the parallel ZIP and DMG lanes. The signing hook verifies the exact feed and updater cache directory. Both lane copies and the promoted App are checked again before the release completion record is written; a missing or mismatched configuration prevents artifact promotion and therefore prevents upload.
+When the product ships updates, signed macOS packaging writes `Contents/Resources/app-update.yml` while assembling the App and before code signing, including the directory build that feeds the parallel ZIP and DMG lanes. The signing hook verifies the exact feed and updater cache directory. Both lane copies and the promoted App are checked again before the release completion record is written; a missing or mismatched configuration prevents artifact promotion and therefore prevents upload. A product without an updater gets no `app-update.yml`, blockmap, update metadata or release record.
 
 An unpacked artifact contains Electron, the materialized dsh production tree, pnpm, and the shell application. Installer size and filesystem size differ; release qualification measures both, plus the profile’s plugin storage and first-launch latency. The runtime trades more application files for eliminating core package installation on the user’s machine.
 

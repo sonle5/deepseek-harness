@@ -7,6 +7,10 @@ import { withMacOSNotarizationProxy } from '../scripts/macos-notarization-proxy.
 import { packageMacOSArtifacts } from '../scripts/package-macos.ts'
 import { withWindowsSigningStage } from '../scripts/windows-signing-stage.mjs'
 import { prepareWindowsSignatureCacheDirectory } from '../scripts/windows-signature-cache-directory.mjs'
+import { PRODUCT_IDENTITY } from '../product-identity.mjs'
+
+// A notarized macOS package records its update-feed release only for a product that ships updates.
+const macOSReleaseRecords = PRODUCT_IDENTITY.updatesEnabled ? 1 : 0
 
 vi.mock('../scripts/macos-notarization-proxy.ts', () => ({
   withMacOSNotarizationProxy: vi.fn(async (_proxy: string | undefined, action: () => Promise<void>) => action()),
@@ -265,7 +269,7 @@ it('checks the assembled macOS runtime before notarizing and recording the relea
   })
   await packageTarget(parseDesktopPackageInvocation(['mac-arm64'], 'darwin', 'arm64'), environment, run)
   expect(packageMacOSArtifacts).toHaveBeenCalledOnce()
-  expect(writeFileSync).toHaveBeenCalledOnce()
+  expect(writeFileSync).toHaveBeenCalledTimes(macOSReleaseRecords)
 })
 
 it.each([
@@ -429,5 +433,5 @@ it.each([undefined, '7'])('applies file-owned compression only to the final nota
   const dmg = run.run.mock.calls.find(call => call[0].includes('--mac dmg'))
   expect(zip?.[3].env.ELECTRON_BUILDER_COMPRESSION_LEVEL).toBe(level ?? '3')
   expect(dmg?.[3].env.ELECTRON_BUILDER_COMPRESSION_LEVEL).toBe('9')
-  expect(writeFileSync).toHaveBeenCalledOnce()
+  expect(writeFileSync).toHaveBeenCalledTimes(macOSReleaseRecords)
 })

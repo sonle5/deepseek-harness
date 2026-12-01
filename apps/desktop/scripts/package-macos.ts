@@ -12,7 +12,7 @@ import {
 } from './desktop-release-environment.mjs'
 import {
   desktopUpdateMetadataFilename,
-  resolveDesktopAutoUpdateConfig,
+  type DesktopAutoUpdateConfig,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { verifyMacOSAppUpdateConfig } from './macos-app-update-config.mjs'
 import { verifyMacOSNotarizedApplication, verifyMacOSSignature } from './verify-macos-signature.mjs'
@@ -33,6 +33,8 @@ export interface MacOSArtifactRequest {
   readonly version: string
   readonly artifactsRoot: string
   readonly environment: NodeJS.ProcessEnv
+  /** Updater feed the App embeds; absent when the product ships no updater, so neither `app-update.yml` nor update metadata is expected. */
+  readonly update: DesktopAutoUpdateConfig | undefined
 }
 
 /** Apple-tool operations replaced by deterministic fixtures in orchestration tests. */
@@ -63,34 +65,34 @@ async function timed(label: string, action: () => Promise<void>, secrets: readon
  * Notarize independent App/DMG copies concurrently, then promote their completed artifacts.
  * Both lanes settle before cleanup or rejection. The ZIP contains a stapled App; the DMG
  * carries its own ticket and encloses the signed App without an individually stapled ticket.
- * @param request - Signed directory build, release version, architecture, and credentials.
+ * @param request - Signed directory build, release version, architecture, credentials, and optional updater feed.
  * @param build - Runs electron-builder with publishing disabled; resolves only after its DMG
  * notarization and verification hook succeeds, and rejects on build or hook failure.
  * @param apple - Apple signing, copying, and notarization operations.
- * @returns Resolves after both qualified payloads, ZIP metadata, and the stapled App are in the final directory.
+ * @returns Resolves after both qualified payloads, any update metadata, and the stapled App are in the final directory.
  */
 export async function packageMacOSArtifacts(
   request: MacOSArtifactRequest,
   build: (artifact: DesktopPrepackagedArtifact) => Promise<void>,
   apple: MacOSArtifactOperations = operations,
 ): Promise<void> {
-  const { arch, version, artifactsRoot, environment } = request
+  const { arch, version, artifactsRoot, environment, update } = request
   const secrets = Object.entries(environment).filter(([name]) => /KEY|SECRET|TOKEN|PASSWORD|APPLE_ID/iu.test(name)).map(([, value]) => value ?? '')
   const expected = resolveMacOSSigningEnvironment(environment)
   const credentials = resolveMacOSNotarizationEnvironment(environment)
-  const update = resolveDesktopAutoUpdateConfig(environment, 'darwin', arch)
   const appPath = join(artifactsRoot, arch === 'arm64' ? 'mac-arm64' : 'mac', `${PRODUCT_IDENTITY.productName}.app`)
   const root = await mkdtemp(join(dirname(artifactsRoot), 'notarization-'))
   const zipApp = join(root, 'zip', basename(appPath))
   const dmgApp = join(root, 'dmg', basename(appPath))
   const zipOutput = join(root, 'zip-artifacts')
   const dmgOutput = join(root, 'dmg-artifacts')
+  const verifyUpdateConfig = async (path: string) => { if (update !== undefined) await verifyMacOSAppUpdateConfig(path, update) }
   try {
-    await verifyMacOSAppUpdateConfig(appPath, update)
+    await verifyUpdateConfig(appPath)
     await apple.copyApp(appPath, zipApp)
     await apple.copyApp(appPath, dmgApp)
-    await verifyMacOSAppUpdateConfig(zipApp, update)
-    await verifyMacOSAppUpdateConfig(dmgApp, update)
+    await verifyUpdateConfig(zipApp)
+    await verifyUpdateConfig(dmgApp)
     apple.verifySignature(zipApp, expected)
     apple.verifySignature(dmgApp, expected)
     const results = await Promise.allSettled([
@@ -107,16 +109,18 @@ export async function packageMacOSArtifacts(
     if (failures.length > 0) {
       throw new AggregateError(failures.map(result => result.reason), 'desktop macOS packaging: artifact lanes failed')
     }
-    await verifyMacOSAppUpdateConfig(zipApp, update)
-    await verifyMacOSAppUpdateConfig(dmgApp, update)
+    await verifyUpdateConfig(zipApp)
+    await verifyUpdateConfig(dmgApp)
     apple.verifySignature(zipApp, expected)
     apple.verifySignature(dmgApp, expected)
     const base = `${PRODUCT_IDENTITY.artifactPrefix}-${version}-mac-${arch}`
     const artifacts = [
       [dmgOutput, `${base}.dmg`],
       [zipOutput, `${base}.zip`],
-      [zipOutput, `${base}.zip.blockmap`],
-      [zipOutput, desktopUpdateMetadataFilename(version, 'darwin', update.channel)],
+      ...update === undefined ? [] : [
+        [zipOutput, `${base}.zip.blockmap`],
+        [zipOutput, desktopUpdateMetadataFilename(version, 'darwin', update.channel)],
+      ] as const,
     ] as const
     for (const [output, filename] of artifacts) {
       const file = join(output, filename)

@@ -1,0 +1,194 @@
+name: Release Desktop · macOS · Apple Silicon
+
+# Builds the Apple Silicon DMG on a GitHub-hosted Mac. With every signing secret
+# below present it signs with the Developer ID Application certificate under the
+# hardened runtime, notarizes with notarytool, staples, and records Gatekeeper's
+# verdict; with none of them it builds today's ad-hoc signed DMG and says so in
+# the job summary. A partial set fails. Secret names and formats are documented
+# in apps/desktop/packaging/README.md#macos-hosted-release. A pull request that
+# changes this file runs it too, so the change is exercised before it merges.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['dsh-v*']
+  pull_request:
+    paths: ['.github/workflows/macos-release.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select signing mode
+        id: mode
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          names=(MACOS_CERTIFICATE_P12_BASE64 MACOS_CERTIFICATE_PASSWORD MACOS_SIGNING_IDENTITY MACOS_TEAM_ID APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER)
+          present=()
+          missing=()
+          for name in "${names[@]}"; do
+            if [[ -n "${!name}" ]]; then present+=("$name"); else missing+=("$name"); fi
+          done
+          if [[ ${#missing[@]} -eq 0 ]]; then
+            echo 'mode=signed' >> "$GITHUB_OUTPUT"
+            printf '## macOS Apple Silicon: signed and notarized\n\nDeveloper ID signing, notarization and stapling are enabled.\n' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ ${#present[@]} -eq 0 ]]; then
+            echo 'mode=unsigned' >> "$GITHUB_OUTPUT"
+            message='No macOS signing secrets are configured, so this run builds an UNSIGNED (ad-hoc signed) DMG. Gatekeeper rejects downloaded copies; add the signing secrets to produce a notarized release.'
+            echo "::warning::$message"
+            printf '## macOS Apple Silicon: UNSIGNED\n\n%s\n\nSee apps/desktop/packaging/README.md#macos-hosted-release for the required secrets.\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Incomplete macOS signing secrets; missing: ${missing[*]}. Configure all of ${names[*]}, or none for an unsigned build."
+            exit 1
+          fi
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Write signing configuration
+        if: steps.mode.outputs.mode == 'signed'
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          MACOS_TEAM_ID: ${{ secrets.MACOS_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        # Decoded credentials stay outside the checkout; the ignored .env.macos only names them.
+        run: |
+          export SIGNING_DIR="$RUNNER_TEMP/macos-signing"
+          umask 077
+          mkdir -p "$SIGNING_DIR"
+          printf '%s' "$MACOS_CERTIFICATE_P12_BASE64" | base64 --decode > "$SIGNING_DIR/developer-id.p12"
+          printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$SIGNING_DIR/AuthKey.p8"
+          node --input-type=module -e '
+            import { writeFileSync } from "node:fs"
+            import { join } from "node:path"
+            import { parseEnv } from "node:util"
+            const { PRODUCT_IDENTITY } = await import(join(process.cwd(), "apps/desktop/product-identity.mjs"))
+            const dir = process.env.SIGNING_DIR
+            // Identifiers tolerate surrounding whitespace from a pasted secret; the password is used exactly.
+            const settings = {
+              DSH_DESKTOP_APP_ID: PRODUCT_IDENTITY.appId,
+              DSH_DESKTOP_MACOS_SIGNING_IDENTITY: process.env.MACOS_SIGNING_IDENTITY.trim().replace(/^Developer ID Application:\s*/u, ""),
+              DSH_DESKTOP_MACOS_TEAM_ID: process.env.MACOS_TEAM_ID.trim(),
+              CSC_LINK: join(dir, "developer-id.p12"),
+              CSC_KEY_PASSWORD: process.env.MACOS_CERTIFICATE_PASSWORD,
+              APPLE_API_KEY: join(dir, "AuthKey.p8"),
+              APPLE_API_KEY_ID: process.env.APPLE_API_KEY_ID.trim(),
+              APPLE_API_ISSUER: process.env.APPLE_API_ISSUER.trim(),
+            }
+            const lines = Object.entries(settings).map(([name, value]) => {
+              // The packaging loader reads this file with parseEnv; use the first quoting it reads back unchanged.
+              const line = ["\x27", "`", "\""].map(quote => `${name}=${quote}${value}${quote}`)
+                .find(candidate => parseEnv(candidate)[name] === value)
+              if (line === undefined) throw new Error(`${name} cannot be written to apps/desktop/.env.macos without changing it; re-export the secret without that character combination`)
+              return line
+            })
+            writeFileSync("apps/desktop/.env.macos", `${lines.join("\n")}\n`, { mode: 0o600 })
+          '
+      - name: Check signing configuration
+        if: steps.mode.outputs.mode == 'signed'
+        env:
+          DSH_DESKTOP_COMPOSER_TOKEN: ${{ secrets.COMPOSER_BUILDS_TOKEN }}
+        run: pnpm run package:desktop:mac:arm64 --check
+      - name: Build and stage notarized Computer Use helpers
+        if: steps.mode.outputs.mode == 'signed'
+        run: |
+          mkdir -p dist
+          pnpm exec tsx scripts/cua-helper/package.ts --out dist/cua-helper
+          mkdir dist/cua-helper/extracted
+          tar -xzf dist/cua-helper/cua-helper.tgz -C dist/cua-helper/extracted
+          pnpm exec tsx scripts/cua-helper/stage.ts --from dist/cua-helper/extracted
+      - name: Build installer
+        env:
+          # Read-only token for the private Composer release pinned in apps/desktop/scripts/composer/lock.json.
+          DSH_DESKTOP_COMPOSER_TOKEN: ${{ secrets.COMPOSER_BUILDS_TOKEN }}
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          if [[ "$MODE" = signed ]]; then
+            pnpm run package:desktop:mac:arm64
+          else
+            pnpm run package:desktop:mac:arm64:unsigned
+          fi
+      - name: Record Gatekeeper assessment
+        id: assess
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          root=apps/desktop/.desktop-build/targets/mac-arm64
+          if [[ "$MODE" = signed ]]; then output="$root/artifacts"; else output="$root/unsigned-artifacts"; fi
+          shopt -s nullglob
+          dmgs=("$output"/*.dmg)
+          apps=("$output"/mac-arm64/*.app)
+          if [[ ${#dmgs[@]} -ne 1 || ${#apps[@]} -ne 1 ]]; then echo "::error::Expected one DMG and one App in $output"; exit 1; fi
+          app="${apps[0]}"
+          echo "output=$output" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Gatekeeper assessment'
+            echo
+            echo "DMG: \`$(basename "${dmgs[0]}")\`"
+            echo
+            echo '```text'
+            echo "\$ spctl -a -vv \"$(basename "$app")\""
+            spctl -a -vv "$app" 2>&1 || true
+            echo "\$ codesign -dv \"$(basename "$app")\""
+            codesign -dv "$app" 2>&1 | grep -E '^(Identifier|Format|Signature|Authority|TeamIdentifier|Runtime Version|CodeDirectory)' || true
+            echo "\$ spctl -a -t open --context context:primary-signature -vv \"$(basename "${dmgs[0]}")\""
+            spctl -a -t open --context context:primary-signature -vv "${dmgs[0]}" 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$MODE" = signed ]]; then
+            spctl -a -vv "$app"
+            xcrun stapler validate "${dmgs[0]}"
+          fi
+      - name: Retain installer
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: macos-arm64-${{ steps.mode.outputs.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ steps.assess.outputs.output }}/*.dmg
+            ${{ steps.assess.outputs.output }}/*.zip
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain packaging diagnostics
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: macos-release-logs-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          path: apps/desktop/.desktop-build/packaging-runs/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/macos-signing" apps/desktop/.env.macos

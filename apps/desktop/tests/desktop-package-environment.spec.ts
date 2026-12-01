@@ -268,8 +268,9 @@ describe('Desktop local packaging configuration', () => {
   it('accepts unsigned macOS configuration without Apple or update policy settings while keeping release validation', () => {
     const local = localMacOSPackageEnvironment({})
     expect(() => { validateDesktopPackageEnvironment(local, MACOS, { unsigned: true }) }).not.toThrow()
-    expect(() => { validateDesktopPackageEnvironment(local, MACOS) })
-      .toThrow('DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN')
+    // A product without an updater embeds no policy, so signed validation reaches the Apple identity.
+    expect(PRODUCT_IDENTITY.updatesEnabled).toBe(false)
+    expect(() => { validateDesktopPackageEnvironment(local, MACOS) }).toThrow('DSH_DESKTOP_MACOS_SIGNING_IDENTITY')
     expect(() => { validateDesktopPackageEnvironment(RELEASE, MACOS) }).toThrow('DSH_DESKTOP_MACOS_SIGNING_IDENTITY')
   })
 

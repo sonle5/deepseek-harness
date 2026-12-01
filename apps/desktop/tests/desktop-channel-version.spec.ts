@@ -53,3 +53,17 @@ it('accepts a stable prerelease in an unsigned Windows x64 configuration', () =>
   expect(config.extraMetadata).toMatchObject({ version })
   expect(config.publish).toBeNull()
 })
+
+it.each(['darwin', 'win32'] as const)('records the build number and commit in the %s manifest and macOS CFBundleVersion', (platform) => {
+  const commit = 'e53724efd6aa3f1a7d0fb1c4b2a8f1d6c9e3b7a2'
+  const base = { DSH_DESKTOP_APP_ID: 'com.example.channel-test', DSH_DESKTOP_UNSIGNED: '1', DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
+    DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.example.com' }
+  const packaged = createElectronBuilderConfig({ ...base, DSH_DESKTOP_BUILD_COMMIT: commit, DSH_DESKTOP_BUILD_DIRTY: '0',
+    DSH_DESKTOP_BUILD_NUMBER: '29032' }, platform, 'x64')
+  expect(packaged.extraMetadata).toMatchObject({ dshBuildCommit: commit, dshBuildDirty: false, dshBuildNumber: 29032 })
+  expect(packaged.mac.bundleVersion).toBe('29032')
+  // Outside a packaging run electron-builder keeps its own default bundle version.
+  const unpackaged = createElectronBuilderConfig(base, platform, 'x64')
+  expect(unpackaged.extraMetadata).not.toHaveProperty('dshBuildNumber')
+  expect(unpackaged.mac).not.toHaveProperty('bundleVersion')
+})

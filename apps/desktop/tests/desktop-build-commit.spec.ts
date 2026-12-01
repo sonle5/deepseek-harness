@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -5,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   DESKTOP_BUILD_COMMIT_ENV,
   DESKTOP_BUILD_DIRTY_ENV,
+  DESKTOP_BUILD_NUMBER_ENV,
   desktopBuildCommitEnvironment,
   readDesktopBuildCommit,
   resolveDesktopBuildCommit,
@@ -24,11 +26,16 @@ describe('desktop build commit', () => {
     expect(resolveDesktopBuildCommit({ [DESKTOP_BUILD_COMMIT_ENV]: '  ' })).toBeUndefined()
   })
 
-  it('round-trips a commit and its tree state through a child environment', () => {
+  it('round-trips a commit, its tree state and build number through a child environment', () => {
     for (const dirty of [true, false]) {
-      expect(resolveDesktopBuildCommit(desktopBuildCommitEnvironment({ commit: COMMIT, dirty })))
-        .toEqual({ commit: COMMIT, dirty })
+      expect(resolveDesktopBuildCommit(desktopBuildCommitEnvironment({ commit: COMMIT, dirty, number: 29032 })))
+        .toEqual({ commit: COMMIT, dirty, number: 29032 })
     }
+  })
+
+  it.each([undefined, '0', '-1', '1.5', '12a'])('rejects build number %j, which is not a positive integer', (number) => {
+    expect(() => resolveDesktopBuildCommit({ [DESKTOP_BUILD_COMMIT_ENV]: COMMIT, [DESKTOP_BUILD_DIRTY_ENV]: '0',
+      ...number === undefined ? {} : { [DESKTOP_BUILD_NUMBER_ENV]: number } })).toThrow(/must be a positive integer/u)
   })
 
   it.each(['abc', `${COMMIT}0`, 'Z'.repeat(40)])('rejects %j, which is not a commit hash', (commit) => {
@@ -40,10 +47,34 @@ describe('desktop build commit', () => {
       .toThrow(/must be 0 or 1/u)
   })
 
-  it('reads the checkout this repository is in', () => {
-    const packaged = readDesktopBuildCommit(join(import.meta.dirname, '..', '..', '..'))
+  it('reads the checkout this repository is in, or refuses it when CI cloned it shallow', () => {
+    const repository = join(import.meta.dirname, '..', '..', '..')
+    // CI test jobs clone at depth 1; packaging workflows fetch complete history.
+    if (execFileSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: repository, encoding: 'utf8' }).trim() === 'true') {
+      expect(() => readDesktopBuildCommit(repository)).toThrow(/complete history/u)
+      return
+    }
+    const packaged = readDesktopBuildCommit(repository)
     expect(packaged.commit).toMatch(/^[0-9a-f]{40}$/u)
     expect(typeof packaged.dirty).toBe('boolean')
+    expect(Number.isSafeInteger(packaged.number) && packaged.number > 0).toBe(true)
+  })
+
+  it('numbers each commit one higher than its parent and refuses a shallow clone', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'dsh-build-number-'))
+    directories.push(directory)
+    const origin = join(directory, 'origin')
+    const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8',
+      env: { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid',
+        GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid' } })
+    execFileSync('git', ['init', '-q', origin])
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'first')
+    expect(readDesktopBuildCommit(origin).number).toBe(1)
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'second')
+    expect(readDesktopBuildCommit(origin)).toMatchObject({ number: 2, dirty: false })
+    const shallow = join(directory, 'shallow')
+    execFileSync('git', ['clone', '-q', '--depth', '1', `file://${origin}`, shallow])
+    expect(() => readDesktopBuildCommit(shallow)).toThrow(/complete history/u)
   })
 })
 

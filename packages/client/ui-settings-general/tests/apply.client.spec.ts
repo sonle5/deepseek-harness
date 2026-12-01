@@ -267,6 +267,17 @@ describe('ui-settings-general apply', () => {
     expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-channel-toast')).toBe(false)
   })
 
+  it('hands the packaged Desktop build to the version row and offers no channel without the channel API', async ({ mock, start }) => {
+    vi.stubGlobal('dshDesktop', { protocolVersion: 1, build: { number: 29032, commit: '0123abc' },
+      updates: { status: async () => ({ phase: 'idle' }), open: async () => {}, subscribe: () => () => {} } })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const { c } = await client(mock, start)
+    const rows = c.ctx.slots.entries('settings.general.item').filter(row => row.locale === NS)
+    expect(rows.map(row => row.options.id)).toEqual(['developer-tools', 'current-version'])
+    expect(rows.find(row => row.options.id === 'current-version')!.inject!()).toEqual({ build: { number: 29032, commit: '0123abc' } })
+    expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-channel-toast')).toBe(false)
+  })
+
   it('the nav label thunk follows the active locale without re-registration', async ({ mock, start }) => {
     const { c, settings } = await client(mock, start)
     const english = localeView('en', 1)

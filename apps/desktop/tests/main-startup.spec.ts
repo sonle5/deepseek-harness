@@ -61,6 +61,7 @@ const harness = await vi.hoisted(async () => {
   let quitCompleted = deferred()
   let policyBlocked = deferred()
   let embeddedPolicy: unknown
+  let packagedBuild: Record<string, unknown> = {}
   let closeWindowsOnQuit = false
   let updateState: DesktopUpdateState = { phase: 'idle' }
   let platformDisposeDeferred: ReturnType<typeof deferred> | undefined
@@ -271,6 +272,8 @@ const harness = await vi.hoisted(async () => {
     get policyBlocked() { return policyBlocked },
     get embeddedPolicy() { return embeddedPolicy },
     set embeddedPolicy(value: unknown) { embeddedPolicy = value },
+    get packagedBuild() { return packagedBuild },
+    set packagedBuild(value: Record<string, unknown>) { packagedBuild = value },
     nextNavigation() { navigated = deferred(); return navigated.promise },
     nextHostStart() { hostStarted = deferred(); return hostStarted.promise },
     deferPlatformDispose() { platformDisposeDeferred = deferred(); return platformDisposeDeferred },
@@ -303,6 +306,7 @@ const harness = await vi.hoisted(async () => {
       navigated = deferred(); dialogShown = deferred(); quitCompleted = deferred()
       policyBlocked = deferred()
       embeddedPolicy = undefined
+      packagedBuild = {}
       fileDrag.install.mockReset()
       fileDrag.dispose.mockReset().mockResolvedValue(undefined)
       platformDisposeDeferred = undefined
@@ -355,7 +359,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const original = await importOriginal<typeof import('node:fs/promises')>()
   return { ...original, readFile: vi.fn((path: Parameters<typeof original.readFile>[0], encoding?: 'utf8') => {
     if (path === join('desktop-test-app', 'package.json')) {
-      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy }))
+      return Promise.resolve(JSON.stringify({ dshDesktopAppId: 'com.deepseek.dsh', dshMandatoryUpdatePolicy: harness.embeddedPolicy,
+        ...harness.packagedBuild }))
     }
     return encoding === undefined ? original.readFile(path) : original.readFile(path, encoding)
   }) }
@@ -904,6 +909,25 @@ describe('desktop main startup', () => {
     ;(about!.click as () => void)()
     await vi.advanceTimersByTimeAsync(0)
     expect(console.error).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'overlay unavailable' }))
+  })
+
+  it.each(['darwin', 'win32'] as const)('shows the packaged build number and commit in About on %s', async (platform) => {
+    vi.stubGlobal('process', { ...process, platform })
+    harness.app.isPackaged = true
+    vi.spyOn(harness.app, 'getLocale').mockReturnValue('en-US')
+    vi.spyOn(harness.app, 'getPreferredSystemLanguages').mockReturnValue(['en-US'])
+    harness.packagedBuild = { dshBuildNumber: 29032, dshBuildCommit: '0123abcdef0123456789abcdef0123456789abcd', dshBuildDirty: false }
+    await readyForUpdate()
+    expect(harness.app.setAboutPanelOptions).toHaveBeenCalledWith(expect.objectContaining({
+      applicationVersion: '1.0.0', version: '29032 · 0123abc' }))
+    // The main window hands the build to the Settings page, but no channel choice while updates are disabled.
+    expect(harness.windows[0]!.options).toMatchObject({ webPreferences: { additionalArguments: ['--dsh-desktop-build=29032:0123abc'] } })
+    if (platform !== 'win32') return
+    harness.dialog.showMessageBox.mockResolvedValueOnce({ response: 0 })
+    ;(applicationMenuItems()[0]!.click as () => void)()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(harness.dialog.showMessageBox).toHaveBeenLastCalledWith(expect.objectContaining({
+      detail: 'Version V1.0.0 (29032 · 0123abc)' }))
   })
 
   it.each(['missing-file', 'missing-field', 'disabled'] as const)('suppresses every test auth dialog for %s while continuing update checks', async (configuration) => {

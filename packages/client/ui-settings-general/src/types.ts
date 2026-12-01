@@ -34,6 +34,14 @@ export interface DesktopUpdateBridge {
   subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
 }
 
+/** Packaged Desktop build shown beside the release version. */
+export interface DesktopBuild {
+  /** Monotonically increasing build number; macOS publishes it as `CFBundleVersion`. */
+  readonly number: number
+  /** Seven-character commit, suffixed with `-dirty` when the packaged checkout was modified. */
+  readonly commit: string
+}
+
 /** Shared carrier status for the account row and collapsed sidebar badge. */
 export interface DesktopUpdateView {
   readonly presentation?: DesktopUpdatePresentation

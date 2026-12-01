@@ -12,7 +12,7 @@ The default destination is `<current checkout root>/.agents/worktrees/<name>`. `
 
 `ctx.worktrees.enter(agent, { name })` moves the Session into an existing worktree in the pool of the checkout it works in. The `enter_worktree` tool calls it first for a named request without a start revision, and calls `create` only when it reports `WORKTREE_NOT_FOUND`. The directory must lie inside that pool and be a registered worktree of the repository: a missing name, an unregistered directory, and a link that leaves the pool fail with `WORKTREE_NOT_FOUND`. Entry changes neither Git state nor files and records itself in the Session log.
 
-`ctx.worktrees.exit(agent)`, which the `exit_worktree` tool calls, returns the Session from the recorded worktree that contains its current directory to the checkout it created or entered that worktree from; the checkout and branch remain. Nested worktrees exit one level at a time. `ctx.worktrees.remove(agent, { force })` returns the Session from the worktree it created and works in to the source checkout, then deletes that checkout with `git worktree remove` and keeps the branch; without `force`, a checkout with uncommitted changes fails with `WORKTREE_DIRTY` and stays. Cancellation or failure can also retain partial artifacts; the error identifies their location. Worktree failures throw `WorktreeError` with a `WORKTREE_*` code; a failure after allocation keeps the wrapped error's `name` and `code`, and caller cancellation stays an `AbortError`. The service aborts and drains pending operations on disposal. The [package README](../../packages/experimental/worktree/README.md) owns configuration and Git requirements.
+`ctx.worktrees.exit(agent)`, which the `exit_worktree` tool calls, returns the Session from the recorded worktree that contains its current directory to the checkout it created or entered that worktree from; the checkout and branch remain. Nested worktrees exit one level at a time. `ctx.worktrees.remove(agent, { force })` returns the Session from the worktree it created and works in to the source checkout, then deletes that checkout with `git worktree remove` and keeps the branch; without `force`, a checkout with uncommitted changes, or with a `.worktreeinclude` file changed from the source checkout's copy, fails with `WORKTREE_DIRTY` and stays. Cancellation or failure can also retain partial artifacts; the error identifies their location. Worktree failures throw `WorktreeError` with a `WORKTREE_*` code; a failure after allocation keeps the wrapped error's `name` and `code`, and caller cancellation stays an `AbortError`. The service aborts and drains pending operations on disposal. The [package README](../../packages/experimental/worktree/README.md) owns configuration and Git requirements.
 
 ## Request and result
 
@@ -218,9 +218,10 @@ async exit(agent: Agent, signal?: AbortSignal): Promise<CreatedWorktree | Entere
 /**
  * Return the calling Session from the worktree it created and works in to the source checkout, then remove that
  * checkout and its registration with `git worktree remove`; the branch and its commits remain. Without `force`, a
- * checkout with tracked changes or untracked files is kept and the Session stays in it; with `force`, Git discards
- * them. Commands run under the Session's policy bounded by the source checkout. Other Sessions working in the
- * checkout are not consulted.
+ * checkout with tracked changes, untracked files, or an ignored file that `.worktreeinclude` selects and the source
+ * checkout lacks or holds differently is kept and the Session stays in it; with `force`, Git discards them. Commands
+ * run under the Session's policy bounded by the source checkout. Other Sessions working in the checkout are not
+ * consulted.
  * @param agent - caller whose current directory lies in a worktree its log records as created.
  * @param request - `force` discards uncommitted changes.
  * @param signal - cancellation of inspection, the directory change, and removal.

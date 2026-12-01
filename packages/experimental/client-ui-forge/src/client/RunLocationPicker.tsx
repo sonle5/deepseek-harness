@@ -62,7 +62,7 @@ export function RunLocationPicker({ local, label, usePanel, request, cancel, t }
     if (next === chosen) return
     setPending(next)
     const from = option.current === null ? null : `${LOCAL_REF_PREFIX}${option.current}`
-    void (next === 'worktree' ? request(from) : cancel()).then(() => { setPending(null) })
+    void (next === 'worktree' ? request(from) : cancel()).finally(() => { setPending(null) })
   }
   const text = t(chosen === 'worktree' ? 'worktree.label' : 'runLocation.local')
   const tip = chosen === 'worktree' ? t('worktree.hint') : t('runLocation.localTip')

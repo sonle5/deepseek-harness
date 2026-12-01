@@ -20,7 +20,7 @@ import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { within, WorktreeReclamation } from './archive.ts'
 import { WorktreeError } from './error.ts'
 import { PREPARE_DIRECTORY } from './directory.ts'
-import { COPY_INCLUDED } from './include.ts'
+import { COPY_INCLUDED, INCLUDED_CHANGED } from './include.ts'
 import { generatedWorktreeName } from './name.ts'
 import { runCommand, scanCommand } from './process.ts'
 import type { ProcessConfig } from './process.ts'
@@ -285,9 +285,10 @@ export class WorktreeService extends Service {
   /**
    * Return the calling Session from the worktree it created and works in to the source checkout, then remove that
    * checkout and its registration with `git worktree remove`; the branch and its commits remain. Without `force`, a
-   * checkout with tracked changes or untracked files is kept and the Session stays in it; with `force`, Git discards
-   * them. Commands run under the Session's policy bounded by the source checkout. Other Sessions working in the
-   * checkout are not consulted.
+   * checkout with tracked changes, untracked files, or an ignored file that `.worktreeinclude` selects and the source
+   * checkout lacks or holds differently is kept and the Session stays in it; with `force`, Git discards them. Commands
+   * run under the Session's policy bounded by the source checkout. Other Sessions working in the checkout are not
+   * consulted.
    * @param agent - caller whose current directory lies in a worktree its log records as created.
    * @param request - `force` discards uncommitted changes.
    * @param signal - cancellation of inspection, the directory change, and removal.
@@ -488,7 +489,10 @@ export class WorktreeService extends Service {
       throw new WorktreeError(`worktree is locked: ${path}`, 'WORKTREE_LOCKED')
     }
     const present = await this.ctx.fs.lstat(path, undefined, signal) !== undefined
-    if (present && !force && await scan(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], () => false)) {
+    if (present && !force && (
+      await scan(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], () => false)
+      || await this.includedChanged(policy, repositoryRoot, path, signal)
+    )) {
       throw new WorktreeError(`worktree has uncommitted changes: ${path}`, 'WORKTREE_DIRTY')
     }
     await this.ctx.workingDirectory.set(agent, repositoryRoot, signal)
@@ -496,6 +500,17 @@ export class WorktreeService extends Service {
       await this.gitRunner(policy, signal)(repositoryRoot, ['worktree', 'remove', ...force ? ['--force'] : [], '--', path])
     }
     return worktree
+  }
+
+  /** Whether a file of `path` that `.worktreeinclude` selects differs from the source checkout's copy or is new. */
+  private async includedChanged(
+    policy: SandboxExecutionPolicy, repositoryRoot: string, path: string, signal: AbortSignal,
+  ): Promise<boolean> {
+    const argv: [string, ...string[]] = [
+      this.config.nodeCommand, '--input-type=module', '-e', INCLUDED_CHANGED, this.config.gitCommand, repositoryRoot, path, this.config.directory,
+    ]
+    const result = await runCommand(this.ctx, this.config, policy, repositoryRoot, argv, signal)
+    return result.stdout === '1'
   }
 
   /**

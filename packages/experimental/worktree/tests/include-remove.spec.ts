@@ -110,6 +110,44 @@ describe('removing the worktree a Session created', () => {
     expect(ctx.workingDirectory.get(agent.session)).toBe(root)
   })
 
+  it('counts an edited or new ignored file that .worktreeinclude selects as uncommitted, but not an unchanged copy', async () => {
+    const root = await repo()
+    await writeFile(join(root, '.gitignore'), '.env*\nbuild/\n')
+    await writeFile(join(root, '.worktreeinclude'), '.env*\n')
+    await git(root, 'add', '.gitignore', '.worktreeinclude')
+    await git(root, 'commit', '-m', 'ignore')
+    await writeFile(join(root, '.env'), 'SECRET=1\n')
+    await symlink('.env', join(root, '.env.link'))
+    ctx = await harness(root)
+    const clean = testAgent(ctx, root, 'clean')
+    const copied = await ctx.worktrees.create(clean, { name: 'copied' })
+    // Ignored output the include patterns do not select is not counted.
+    await mkdir(join(copied.path, 'build'))
+    await writeFile(join(copied.path, 'build/out.js'), '1\n')
+    await expect(ctx.worktrees.remove(clean)).resolves.toEqual(copied)
+
+    const edited = testAgent(ctx, root, 'edited')
+    const changed = await ctx.worktrees.create(edited, { name: 'edited' })
+    await writeFile(join(changed.path, '.env'), 'SECRET=2\n')
+    await expect(ctx.worktrees.remove(edited)).rejects.toMatchObject({ code: 'WORKTREE_DIRTY' })
+    expect(await contents(join(changed.path, '.env'))).toBe('SECRET=2\n')
+
+    const added = testAgent(ctx, root, 'added')
+    const fresh = await ctx.worktrees.create(added, { name: 'added' })
+    await writeFile(join(fresh.path, '.env.local'), 'LOCAL=1\n')
+    await expect(ctx.worktrees.remove(added)).rejects.toMatchObject({ code: 'WORKTREE_DIRTY' })
+
+    const relinked = testAgent(ctx, root, 'relinked')
+    const linked = await ctx.worktrees.create(relinked, { name: 'relinked' })
+    await rm(join(linked.path, '.env.link'))
+    await symlink('.env.other', join(linked.path, '.env.link'))
+    await expect(ctx.worktrees.remove(relinked)).rejects.toMatchObject({ code: 'WORKTREE_DIRTY' })
+    await rm(join(linked.path, '.env.link'))
+    await writeFile(join(linked.path, '.env.link'), 'SECRET=1\n')
+    await expect(ctx.worktrees.remove(relinked)).rejects.toMatchObject({ code: 'WORKTREE_DIRTY' })
+    await expect(ctx.worktrees.remove(relinked, { force: true })).resolves.toEqual(linked)
+  })
+
   it('refuses outside a created worktree and for a locked checkout, and forgets a directory already deleted', async () => {
     const root = await repo()
     ctx = await harness(root)

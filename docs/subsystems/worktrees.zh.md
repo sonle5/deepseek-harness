@@ -12,7 +12,7 @@
 
 `ctx.worktrees.enter(agent, { name })` 把 Session 移入它所在检出的池中已有的工作树。`enter_worktree` 工具对带名称且不带起始修订的请求先调用它，只有它报告 `WORKTREE_NOT_FOUND` 时才调用 `create`。该目录必须位于池内，并且是仓库已登记的工作树：名称不存在、目录未登记、链接指向池外都以 `WORKTREE_NOT_FOUND` 失败。进入不改变 Git 状态和文件，并在 Session 日志中记录这次进入。
 
-`exit_worktree` 工具调用的 `ctx.worktrees.exit(agent)` 找到包含 Session 当前目录的已记录工作树，把 Session 送回创建或进入该工作树时所在的检出；检出目录与分支保留。嵌套的工作树每次退出一层。`ctx.worktrees.remove(agent, { force })` 把 Session 从它创建并在其中工作的工作树送回源检出，再用 `git worktree remove` 删除该检出并保留分支；未指定 `force` 时，有未提交变更的检出以 `WORKTREE_DIRTY` 失败并保留。取消或失败也可能留下部分产物；错误会指出它们的位置。worktree 失败抛出带 `WORKTREE_*` code 的 `WorktreeError`；分配开始后的失败保留被包装错误的 `name` 与 `code`，调用方取消仍为 `AbortError`。服务销毁时会中止待完成操作并等待它们结束。[包 README](../../packages/experimental/worktree/README.zh.md)拥有配置与 Git 要求。
+`exit_worktree` 工具调用的 `ctx.worktrees.exit(agent)` 找到包含 Session 当前目录的已记录工作树，把 Session 送回创建或进入该工作树时所在的检出；检出目录与分支保留。嵌套的工作树每次退出一层。`ctx.worktrees.remove(agent, { force })` 把 Session 从它创建并在其中工作的工作树送回源检出，再用 `git worktree remove` 删除该检出并保留分支；未指定 `force` 时，有未提交变更、或有与源检出副本不同的 `.worktreeinclude` 文件的检出以 `WORKTREE_DIRTY` 失败并保留。取消或失败也可能留下部分产物；错误会指出它们的位置。worktree 失败抛出带 `WORKTREE_*` code 的 `WorktreeError`；分配开始后的失败保留被包装错误的 `name` 与 `code`，调用方取消仍为 `AbortError`。服务销毁时会中止待完成操作并等待它们结束。[包 README](../../packages/experimental/worktree/README.zh.md)拥有配置与 Git 要求。
 
 ## 请求与结果
 
@@ -218,9 +218,10 @@ async exit(agent: Agent, signal?: AbortSignal): Promise<CreatedWorktree | Entere
 /**
  * Return the calling Session from the worktree it created and works in to the source checkout, then remove that
  * checkout and its registration with `git worktree remove`; the branch and its commits remain. Without `force`, a
- * checkout with tracked changes or untracked files is kept and the Session stays in it; with `force`, Git discards
- * them. Commands run under the Session's policy bounded by the source checkout. Other Sessions working in the
- * checkout are not consulted.
+ * checkout with tracked changes, untracked files, or an ignored file that `.worktreeinclude` selects and the source
+ * checkout lacks or holds differently is kept and the Session stays in it; with `force`, Git discards them. Commands
+ * run under the Session's policy bounded by the source checkout. Other Sessions working in the checkout are not
+ * consulted.
  * @param agent - caller whose current directory lies in a worktree its log records as created.
  * @param request - `force` discards uncommitted changes.
  * @param signal - cancellation of inspection, the directory change, and removal.

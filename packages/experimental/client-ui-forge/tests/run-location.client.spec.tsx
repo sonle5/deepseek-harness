@@ -42,8 +42,9 @@ function editable(overrides: Partial<ForgePanelWorktree> = {}, checkout?: ForgeC
 /** A promise the test settles by hand. */
 function deferred<T>() {
   let resolve: (value: T) => void = () => {}
-  const promise = new Promise<T>((settle) => { resolve = settle })
-  return { promise, resolve }
+  let reject: (error: Error) => void = () => {}
+  const promise = new Promise<T>((settle, fail) => { resolve = settle; reject = fail })
+  return { promise, resolve, reject }
 }
 
 function picker(state: ForgePanelState | null, local = true, translate = t) {
@@ -133,6 +134,20 @@ describe('RunLocationPicker', () => {
     const p = picker(editable())
     p.request.mockResolvedValueOnce(false)
     await p.choose(en['worktree.label'])
+    expect(p.trigger().textContent).toBe(en['runLocation.local'])
+    expect(p.trigger().disabled).toBe(false)
+  })
+
+  it('returns to the Host state when the request rejects', async () => {
+    const p = picker(editable())
+    const answer = deferred<boolean>()
+    p.request.mockReturnValueOnce(answer.promise)
+    await p.choose(en['worktree.label'])
+    expect(p.trigger().disabled).toBe(true)
+    await act(async () => {
+      answer.reject(new Error('connection lost'))
+      await answer.promise.catch(() => {})
+    })
     expect(p.trigger().textContent).toBe(en['runLocation.local'])
     expect(p.trigger().disabled).toBe(false)
   })

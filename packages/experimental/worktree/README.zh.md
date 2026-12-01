@@ -38,7 +38,7 @@ kind: "package-reference"
 
 `ctx.worktrees.exit(agent, signal?)` 找到包含 Session 当前目录的已记录工作树，通过 `ctx.workingDirectory.set` 把 Session 送回该工作树的 `repositoryRoot`，并返回所离开工作树的记录：日志中有创建记录时返回创建记录，否则返回进入记录。记录可以是 Session 自己的，也可以是 fork 继承的；嵌套的工作树每次调用退出一层。检出目录与分支保留。没有已记录的工作树包含当前目录时，调用以 `WORKTREE_NOT_ENTERED` 拒绝；源检出已不存在时，以工作目录服务的错误拒绝。
 
-`ctx.worktrees.remove(agent, { force? }, signal?)` 把 Session 从它创建并在其中工作的工作树送回该工作树的 `repositoryRoot`，再用 `git worktree remove` 删除检出目录及其登记；分支及其提交保留。未指定 `force` 时，检出中有未提交的变更或未跟踪文件会以 `WORKTREE_DIRTY` 拒绝，Session 留在其中；`force: true` 会丢弃它们。被锁定的检出以 `WORKTREE_LOCKED` 拒绝。命令在 Session 的策略下运行，范围以源检出为界，不询问在该检出中工作的其他 Session。调用返回被删除工作树的创建记录。
+`ctx.worktrees.remove(agent, { force? }, signal?)` 把 Session 从它创建并在其中工作的工作树送回该工作树的 `repositoryRoot`，再用 `git worktree remove` 删除检出目录及其登记；分支及其提交保留。未指定 `force` 时，检出中有未提交的变更、未跟踪文件，或有 `.worktreeinclude` 选中、且与源检出中的副本不同或源检出中没有的被忽略文件，会以 `WORKTREE_DIRTY` 拒绝，Session 留在其中；`force: true` 会丢弃它们。被锁定的检出以 `WORKTREE_LOCKED` 拒绝。命令在 Session 的策略下运行，范围以源检出为界，不询问在该检出中工作的其他 Session。调用返回被删除工作树的创建记录。
 
 `ctx.worktrees.restore(agent, { path, branch, baseCommit, repositoryRoot }, signal?, onPhase?)` 在记录的目录重新检出被删除的 worktree。它在修改前校验记录中的仓库根目录、完整提交对象名、分支和配置池内的规范目标路径。它只通过 `git worktree remove` 移除缺失目标的未锁定登记；其他 worktree 与锁定登记保持不变。其命令在 Session 的策略下运行，边界是记录中的源检出目录，它包含目标目录，因此自身根就是被删除 worktree 的 Session 也能恢复它。随后在分支仍存在时检出该分支，否则在 `baseCommit` 重新创建同名分支，并通过 `branchRecreated` 报告是哪种情况。目录已存在时会报错。调用方 Session 的工作目录不变，从未提交的修改无法恢复。检出与创建时一样禁用过滤器。`onPhase` 在检查目录、清理登记与创建分支之前收到 `prepare`，在写入文件之前收到 `checkout`；它不能抛出异常。
 

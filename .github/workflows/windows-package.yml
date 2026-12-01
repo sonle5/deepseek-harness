@@ -116,6 +116,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
         id: checkout
         with:
+          # The build number is the commit count of the packaged history.
+          fetch-depth: 0
           persist-credentials: false
           clean: true
           ref: ${{ inputs.source_ref }}

@@ -240,24 +240,36 @@ it('reports a failed developer-tool write and allows retry', async () => {
 })
 
 describe('current version', () => {
+  const translator = (dictionary: object): TriggerContentProps['t'] => (key, params) => {
+    let text = (dictionary as Record<string, string>)[key] ?? key
+    for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value))
+    return text
+  }
+
   it.each([
     ['Current version: 1.2.3-rc.4', en],
     ['当前版本：1.2.3-rc.4', zh],
   ])('renders the localized release label %s', (expected, dictionary) => {
     vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
-    const translate: TriggerContentProps['t'] = (key, params) => {
-      let text = (dictionary as Record<string, string>)[key] ?? key
-      for (const [name, value] of Object.entries(params ?? {})) text = text.replace(`{${name}}`, String(value))
-      return text
-    }
-    render(<CurrentVersionRow {...kit} t={translate} />)
+    const translate = translator(dictionary)
+    render(<CurrentVersionRow {...kit} build={undefined} t={translate} />)
     expect(screen.getByText(expected)).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  it.each([
+    ['Current version: 1.2.3-rc.4 (build 29032, 0123abc)', en],
+    ['当前版本：1.2.3-rc.4（构建 29032，0123abc）', zh],
+  ])('renders the packaged Desktop build as %s', (expected, dictionary) => {
+    vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3-rc.4')
+    const translate = translator(dictionary)
+    render(<CurrentVersionRow {...kit} build={{ number: 29032, commit: '0123abc' }} t={translate} />)
+    expect(screen.getByText(expected)).toBeTruthy()
+  })
+
   it('omits the row when a partial build has no version metadata', () => {
     vi.stubEnv('DSH_CLIENT_VERSION', undefined)
-    const view = render(<CurrentVersionRow {...kit} t={t} />)
+    const view = render(<CurrentVersionRow {...kit} build={{ number: 1, commit: '0123abc' }} t={t} />)
     expect(view.container.textContent).toBe('')
   })
 })

@@ -122,7 +122,7 @@ export function createElectronBuilderConfig(
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
-      ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
+      ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty, dshBuildNumber: packaged.number },
     },
     productName: PRODUCT_IDENTITY.productName,
     copyright: PRODUCT_IDENTITY.copyright,
@@ -178,6 +178,8 @@ export function createElectronBuilderConfig(
       // A prebuilt ICNS is bundled unchanged and also becomes the DMG volume icon; a PNG would be resampled by electron-builder.
       icon: fileURLToPath(new URL('../resources/icon.icns', import.meta.url)),
       category: 'public.app-category.developer-tools',
+      // CFBundleVersion is the monotonically increasing build number; CFBundleShortVersionString keeps the release version.
+      ...packaged === undefined ? {} : { bundleVersion: String(packaged.number) },
       // macOS matches the application locale against this bundle, not Electron Framework resources.
       extendInfo: {
         CFBundleLocalizations: ['en', 'zh_CN', 'ja', 'es', 'fr', 'de', 'ru', 'pt'],

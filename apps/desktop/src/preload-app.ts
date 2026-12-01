@@ -1,5 +1,5 @@
 import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/types'
-/** Origin-scoped boot, native directory selection, host paths of picked files, and update presentation with native confirmation actions. */
+/** Origin-scoped boot, directory selection, picked-file host paths, build identity, and update presentation with native confirmations. */
 
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
@@ -15,11 +15,14 @@ import { syncNativeTheme } from './preload-theme.ts'
 import { syncWindowsAppearance } from './preload-windows.ts'
 import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
+import { readAppWindowArguments } from './app-window-arguments.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 
 function createProductApi(): DshDesktopProductApi {
+  const facts = readAppWindowArguments(process.argv)
   return {
     protocolVersion: 1,
+    ...facts.build === undefined ? {} : { build: facts.build },
     fileActions: {
       save: request => ipcRenderer.invoke(DESKTOP_IPC.fileSave, request) as Promise<FileSaveResult>,
       readClipboardImage: url => ipcRenderer.invoke(DESKTOP_IPC.clipboardImageRead, url) as
@@ -70,15 +73,16 @@ function createProductApi(): DshDesktopProductApi {
       },
     },
     updates: {
-      channels: {
+      ...facts.updateChannels ? { channels: {
         get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,
-        set: channel => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,
-        subscribe(listener) {
+        set: (channel: DesktopChannelState['packagedChannel']) =>
+          ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,
+        subscribe(listener: (state: DesktopChannelState) => void) {
           const handle = (_event: Electron.IpcRendererEvent, state: DesktopChannelState): void => { listener(state) }
           ipcRenderer.on(DESKTOP_IPC.updatesChannelChanged, handle)
           return () => { ipcRenderer.off(DESKTOP_IPC.updatesChannelChanged, handle) }
         },
-      },
+      } } : {},
       status: () => ipcRenderer.invoke(DESKTOP_IPC.updatesStatus) as Promise<DesktopUpdatePresentation>,
       open: () => ipcRenderer.invoke(DESKTOP_IPC.updatesOpen) as Promise<void>,
       subscribe(listener) {

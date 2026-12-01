@@ -295,15 +295,33 @@ void imageProtocol
 void imageProtocolBack
 
 
-it('exposes channel choices and scoped subscriptions without exposing updater objects', async () => {
+it('omits the channel choice and build when the main process passes neither', async () => {
   vi.stubGlobal('location', new URL('dsh-app://app/index.html'))
   await import('../src/preload-app.ts')
   const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
-  await api.updates.channels.get()
-  await api.updates.channels.set('stable')
+  expect(api).not.toHaveProperty('build')
+  expect(api.updates).not.toHaveProperty('channels')
+})
+
+it('exposes the packaged build number and commit the main process passes', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/index.html'))
+  vi.stubGlobal('process', { ...process, isMainFrame: true, argv: [...process.argv, '--dsh-desktop-build=29032:0123abc-dirty'] })
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  expect(api.build).toEqual({ number: 29032, commit: '0123abc-dirty' })
+})
+
+it('exposes channel choices and scoped subscriptions without exposing updater objects', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/index.html'))
+  vi.stubGlobal('process', { ...process, isMainFrame: true, argv: [...process.argv, '--dsh-desktop-update-channels'] })
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  const channels = api.updates.channels!
+  await channels.get()
+  await channels.set('stable')
   expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[DESKTOP_IPC.updatesChannelGet], [DESKTOP_IPC.updatesChannelSet, 'stable']])
   const listener = vi.fn()
-  const dispose = api.updates.channels.subscribe(listener)
+  const dispose = channels.subscribe(listener)
   const handler = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === DESKTOP_IPC.updatesChannelChanged)?.[1] as
     (event: unknown, state: unknown) => void
   const state = { channel: 'stable', packagedChannel: 'nightly', changing: false }

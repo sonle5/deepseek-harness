@@ -38,6 +38,8 @@ async function repository(): Promise<string> {
   git(cwd, 'config', 'user.email', 'review@example.com')
   git(cwd, 'config', 'user.name', 'review')
   git(cwd, 'config', 'commit.gpgsign', 'false')
+  // Work-tree bytes match the committed blobs on every runner, whatever its global line-ending conversion.
+  git(cwd, 'config', 'core.autocrlf', 'false')
   await writeFile(join(cwd, 'a.txt'), LINES)
   await writeFile(join(cwd, 'old.txt'), 'old\n')
   await writeFile(join(cwd, 'gone.txt'), 'gone\n')
@@ -170,6 +172,21 @@ describe('review actions in a repository', () => {
     const state = await ctx.workspaceChanges.reviewState(session.id, seq, signal)
     expect(state?.git === true && state.files.every(file => file.reverted)).toBe(true)
     expect(await ctx.workspaceChanges.revert(session.id, seq, 99, undefined, signal)).toBeUndefined()
+  })
+
+  it('reverts a snapshotted file to its checkout form under line-ending conversion', async () => {
+    const cwd = await repository()
+    git(cwd, 'config', 'core.autocrlf', 'true')
+    // Check a.txt out again so the work tree holds the converted form, as a clone under this setting does.
+    await rm(join(cwd, 'a.txt'))
+    git(cwd, 'checkout', '--', 'a.txt')
+    const start = LINES.replaceAll('\n', '\r\n')
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(start)
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    expect(await ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), undefined, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(start)
+    expect(git(cwd, 'status', '--porcelain', '--', 'a.txt')).toBe('')
   })
 
   it('restores a captured file’s content and recreates its directory', async () => {

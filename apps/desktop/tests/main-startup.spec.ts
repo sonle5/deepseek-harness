@@ -1838,7 +1838,7 @@ describe('desktop main startup', () => {
       expect(window.show.mock.invocationCallOrder[0]).toBeLessThan(window.moveTop.mock.invocationCallOrder[0]!)
     }
     window.destroy()
-    harness.app.emit('second-instance')
+    harness.app.emit('second-instance', {}, ['desktop'])
     const replacement = harness.windows[1]!
     await replacement.shown.promise
     expect(replacement.show).toHaveBeenCalledOnce()
@@ -1867,6 +1867,41 @@ describe('desktop main startup', () => {
     return host
   }
 
+  it('queues a thread link until the application document subscribes, then forwards later links', async () => {
+    vi.stubGlobal('process', { ...process, argv: ['desktop', 'nexus-superharness://thread/session-cold'] })
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    const opened = () => window.webContents.send.mock.calls.filter(([channel]) => channel === DESKTOP_IPC.threadLinkOpen)
+    expect(opened()).toEqual([])
+    const ready = harness.ipcOn.mock.calls.find(([channel]) => channel === DESKTOP_IPC.threadLinkReady)![1]
+    ready({ sender: {}, senderFrame: window.webContents.mainFrame })
+    expect(opened()).toEqual([])
+    ready({ sender: window.webContents, senderFrame: window.webContents.mainFrame })
+    expect(opened()).toEqual([[DESKTOP_IPC.threadLinkOpen, 'session-cold']])
+    window.focus.mockClear()
+    harness.app.emit('open-url', { preventDefault: vi.fn() }, 'dsh://thread/session-mac')
+    harness.app.emit('second-instance', {}, ['desktop', 'nexus-superharness://thread/session-win'])
+    harness.app.emit('open-url', { preventDefault: vi.fn() }, 'dsh://thread/bad%20id')
+    expect(opened().map(call => call[1])).toEqual(['session-cold', 'session-mac', 'session-win'])
+    expect(window.focus).toHaveBeenCalledTimes(2)
+    // A reloaded document receives links only after it subscribes again.
+    window.webContents.emit('did-navigate')
+    harness.app.emit('open-url', { preventDefault: vi.fn() }, 'dsh://thread/session-reload')
+    expect(opened()).toHaveLength(3)
+    ready({ sender: window.webContents, senderFrame: window.webContents.mainFrame })
+    expect(opened().at(-1)).toEqual([DESKTOP_IPC.threadLinkOpen, 'session-reload'])
+  })
+
+  it('copies the product-scheme thread link only for the application document', async () => {
+    await readyWorkspace()
+    await expect(Promise.resolve(invoke(DESKTOP_IPC.threadLinkCopy, 'app', 'session-schedule:a'))).resolves.toBe(true)
+    expect(harness.clipboard.writeText).toHaveBeenCalledExactlyOnceWith('nexus-superharness://thread/session-schedule%3Aa')
+    await expect(Promise.resolve(invoke(DESKTOP_IPC.threadLinkCopy, 'app', 'bad id'))).resolves.toBe(false)
+    await expect(Promise.resolve(invoke(DESKTOP_IPC.threadLinkCopy, 'app', 7))).resolves.toBe(false)
+    expect(() => invoke(DESKTOP_IPC.threadLinkCopy, 'shell', 'session-1')).toThrow()
+    expect(harness.clipboard.writeText).toHaveBeenCalledOnce()
+  })
+
   it('hides the workspace before intentional Host shutdown can look like reconnection', async () => {
     const host = await readyWorkspace()
     const window = harness.windows[0]!
@@ -1879,7 +1914,7 @@ describe('desktop main startup', () => {
     expect(harness.dialog.showMessageBox).not.toHaveBeenCalled()
     expect(window.hide).toHaveBeenCalledOnce()
     await host.stopping.promise
-    harness.app.emit('second-instance')
+    harness.app.emit('second-instance', {}, ['desktop'])
     expect(window.show).not.toHaveBeenCalled()
     expect(window.focus).not.toHaveBeenCalled()
     host.exited.resolve()
@@ -1903,7 +1938,7 @@ describe('desktop main startup', () => {
     harness.trays[0]!.emit('click')
     expect(window.show).toHaveBeenCalledOnce()
     expect(window.focus).toHaveBeenCalled()
-    harness.app.emit('second-instance')
+    harness.app.emit('second-instance', {}, ['desktop'])
     expect(window.show).toHaveBeenCalledTimes(2)
     // Locale changes relabel the tray together with the application menu.
     const relabels = harness.trays[0]!.setContextMenu.mock.calls.length

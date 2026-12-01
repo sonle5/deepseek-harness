@@ -381,7 +381,7 @@ describe('ui-workspace apply', () => {
     expect(rowToastEntry.store).toBeUndefined()
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'readingFailed',
-      'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
+      'sessionIdCopied', 'sessionIdCopyFailed', 'threadLinkCopied', 'threadLinkNotFound', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
       'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {
@@ -448,6 +448,44 @@ describe('ui-workspace apply', () => {
     expect(b.retain).not.toHaveBeenCalled()
     expect(b.using).not.toHaveBeenCalled()
     expect(b.binding).not.toHaveBeenCalled()
+  })
+
+  it('wires Desktop thread links into the Session menu, the command catalog, and main-view navigation', async () => {
+    let deliver: ((sessionId: string) => void) | undefined
+    const copy = vi.fn(async (sessionId: string) => sessionId !== 'refused')
+    vi.stubGlobal('dshDesktop', { protocolVersion: 1, threadLinks: { copy, subscribe: (listener: (sessionId: string) => void) => {
+      deliver = listener
+      return () => { deliver = undefined }
+    } } })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const b = await bench()
+    onTestFinished(() => b.ctx.fiber.dispose())
+    declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+    b.setSessions(sessionState([{ ...summary('linked', 1), retainedBy: { mainView: 1 } }]))
+    await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+    const menu = b.ctx.contextMenus.resolve({ kind: 'session', value: { sessionId: sid('linked'), displayTitle: '' } })
+    menu.select('session.link/copy')
+    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'threadLinkCopied' }) })
+    expect(copy).toHaveBeenCalledExactlyOnceWith('linked')
+    const command = b.commands.get('session.copyLink')!
+    const resolved = command.resolve({ region: 'page', modal: null, target: null })
+    if (resolved.status !== 'handled') throw new Error('copy link command blocked')
+    copy.mockResolvedValueOnce(false)
+    resolved.run()
+    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'sessionIdCopyFailed' }) })
+    copy.mockRejectedValueOnce(new Error('ipc closed'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => { warn.mockRestore() })
+    resolved.run()
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledOnce() })
+    deliver!('missing')
+    expect(toast.hooks.toast.getSnapshot()).toMatchObject({ kind: 'threadLinkNotFound' })
+    b.retain.mockClear()
+    deliver!('linked')
+    expect(b.retain).toHaveBeenCalledExactlyOnceWith('linked', { source: 'mainView', facets: { conversation: true } })
+    await b.ctx.fiber.dispose()
+    expect(deliver).toBeUndefined()
   })
 
   it('publishes shortcut fork failures through the same latest-notice source as row actions', async () => {

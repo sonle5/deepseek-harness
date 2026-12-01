@@ -1,4 +1,4 @@
-import { IconEditOutlineRegular, IconTrashOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconUnarchiveOutlineRegular, IconArchiveOutlineRegular, IconBranchOutlineRegular, IconCopyOutlineRegular, IconMailReadOutlineRegular, IconMailUnreadOutlineRegular, IconLayersOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconEditOutlineRegular, IconTrashOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconUnarchiveOutlineRegular, IconArchiveOutlineRegular, IconBranchOutlineRegular, IconCopyOutlineRegular, IconLinkOutlineRegular, IconMailReadOutlineRegular, IconMailUnreadOutlineRegular, IconLayersOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SessionMenu } from './session-actions/SessionMenu.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /**
@@ -65,6 +65,7 @@ import { SessionRenameDialog } from './session-actions/RenameSession.tsx'
 import { RowActionToast } from './session-actions/RowActionToast.tsx'
 import { registerToasts } from './toast/register.ts'
 import { registerSectionMenus } from './section-menus.ts'
+import { desktopThreadLinks, openThreadLinks, registerCopyThreadLinkCommand } from './thread-links.ts'
 import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
 
@@ -297,12 +298,25 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       })
     },
   })
+  const threadLinks = desktopThreadLinks()
+  if (threadLinks !== undefined) openThreadLinks(ctx, threadLinks, sessions, workspaces, openSession, notify)
   const sessionIdInjected = (): SessionIdInjected => ({
     copySessionId: async (sessionId) => {
       const copied = await writeClipboard(sessionId)
       notify({ kind: copied ? 'sessionIdCopied' : 'sessionIdCopyFailed' })
     },
+    ...threadLinks === undefined ? {} : {
+      copyThreadLink: async (sessionId: SessionId) => {
+        const copied = await threadLinks.copy(sessionId).catch((error: unknown) => {
+          console.warn('thread link copy rejected:', error)
+          return false
+        })
+        notify({ kind: copied ? 'threadLinkCopied' : 'sessionIdCopyFailed' })
+      },
+    },
   })
+  const { copyThreadLink } = sessionIdInjected()
+  if (copyThreadLink !== undefined) registerCopyThreadLinkCommand(ctx, sessions, copyThreadLink)
   const renameInjected = (): RenameSessionInjected => ({ requestSessionRename })
   const renameDialogInjected = (): SessionRenameDialogInjected => ({
     hooks: { renameRequest },
@@ -336,7 +350,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       'workspace.rename': IconEditOutlineRegular, 'workspace.delete': IconTrashOutlineRegular,
       'workspace.pin': IconPinOutlineRegular, 'workspace.unpin': IconPinFillRegular,
       'workspace.archive': IconArchiveOutlineRegular, 'workspace.unarchive': IconUnarchiveOutlineRegular,
-      'workspace.fork': IconBranchOutlineRegular, 'workspace.copy': IconCopyOutlineRegular,
+      'workspace.fork': IconBranchOutlineRegular, 'workspace.copy': IconCopyOutlineRegular, 'workspace.link': IconLinkOutlineRegular,
       'workspace.markRead': IconMailReadOutlineRegular, 'workspace.markUnread': IconMailUnreadOutlineRegular,
       'workspace.section': IconLayersOutlineRegular, 'workspace.newSection': IconPlusOutlineRegular,
     })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, Icon)

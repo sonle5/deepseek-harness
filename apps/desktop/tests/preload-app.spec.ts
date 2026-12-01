@@ -79,6 +79,25 @@ it.each(['dsh-app://shell/plugin-manager.html', 'dsh-app://other/index.html', 'h
   expect(electron.ipcRenderer.on.mock.calls.some(([channel]) => channel === DESKTOP_IPC.browserOpenRequested)).toBe(false)
 })
 
+it('copies thread links through main and announces readiness when the document subscribes', async () => {
+  vi.stubGlobal('location', new URL('dsh-app://app/'))
+  await import('../src/preload-app.ts')
+  const api = electron.contextBridge.exposeInMainWorld.mock.calls.find(([name]) => name === 'dshDesktop')?.[1] as DshDesktopProductApi
+  electron.ipcRenderer.invoke.mockResolvedValue(true)
+  await expect(api.threadLinks.copy('session-1')).resolves.toBe(true)
+  expect(electron.ipcRenderer.invoke).toHaveBeenCalledExactlyOnceWith(DESKTOP_IPC.threadLinkCopy, 'session-1')
+  expect(electron.ipcRenderer.send).not.toHaveBeenCalledWith(DESKTOP_IPC.threadLinkReady)
+  const listener = vi.fn()
+  const dispose = api.threadLinks.subscribe(listener)
+  const handler = electron.ipcRenderer.on.mock.calls.find(([channel]) => channel === DESKTOP_IPC.threadLinkOpen)?.[1] as
+    (event: unknown, sessionId: string) => void
+  expect(electron.ipcRenderer.send).toHaveBeenCalledWith(DESKTOP_IPC.threadLinkReady)
+  handler({}, 'session-2')
+  expect(listener).toHaveBeenCalledExactlyOnceWith('session-2')
+  dispose()
+  expect(electron.ipcRenderer.off).toHaveBeenCalledWith(DESKTOP_IPC.threadLinkOpen, handler)
+})
+
 it('reads the local machine description only from the application main frame', async () => {
   const description = 'platform=darwin; os=15.6; app_arch=arm64; cpu=Apple M4; memory_gib=32.0'
   vi.stubGlobal('location', new URL('dsh-app://app/index.html'))

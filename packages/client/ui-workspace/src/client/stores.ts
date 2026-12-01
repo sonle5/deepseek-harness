@@ -15,8 +15,14 @@ export const FLAT_SESSION_ORDER_KEY = '__flat_session_order__'
 
 /** Session-list grouping mode: sibling Workspace sections, a Workspace tree, or one flat list. */
 export type SessionGroupBy = 'workspace' | 'workspace-tree' | 'flat'
-/** Session order: saved manual positions or current recency. */
-export type SessionOrderBy = 'manual' | 'updated'
+/** Session order: creation time, saved manual positions, or current recency. */
+export type SessionOrderBy = 'created' | 'manual' | 'updated'
+
+/** One user-created sidebar section; the array position in the store is its display position. */
+export type CustomSection = {
+  id: string
+  name: string
+}
 
 /** Workspace browser viewing state persisted across surface remounts and reloads. */
 type WorkspaceViewState = {
@@ -30,6 +36,13 @@ type WorkspaceViewState = {
   archivedFilter?: ArchivedFilter
   /** Whether the Recents section is folded; omitted in pre-Recents v5 snapshots and read as false. */
   recentsCollapsed?: boolean
+  /** User-created sections in display order; omitted in pre-section v5 snapshots and read as empty. */
+  customSections?: CustomSection[]
+  /**
+   * Section id by member row key (`session:<id>` or `workspace:<id>`); omitted in
+   * pre-section v5 snapshots and read as empty. Unlisted rows keep their default place.
+   */
+  sectionMembers?: Record<string, string>
 }
 
 type SessionOrderSource = {
@@ -69,6 +82,10 @@ type WorkspaceViewActions = {
   ) => void
   setArchivedFilter: (draft: WorkspaceViewState, filter: ArchivedFilter) => void
   setRecentsCollapsed: (draft: WorkspaceViewState, collapsed: boolean) => void
+  createSection: (draft: WorkspaceViewState, name: string, memberKey?: string) => void
+  renameSection: (draft: WorkspaceViewState, sectionId: string, name: string) => void
+  deleteSection: (draft: WorkspaceViewState, sectionId: string) => void
+  moveToSection: (draft: WorkspaceViewState, memberKey: string, sectionId: string | null) => void
 }
 
 /** Copy read-only projections into the persisted mutable store representation. */
@@ -116,7 +133,7 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
         Object.assign(d.sessionOrderByAccount, copySessionOrders(orders))
       },
       setSessionOrder: (d, accountKey, order, initialOrders) => {
-        if (d.orderBy === 'updated') d.sessionOrderByAccount = copySessionOrders(initialOrders)
+        if (d.orderBy !== 'manual') d.sessionOrderByAccount = copySessionOrders(initialOrders)
         else Object.assign(d.sessionOrderByAccount, copySessionOrders(initialOrders))
         d.orderBy = 'manual'
         d.sessionOrderByAccount[accountKey] = [...order]
@@ -130,6 +147,30 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
       },
       setArchivedFilter: (d, filter: ArchivedFilter) => { d.archivedFilter = filter },
       setRecentsCollapsed: (d, collapsed: boolean) => { d.recentsCollapsed = collapsed },
+      createSection: (d, name: string, memberKey?: string) => {
+        const sections = d.customSections ?? []
+        // Ids only need to be unique among current sections; deletion drops every member reference.
+        const id = String(Math.max(0, ...sections.map(section => Number(section.id))) + 1)
+        d.customSections = [...sections, { id, name }]
+        if (memberKey !== undefined) d.sectionMembers = { ...d.sectionMembers, [memberKey]: id }
+      },
+      renameSection: (d, sectionId: string, name: string) => {
+        const section = d.customSections?.find(candidate => candidate.id === sectionId)
+        if (section !== undefined) section.name = name
+      },
+      deleteSection: (d, sectionId: string) => {
+        d.customSections = (d.customSections ?? []).filter(section => section.id !== sectionId)
+        d.sectionMembers = Object.fromEntries(
+          Object.entries(d.sectionMembers ?? {}).filter(([, id]) => id !== sectionId),
+        )
+      },
+      moveToSection: (d, memberKey: string, sectionId: string | null) => {
+        if (sectionId === null) {
+          d.sectionMembers = Object.fromEntries(Object.entries(d.sectionMembers ?? {}).filter(([key]) => key !== memberKey))
+        } else if (d.customSections?.some(section => section.id === sectionId) === true) {
+          d.sectionMembers = { ...d.sectionMembers, [memberKey]: sectionId }
+        }
+      },
     },
   })
 }

@@ -10,7 +10,8 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { SessionProjectionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import {
   type ArchivedFilter,
-  deriveFlat, deriveGroups, deriveRecents, deriveSearchResults, orderByRecency, sessionSearchIndex, owningGroupKey, owningParentFolder,
+  deriveFlat, deriveGroups, deriveRecents, deriveSearchResults, orderByCreation, orderByRecency, sessionSearchIndex, owningGroupKey,
+  owningParentFolder,
   pinCurrentBlank, reconcileManualOrder, sessionMemberIds, visibleSessionIds, workspaceLabel, UNGROUPED_KEY,
 } from '../src/client/tree.ts'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
@@ -144,6 +145,28 @@ describe('Session ordering', () => {
       [sid('unknown'), sid('tie-b'), sid('older'), sid('tie-a')],
       summaries,
     )).toEqual([sid('tie-a'), sid('tie-b'), sid('older')])
+  })
+
+  it('orders known members newest created first, falling back to update time without a creation time', () => {
+    const summaries = list(
+      { ...summary('old-but-active', 50), createdAt: 1 },
+      { ...summary('newest', 10), createdAt: 30 },
+      summary('legacy', 20),
+    ).byId
+    expect(orderByCreation(
+      [sid('unknown'), sid('old-but-active'), sid('newest'), sid('legacy')],
+      summaries,
+    )).toEqual([sid('newest'), sid('legacy'), sid('old-but-active')])
+  })
+
+  it('omits Sessions shown in a custom section from their Workspace and Ungrouped groups', () => {
+    const sessions = list(summary('kept', 3), summary('moved', 2), summary('loose', 1), summary('moved-loose', 0))
+    const groups = deriveGroups(sessions, [workspace('alpha', ['kept', 'moved'])], noRows, noAttention, {
+      ...view(['alpha', UNGROUPED_KEY]),
+      hiddenSessionIds: new Set([sid('moved'), sid('moved-loose')]),
+    })
+    expect(groups.map(group => group.sessions.map(row => row.id)))
+      .toEqual([[sid('kept')], [sid('loose')]])
   })
 
   it('orders each partition strictly by Session recency, independent of pin-array order', () => {
@@ -970,6 +993,58 @@ describe('createWorkspaceViewStore', () => {
     expect(store.getSnapshot().recentsCollapsed).toBe(true)
     store.actions.setRecentsCollapsed(false)
     expect(store.getSnapshot().recentsCollapsed).toBe(false)
+  })
+
+  it('treats a drag under Created like one under Last updated', () => {
+    const store = createWorkspaceViewStore().create()
+    store.actions.setOrderBy('created', {})
+    expect(store.getSnapshot()).toMatchObject({ orderBy: 'created', sessionOrderByAccount: {} })
+    store.actions.setSessionOrder('alpha', ['two', 'one'], { alpha: ['one', 'two'], beta: ['three'] })
+    expect(store.getSnapshot()).toMatchObject({
+      orderBy: 'manual',
+      sessionOrderByAccount: { alpha: ['two', 'one'], beta: ['three'] },
+    })
+  })
+
+  it('creates, renames, and orders custom sections, moving a member into a new one', () => {
+    const store = createWorkspaceViewStore().create()
+    expect(store.getSnapshot().customSections).toBeUndefined()
+    store.actions.createSection('Work')
+    store.actions.createSection('Later', 'session:one')
+    store.actions.renameSection('1', 'Focus')
+    store.actions.renameSection('missing', 'Ignored')
+    expect(store.getSnapshot()).toMatchObject({
+      customSections: [{ id: '1', name: 'Focus' }, { id: '2', name: 'Later' }],
+      sectionMembers: { 'session:one': '2' },
+    })
+  })
+
+  it('moves members between sections, ignores unknown sections, and returns them on removal', () => {
+    const store = createWorkspaceViewStore().create()
+    store.actions.moveToSection('session:one', '1')
+    expect(store.getSnapshot().sectionMembers).toBeUndefined()
+    store.actions.createSection('Work')
+    store.actions.createSection('Later')
+    store.actions.moveToSection('session:one', '1')
+    store.actions.moveToSection('workspace:alpha', '1')
+    store.actions.moveToSection('session:one', '2')
+    expect(store.getSnapshot().sectionMembers).toEqual({ 'session:one': '2', 'workspace:alpha': '1' })
+    store.actions.moveToSection('session:one', null)
+    expect(store.getSnapshot().sectionMembers).toEqual({ 'workspace:alpha': '1' })
+  })
+
+  it('deletes a section with its member assignments and reuses no live id', () => {
+    const store = createWorkspaceViewStore().create()
+    store.actions.deleteSection('1')
+    expect(store.getSnapshot()).toMatchObject({ customSections: [], sectionMembers: {} })
+    store.actions.createSection('Work', 'workspace:alpha')
+    store.actions.createSection('Later', 'session:one')
+    store.actions.deleteSection('1')
+    store.actions.createSection('Next')
+    expect(store.getSnapshot()).toMatchObject({
+      customSections: [{ id: '2', name: 'Later' }, { id: '3', name: 'Next' }],
+      sectionMembers: { 'session:one': '2' },
+    })
   })
 
   it('ignores reconciliation writes outside Manual', () => {

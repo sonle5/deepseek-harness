@@ -505,7 +505,7 @@ export class SessionManager {
     const result = await this.remote.session.create(payload)
     if (result.ok) {
       this.recordMutation({ kind: 'placeholder', summary: { agentAvailable: true,
-        sessionId: result.value.sessionId, updatedAt: Date.now(), running: false, blank: true,
+        sessionId: result.value.sessionId, updatedAt: Date.now(), createdAt: Date.now(), running: false, blank: true,
         ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
       } })
     } else {
@@ -517,6 +517,7 @@ export class SessionManager {
         this.recordMutation({ kind: 'placeholder', summary: { agentAvailable: true,
           sessionId: publishedSessionId,
           updatedAt: Date.now(),
+          createdAt: Date.now(),
           running: false,
           blank: true,
         } })
@@ -549,7 +550,7 @@ export class SessionManager {
       : workspaceAttachSessionId(result.error)
     if (childId !== undefined) {
       this.recordMutation({ kind: 'placeholder', summary: { agentAvailable: true,
-        sessionId: childId, updatedAt: Date.now(), running: false, blank: true,
+        sessionId: childId, updatedAt: Date.now(), createdAt: Date.now(), running: false, blank: true,
         ...(source?.cwd !== undefined ? { cwd: source.cwd } : {}),
       } })
     }
@@ -771,7 +772,7 @@ export class SessionManager {
     const items = fresh.map((entry) => {
       const prev = this.entryCache.get(entry.sessionId)
       if (
-        prev !== undefined && prev.updatedAt === entry.updatedAt && prev.running === entry.running
+        prev !== undefined && prev.updatedAt === entry.updatedAt && prev.createdAt === entry.createdAt && prev.running === entry.running
         && prev.blank === entry.blank
         && prev.parentSessionId === entry.parentSessionId && prev.cwd === entry.cwd
         && prev.origin === entry.origin && prev.title === entry.title && prev.depth === entry.depth

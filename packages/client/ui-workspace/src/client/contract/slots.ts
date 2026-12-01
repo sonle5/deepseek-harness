@@ -61,6 +61,8 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
   interface ContextMenuTargetMap {
     /** Registered Workspace header; path and title belong to the clicked row. */
     workspace: { readonly workspaceId: WorkspaceId; readonly path: string; readonly displayTitle: string }
+    /** User-created sidebar section header. */
+    section: { readonly sectionId: string; readonly name: string }
   }
 }
 
@@ -71,6 +73,12 @@ export type WorkspaceActionRequest = {
   readonly displayTitle: string
   readonly storedTitle: string
 }
+
+/** One request for the custom-section create, rename, or delete dialog. */
+export type SectionActionRequest =
+  /** Create a section, moving `memberKey` (`session:<id>` or `workspace:<id>`) into it when present. */
+  | { readonly action: 'create'; readonly memberKey?: string }
+  | { readonly action: 'rename' | 'delete'; readonly sectionId: string; readonly name: string }
 
 /**
  * Owner share of the directory-flow holes: the complete conversation between
@@ -279,8 +287,13 @@ export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']
 export type WorkspaceBrowserInjected = {
   /** Dismiss the settled Workspace dialog. */
   settleWorkspaceAction: () => void
+  /** Open the custom-section dialog. */
+  requestSectionAction: (request: SectionActionRequest) => void
+  /** Dismiss the settled custom-section dialog. */
+  settleSectionAction: () => void
   hooks: DirectoryPickingInjected['hooks'] & {
     workspaceActionRequest: HostObservable<WorkspaceActionRequest | null>
+    sectionActionRequest: HostObservable<SectionActionRequest | null>
     contextMenuTarget: HostObservable<ContextMenuTarget | null>
     /**
      * Fixed Host facts, reached through a hook rather than injected as values:

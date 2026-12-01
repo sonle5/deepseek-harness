@@ -19,8 +19,8 @@ import clsx from 'clsx'
 import { WorkspaceDialogs } from './WorkspaceDialogs.tsx'
 import {
   AnimatedRows, HoverCardGroup, IconArchiveCheckOutlineRegular, IconArchiveOffOutlineRegular, IconArchiveOutlineRegular,
-  IconChevronsUpDownOutlineRegular, IconClockOutlineRegular, IconCloseFillRegular,
-  IconFlatListOutlineRegular, IconFolderCloseRegular, IconProjectAddOutlineRegular,
+  IconChevronsUpDownOutlineRegular, IconClockOutlineRegular, IconCloseFillRegular, IconNewChatOutlineRegular,
+  IconFlatListOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, IconProjectAddOutlineRegular,
   IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconTriangleRightFillRegular,
   IconWorkspaceTreeOutlineRegular, Menu, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -32,13 +32,15 @@ import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
+import { CustomSectionBlock, SectionDialog, type SectionDropProps, type SectionView } from './CustomSections.tsx'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
-  deriveFlat, deriveGroups, deriveRecents, deriveSearchResults, orderByRecency, sessionSearchIndex, owningGroupKey, owningParentFolder,
+  deriveFlat, deriveGroups, deriveRecents, deriveSearchResults, orderByCreation, orderByRecency, sessionSearchIndex, owningGroupKey,
+  owningParentFolder,
   pinCurrentBlank, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
 import { ProjectRowItem, RecentSessionItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
-import { FLAT_SESSION_ORDER_KEY, type SessionGroupBy } from '../stores.ts'
+import { FLAT_SESSION_ORDER_KEY, type CustomSection, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
 
@@ -139,13 +141,14 @@ function useNativeDragAcceptance(active: boolean): void {
 }
 
 /** Grouping, ordering, and archived-filter menu; own open state so it resets with the wide chrome. */
-function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrderPick, onArchivedFilterPick, t }: {
+function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrderPick, onArchivedFilterPick, onNewSection, t }: {
   groupBy: SessionGroupBy
   orderBy: SessionOrderBy
   archivedFilter: ArchivedFilter
   onGroupPick: (mode: SessionGroupBy) => void
   onOrderPick: (mode: SessionOrderBy) => void
   onArchivedFilterPick: (filter: ArchivedFilter) => void
+  onNewSection: () => void
   t: WorkspaceBrowserProps['t']
 }) {
   const [open, setOpen] = useState(false)
@@ -160,6 +163,7 @@ function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrde
         { id: 'flat', label: t('groupBy.flat'), icon: <IconFlatListOutlineRegular /> },
         { type: 'separator' as const, id: 'order-by-separator' },
         { type: 'label' as const, id: 'order-by', text: t('orderBy.label') },
+        { id: 'created', label: t('orderBy.created'), icon: <IconNewChatOutlineRegular /> },
         { id: 'manual', label: t('orderBy.manual'), icon: <IconChevronsUpDownOutlineRegular /> },
         { id: 'updated', label: t('orderBy.updated'), icon: <IconClockOutlineRegular /> },
         { type: 'separator' as const, id: 'archived-filter-separator' },
@@ -167,6 +171,8 @@ function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrde
         { id: 'hide-archived', label: t('viewOptions.hideArchived'), icon: <IconArchiveOffOutlineRegular /> },
         { id: 'show-archived', label: t('viewOptions.showArchived'), icon: <IconQueueOutlineRegular /> },
         { id: 'only-archived', label: t('viewOptions.onlyArchived'), icon: <IconArchiveCheckOutlineRegular /> },
+        { type: 'separator' as const, id: 'section-separator' },
+        { id: 'new-section', label: t('section.new'), icon: <IconPlusOutlineRegular /> },
       ]}
       selectedIds={[
         groupBy,
@@ -175,10 +181,11 @@ function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrde
       ]}
       onSelect={(id) => {
         if (id === 'workspace' || id === 'workspace-tree' || id === 'flat') onGroupPick(id)
-        else if (id === 'manual' || id === 'updated') onOrderPick(id)
+        else if (id === 'created' || id === 'manual' || id === 'updated') onOrderPick(id)
         else if (id === 'hide-archived') onArchivedFilterPick('default')
         else if (id === 'show-archived') onArchivedFilterPick('show')
         else if (id === 'only-archived') onArchivedFilterPick('only')
+        else if (id === 'new-section') onNewSection()
         setOpen(false)
       }}
       align="end"
@@ -238,6 +245,120 @@ function sessionDragOrder(
   return pinCurrentBlank(next, rows.find(row => row.blank)?.id)
 }
 
+/** Fallbacks for view blobs written before custom sections existed. */
+const NO_SECTIONS: readonly CustomSection[] = []
+const NO_SECTION_MEMBERS: Readonly<Record<string, string>> = {}
+
+/**
+ * Drop wiring of one custom section for the row being dragged.
+ * @param sectionId - the section receiving the drop.
+ * @param memberKey - the dragged row's member key, or undefined while nothing movable is dragged.
+ * @param overId - the section currently under the pointer.
+ * @param setOverId - record the section under the pointer.
+ * @param clearMarkers - drop the list's insert markers while a section is hovered.
+ * @param move - move the dragged row into the section after the list discards its own drop.
+ * @returns the section's drop props.
+ */
+function sectionDropProps(
+  sectionId: string,
+  memberKey: string | undefined,
+  overId: string | null,
+  setOverId: (id: string | null) => void,
+  clearMarkers: () => void,
+  move: (memberKey: string) => void,
+): SectionDropProps {
+  return {
+    active: memberKey !== undefined,
+    over: memberKey !== undefined && overId === sectionId,
+    hover: () => {
+      if (overId !== sectionId) setOverId(sectionId)
+      clearMarkers()
+    },
+    leave: () => { setOverId(null) },
+    drop: () => {
+      setOverId(null)
+      /* v8 ignore next -- narrowing guard: the block registers drop handlers only while `active`. */
+      if (memberKey !== undefined) move(memberKey)
+    },
+  }
+}
+
+/** Section-row props shared with the owning list's own Session rows. */
+type SectionRowProps = Pick<
+  Parameters<typeof SessionNodeItem>[0],
+  | 'currentId' | 'now' | 'onOpen' | 'onRenameRequest' | 'renderSlot' | 'renderFactorySlot' | 'useContextMenu'
+  | 'useContextMenuTarget' | 'home' | 'useSessionAccess' | 't'
+>
+
+/**
+ * Render the custom sections that lead a list, appending their row keys in DOM order.
+ * @param options - sections with their derived rows, drag state, and the list's row props.
+ * @returns one block per section.
+ */
+function renderSections({
+  sections, sectionRows, rowKeys, workspaceRows, memberKey, sectionOver, setSectionOver, clearMarkers, move,
+  startDrag, endDrag, rowProps, revealSessionId, onSessionRevealed,
+}: {
+  sections: readonly SectionView[]
+  /** Visible Session rows of each section, index-aligned with `sections`. */
+  sectionRows: readonly (readonly SessionNode[])[]
+  rowKeys: string[]
+  /** Rendered Workspace groups inside one section; they push their own row keys. */
+  workspaceRows: (sectionId: string) => ReactNode[]
+  /** Member key of the row being dragged, or undefined while none is. */
+  memberKey: string | undefined
+  sectionOver: string | null
+  setSectionOver: (sectionId: string | null) => void
+  clearMarkers: () => void
+  move: (memberKey: string, sectionId: string) => void
+  startDrag: (sectionId: string, node: SessionNode) => void
+  endDrag: () => void
+  rowProps: SectionRowProps
+  revealSessionId: SessionId | undefined
+  onSessionRevealed: (sessionId: SessionId) => void
+}): ReactNode[] {
+  return sections.map((section, index) => {
+    rowKeys.push(`section:${section.id}`)
+    const groups = workspaceRows(section.id)
+    /* v8 ignore next -- sectionRows is derived from the same sections array. */
+    const sessions = sectionRows[index] ?? []
+    for (const node of sessions) rowKeys.push(`session:${node.id}`)
+    const empty = groups.length === 0 && sessions.length === 0
+    if (empty) rowKeys.push(`section-empty:${section.id}`)
+    const drop = sectionDropProps(section.id, memberKey, sectionOver, setSectionOver, clearMarkers, (key) => {
+      move(key, section.id)
+    })
+    return (
+      <CustomSectionBlock key={section.id} section={section} empty={empty} drop={drop} t={rowProps.t}
+        renderFactorySlot={rowProps.renderFactorySlot} useContextMenu={rowProps.useContextMenu}
+        useContextMenuTarget={rowProps.useContextMenuTarget}>
+        {groups}
+        {sessions.map(node => (
+          <SessionNodeItem
+            key={node.id}
+            node={node}
+            {...rowProps}
+            onReveal={node.id === revealSessionId ? () => { onSessionRevealed(node.id) } : undefined}
+            drag={{
+              start: () => {
+                setSectionOver(null)
+                startDrag(section.id, node)
+              },
+              // Rows inside a section keep its time order, so they take no insert marker.
+              active: false,
+              marker: null,
+              /* v8 ignore next 2 -- inactive rows never receive hover or drop. */
+              hover: () => {},
+              drop: () => {},
+              end: endDrag,
+            }}
+          />
+        ))}
+      </CustomSectionBlock>
+    )
+  })
+}
+
 /** In-flight Workspace-row drag: source identity plus the current marker. */
 interface WorkspaceDragState {
   workspaceId: WorkspaceId
@@ -270,6 +391,12 @@ type SessionTreeProps = Pick<
   workspaces: readonly WorkspaceView[]
   /** Browser-projected order for Sessions outside every Workspace. */
   ungroupedSessionIds: readonly SessionId[]
+  /** Custom sections in display order with their members; they lead the list. */
+  sections: readonly SectionView[]
+  /** Sessions shown in a custom section instead of their default place. */
+  hiddenSessionIds: ReadonlySet<SessionId>
+  /** Move a dragged row into a custom section. */
+  moveToSection: (memberKey: string, sectionId: string) => void
   /** Whether the current Workspace stream has a complete Host baseline. */
   workspaceReady: boolean
   /** Grouping, ordering, and filter changes replace the view without row motion. */
@@ -320,7 +447,7 @@ function SessionTree({
   insertWorkspaceBefore,
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
-  revealSessionId, onSessionRevealed, shortcuts,
+  revealSessionId, onSessionRevealed, shortcuts, sections, hiddenSessionIds, moveToSection,
 }: SessionTreeProps) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const statuses = useSessionStatus(s => s)
@@ -339,6 +466,7 @@ function SessionTree({
   const sessionDropCommitted = useRef(false)
   const [workspaceDrag, setWorkspaceDrag] = useState<WorkspaceDragState | null>(null)
   const workspaceDropCommitted = useRef(false)
+  const [sectionOver, setSectionOver] = useState<string | null>(null)
   const nativeDragActive = drag !== null || workspaceDrag !== null
   useNativeDragAcceptance(nativeDragActive)
   const currentGroup = current === undefined || !workspaceReady
@@ -373,8 +501,13 @@ function SessionTree({
     () => deriveGroups(list, workspaces, rowState, statuses, {
       expandedGroups,
       ungroupedOrder: ungroupedSessionIds,
+      hiddenSessionIds,
     }),
-    [list, workspaces, rowState, statuses, expandedGroups, ungroupedSessionIds],
+    [list, workspaces, rowState, statuses, expandedGroups, ungroupedSessionIds, hiddenSessionIds],
+  )
+  const sectionRows = useMemo(
+    () => sections.map(section => deriveFlat(list, section.sessionIds, rowState, statuses)),
+    [list, sections, rowState, statuses],
   )
   useEffect(() => {
     for (let key = revealGroup; key !== undefined; key = parents.get(key)) {
@@ -451,24 +584,27 @@ function SessionTree({
   }
   const childrenByParent = useMemo(() => {
     const rendered = new Set(groups.map(group => group.key))
+    // A Workspace moved into a section roots there, keeping its descendants.
+    const sectionRoots = new Map(sections.flatMap(section =>
+      section.workspaceIds.map(workspaceId => [workspaceId, `section:${section.id}`] as const)))
     const children = new Map<string | undefined, GroupNode[]>()
     for (const group of groups) {
       // The archived-only view drops empty groups, so an ancestor may be
       // absent; nest under the nearest rendered one.
-      let parent = parents.get(group.key)
-      while (parent !== undefined && !rendered.has(parent)) parent = parents.get(parent)
+      let parent = sectionRoots.get(group.key) ?? parents.get(group.key)
+      while (parent !== undefined && !rendered.has(parent) && !parent.startsWith('section:')) parent = parents.get(parent)
       const siblings = children.get(parent)
       if (siblings === undefined) children.set(parent, [group])
       else siblings.push(group)
     }
     return children
-  }, [groups, parents])
+  }, [groups, parents, sections])
   const rootGroups = childrenByParent.get(undefined) ?? []
-  const workspaceDropAtListStart = rootGroups[0]?.workspaceId !== undefined
+  const workspaceDropAtListStart = sections.length === 0 && rootGroups[0]?.workspaceId !== undefined
     && workspaceDrag?.over?.id === rootGroups[0].workspaceId
     && workspaceDrag.over.half === 'before'
 
-  const rowKeys: string[] = groups.length === 0 ? ['empty'] : []
+  const rowKeys: string[] = []
   const renderGroup = (group: GroupNode, depth: number): ReactNode => {
     const workspaceId = group.workspaceId
     const children = childrenByParent.get(group.key) ?? []
@@ -488,6 +624,7 @@ function SessionTree({
     const workspaceDragProps = workspaceId === undefined ? undefined : {
       start: () => {
         workspaceDropCommitted.current = false
+        setSectionOver(null)
         setWorkspaceDrag({ workspaceId, over: null })
       },
       end: () => {
@@ -584,6 +721,7 @@ function SessionTree({
           const dragProps = {
             start: () => {
               sessionDropCommitted.current = false
+              setSectionOver(null)
               setDrag({ accountKey: group.key, sessionId: node.id, pinned: node.pinned, over: null })
             },
             active: compatibleTarget,
@@ -653,6 +791,38 @@ function SessionTree({
     )
   }
 
+  const sectionBlocks = renderSections({
+    sections, sectionRows, rowKeys, sectionOver, setSectionOver,
+    workspaceRows: sectionId => (childrenByParent.get(`section:${sectionId}`) ?? []).map(group => renderGroup(group, 0)),
+    memberKey: drag !== null
+      ? `session:${drag.sessionId}`
+      : workspaceDrag === null ? undefined : `workspace:${workspaceDrag.workspaceId}`,
+    clearMarkers: () => {
+      if (drag?.over != null) setDrag({ ...drag, over: null })
+      if (workspaceDrag?.over != null) setWorkspaceDrag({ ...workspaceDrag, over: null })
+    },
+    move: (key, sectionId) => {
+      sessionDropCommitted.current = true
+      workspaceDropCommitted.current = true
+      setDrag(null)
+      setWorkspaceDrag(null)
+      moveToSection(key, sectionId)
+    },
+    startDrag: (sectionId, node) => {
+      sessionDropCommitted.current = false
+      setDrag({ accountKey: `section:${sectionId}`, sessionId: node.id, pinned: node.pinned, over: null })
+    },
+    endDrag: () => {
+      setDrag(null)
+      sessionDropCommitted.current = false
+    },
+    rowProps: {
+      currentId: current, now, onOpen: open, onRenameRequest: onSessionRenameRequest, renderSlot, renderFactorySlot,
+      useContextMenu, useContextMenuTarget, home, useSessionAccess, t,
+    },
+    revealSessionId, onSessionRevealed,
+  })
+  if (groups.length === 0 && sections.length === 0) rowKeys.push('empty')
   const groupRows = rootGroups.map(group => renderGroup(group, 0))
   return (
     <HoverCardGroup className={clsx(css.treeBody, css.wide)}>
@@ -665,7 +835,8 @@ function SessionTree({
         ready={list.phase === 'ready' && workspaceReady && !nativeDragActive}
         resetKey={JSON.stringify([animationResetKey, watermarkMotionKey])}
       >
-        {groups.length === 0 && (
+        {sectionBlocks}
+        {groups.length === 0 && sections.length === 0 && (
           <EmptySessions rowState={rowState} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t} />
         )}
         {groupRows}
@@ -679,6 +850,7 @@ function FlatList({
   list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, useSessionAccess, open, onSessionRenameRequest,
   usePanelInfo, setSessionOrder, workspaceReady, animationResetKey,
   revealSessionId, onSessionRevealed, renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu, home, t,
+  sections, hiddenSessionIds, moveToSection,
 }: Pick<
   SessionTreeProps,
   | 'useSessionStatus'
@@ -697,6 +869,9 @@ function FlatList({
   | 'onLeaveArchivedOnly'
   | 'home'
   | 't'
+  | 'sections'
+  | 'hiddenSessionIds'
+  | 'moveToSection'
 > & {
   list: SessionListState
   sessionIds: readonly SessionId[]
@@ -704,10 +879,15 @@ function FlatList({
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const statuses = useSessionStatus(s => s)
   const rows = useMemo(
-    () => deriveFlat(list, sessionIds, rowState, statuses),
-    [list, sessionIds, rowState, statuses],
+    () => deriveFlat(list, sessionIds.filter(id => !hiddenSessionIds.has(id)), rowState, statuses),
+    [list, sessionIds, hiddenSessionIds, rowState, statuses],
+  )
+  const sectionRows = useMemo(
+    () => sections.map(section => deriveFlat(list, section.sessionIds, rowState, statuses)),
+    [list, sections, rowState, statuses],
   )
   const [drag, setDrag] = useState<DragState | null>(null)
+  const [sectionOver, setSectionOver] = useState<string | null>(null)
   const dropCommitted = useRef(false)
   useNativeDragAcceptance(drag !== null)
   const currentId = panelActive
@@ -721,21 +901,48 @@ function FlatList({
     if (nextOrder !== undefined) setSessionOrder(FLAT_SESSION_ORDER_KEY, nextOrder)
   }
   const now = Date.now()
+  const rowKeys: string[] = []
+  const sectionBlocks = renderSections({
+    sections, sectionRows, rowKeys, sectionOver, setSectionOver,
+    workspaceRows: () => [],
+    memberKey: drag === null ? undefined : `session:${drag.sessionId}`,
+    clearMarkers: () => { if (drag?.over != null) setDrag({ ...drag, over: null }) },
+    move: (key, sectionId) => {
+      dropCommitted.current = true
+      setDrag(null)
+      moveToSection(key, sectionId)
+    },
+    startDrag: (sectionId, node) => {
+      dropCommitted.current = false
+      setDrag({ accountKey: `section:${sectionId}`, sessionId: node.id, pinned: node.pinned, over: null })
+    },
+    endDrag: () => {
+      setDrag(null)
+      dropCommitted.current = false
+    },
+    rowProps: {
+      currentId, now, onOpen: open, onRenameRequest: onSessionRenameRequest, renderSlot, renderFactorySlot,
+      useContextMenu, useContextMenuTarget, home, useSessionAccess, t,
+    },
+    revealSessionId, onSessionRevealed,
+  })
+  rowKeys.push(...rows.length === 0 && sections.length === 0 ? ['empty'] : rows.map(row => `session:${row.id}`))
   return (
     <HoverCardGroup className={clsx(css.treeBody, css.wide)}>
       <AnimatedRows
         className={clsx(css.list, css.flatList)}
         role="tree"
         label={t('section.sessions')}
-        rowKeys={rows.length === 0 ? ['empty'] : rows.map(row => `session:${row.id}`)}
+        rowKeys={rowKeys}
         ready={list.phase === 'ready' && workspaceReady && drag === null}
         resetKey={animationResetKey}
       >
-        {rows.length === 0 && (
+        {sectionBlocks}
+        {rows.length === 0 && sections.length === 0 && (
           <EmptySessions rowState={rowState} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t} />
         )}
         {rows.map((node) => {
-          const active = drag !== null && drag.pinned === node.pinned
+          const active = drag !== null && drag.accountKey === FLAT_SESSION_ORDER_KEY && drag.pinned === node.pinned
           const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' =>
             node.blank ? 'after' : half
           return (
@@ -756,6 +963,7 @@ function FlatList({
               drag={{
                 start: () => {
                   dropCommitted.current = false
+                  setSectionOver(null)
                   setDrag({ accountKey: FLAT_SESSION_ORDER_KEY, sessionId: node.id, pinned: node.pinned, over: null })
                 },
                 active,
@@ -968,6 +1176,7 @@ export function WorkspaceBrowser({
   requestSessionRename,
   notifyArchivedNotOpenable,
   renameWorkspace, useWorkspaceActionRequest, settleWorkspaceAction,
+  useSectionActionRequest, requestSectionAction, settleSectionAction,
   deleteWorkspace,
   insertWorkspaceBefore,
   unarchiveSession,
@@ -1037,6 +1246,9 @@ export function WorkspaceBrowser({
   // View blobs written before Recents existed rehydrate without the field; they read as unfolded.
   const recentsCollapsed = useStore(s => s.recentsCollapsed ?? false)
   const sessionOrderByAccount = useStore(s => s.sessionOrderByAccount)
+  // View blobs written before custom sections existed rehydrate without them; they read as none.
+  const customSections = useStore(s => s.customSections ?? NO_SECTIONS)
+  const sectionMembers = useStore(s => s.sectionMembers ?? NO_SECTION_MEMBERS)
   // Archived sessions are not openable: the row stays visible under the
   // filter but a click explains instead of navigating.
   const guardedOpen = (sessionId: SessionId): void => {
@@ -1066,10 +1278,12 @@ export function WorkspaceBrowser({
     [orderState, archivedFilter],
   )
   const flatMemberIds = useMemo(() => sessionMemberIds(list), [list])
+  // Manual order has no saved positions inside a custom section, so sections fall back to recency.
+  const timeOrder = orderBy === 'created' ? orderByCreation : orderByRecency
   const orderedWorkspaces = useMemo(() => workspaces.map((workspace) => {
     const memberIds = workspace.sessionIds
-    const baseOrder = orderBy === 'updated'
-      ? orderByRecency(memberIds, list.byId)
+    const baseOrder = orderBy !== 'manual'
+      ? timeOrder(memberIds, list.byId)
       : reconcileManualOrder(memberIds, sessionOrderByAccount[workspace.workspaceId], list.byId, orderState)
     return {
       ...workspace,
@@ -1078,25 +1292,43 @@ export function WorkspaceBrowser({
         currentBlank !== undefined && memberIds.includes(currentBlank) ? currentBlank : undefined,
       ),
     }
-  }), [currentBlank, list.byId, orderBy, orderState, sessionOrderByAccount, workspaces])
+  }), [currentBlank, list.byId, orderBy, orderState, sessionOrderByAccount, timeOrder, workspaces])
   const orderedUngroupedSessionIds = useMemo(() => {
-    const baseOrder = orderBy === 'updated'
-      ? orderByRecency(ungroupedMemberIds, list.byId)
+    const baseOrder = orderBy !== 'manual'
+      ? timeOrder(ungroupedMemberIds, list.byId)
       : reconcileManualOrder(ungroupedMemberIds, sessionOrderByAccount[UNGROUPED_KEY], list.byId, orderState)
     return pinCurrentBlank(
       baseOrder,
       currentBlank !== undefined && ungroupedMemberIds.includes(currentBlank) ? currentBlank : undefined,
     )
-  }, [currentBlank, list.byId, orderBy, orderState, sessionOrderByAccount, ungroupedMemberIds])
+  }, [currentBlank, list.byId, orderBy, orderState, sessionOrderByAccount, timeOrder, ungroupedMemberIds])
   const orderedFlatSessionIds = useMemo(() => {
-    const baseOrder = orderBy === 'updated'
-      ? orderByRecency(flatMemberIds, list.byId)
+    const baseOrder = orderBy !== 'manual'
+      ? timeOrder(flatMemberIds, list.byId)
       : reconcileManualOrder(flatMemberIds, sessionOrderByAccount[FLAT_SESSION_ORDER_KEY], list.byId, orderState)
     return pinCurrentBlank(
       baseOrder,
       currentBlank !== undefined && flatMemberIds.includes(currentBlank) ? currentBlank : undefined,
     )
-  }, [currentBlank, flatMemberIds, list.byId, orderBy, orderState, sessionOrderByAccount])
+  }, [currentBlank, flatMemberIds, list.byId, orderBy, orderState, sessionOrderByAccount, timeOrder])
+  const sectionViews = useMemo<SectionView[]>(() => {
+    const workspaceIds = new Set<string>(workspaces.map(workspace => workspace.workspaceId))
+    return customSections.map((section) => {
+      const sessionIds: SessionId[] = []
+      const sectionWorkspaceIds: string[] = []
+      for (const [key, sectionId] of Object.entries(sectionMembers)) {
+        if (sectionId !== section.id) continue
+        const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
+        if (kind === 'session' && list.byId[id as SessionId] !== undefined) sessionIds.push(id as SessionId)
+        else if (kind === 'workspace' && workspaceIds.has(id)) sectionWorkspaceIds.push(id)
+      }
+      return { id: section.id, name: section.name, sessionIds: timeOrder(sessionIds, list.byId), workspaceIds: sectionWorkspaceIds }
+    })
+  }, [customSections, list.byId, sectionMembers, timeOrder, workspaces])
+  const sectionSessionIds = useMemo(
+    () => new Set(sectionViews.flatMap(section => section.sessionIds)),
+    [sectionViews],
+  )
   const activeSessionOrders = useMemo<Readonly<Record<string, readonly SessionId[]>>>(() => Object.fromEntries([
     ...orderedWorkspaces.map(workspace => [workspace.workspaceId, workspace.sessionIds] as const),
     [UNGROUPED_KEY, orderedUngroupedSessionIds] as const,
@@ -1200,6 +1432,7 @@ export function WorkspaceBrowser({
   const wsPickerOpen = shortcutState.addRequested
   const wsPlusRef = useRef<HTMLButtonElement>(null)
   const workspaceActionRequest = useWorkspaceActionRequest(value => value)
+  const sectionActionRequest = useSectionActionRequest(value => value)
 
   const openSearchResult = (sessionId: SessionId): void => {
     if (archivedSessionIds.includes(sessionId)) {
@@ -1383,6 +1616,7 @@ export function WorkspaceBrowser({
               archivedFilter={archivedFilter}
               onGroupPick={actions.setGroupBy}
               onOrderPick={(mode) => { actions.setOrderBy(mode, activeSessionOrders) }}
+              onNewSection={() => { requestSectionAction({ action: 'create' }) }}
               onArchivedFilterPick={actions.setArchivedFilter}
               t={t}
             />
@@ -1468,6 +1702,9 @@ export function WorkspaceBrowser({
                 setSessionOrder={saveSessionOrder}
                 revealSessionId={revealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
+                sections={sectionViews}
+                hiddenSessionIds={sectionSessionIds}
+                moveToSection={actions.moveToSection}
                 home={home}
                 t={t}
               />
@@ -1499,6 +1736,9 @@ export function WorkspaceBrowser({
                 insertWorkspaceBefore={insertWorkspaceBefore}
                 revealSessionId={revealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
+                sections={sectionViews}
+                hiddenSessionIds={sectionSessionIds}
+                moveToSection={actions.moveToSection}
                 home={home}
                 t={t}
               />
@@ -1508,6 +1748,10 @@ export function WorkspaceBrowser({
       {workspaceActionRequest !== null && <WorkspaceDialogs key={`${workspaceActionRequest.action}/${workspaceActionRequest.workspaceId}`}
         request={workspaceActionRequest} workspaces={workspaces} renameWorkspace={renameWorkspace} deleteWorkspace={deleteWorkspace}
         settleWorkspaceAction={settleWorkspaceAction} t={t} />}
+      {sectionActionRequest !== null && <SectionDialog
+        key={sectionActionRequest.action === 'create' ? 'create' : `${sectionActionRequest.action}/${sectionActionRequest.sectionId}`}
+        request={sectionActionRequest} createSection={actions.createSection} renameSection={actions.renameSection}
+        deleteSection={actions.deleteSection} settle={settleSectionAction} t={t} />}
     </div>
   )
 }

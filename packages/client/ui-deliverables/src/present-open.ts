@@ -33,7 +33,7 @@ export function registerPresentOpen(ctx: Context): void {
   })
   ctx.connection.fetch.register({
     path: CHANGED_FILES_PATH, methods: ['GET'], requestBody: 'buffered',
-    fetch: request => Promise.resolve(handleChangesSummary(ctx, request)),
+    fetch: request => handleChangesSummary(ctx, request),
   })
   const lifetime = new AbortController()
   const pending = new Set<Promise<Response>>()
@@ -137,12 +137,12 @@ async function handlePresentOpen(ctx: Context, request: Request): Promise<Respon
 }
 
 /** The summary one `workspace/changes` event announced, without its snapshot ids; 404 once the Host no longer serves it. */
-function handleChangesSummary(ctx: Context, request: Request): Response {
+async function handleChangesSummary(ctx: Context, request: Request): Promise<Response> {
   const query = new URL(request.url).searchParams
   const id = query.get('sessionId')
   const seq = coordinate(query.get('seq'))
   if (!id || seq === undefined) return new Response('Invalid change summary coordinates.', { status: 400 })
-  const summary = ctx.workspaceChanges.summary(id as SessionId, seq)
+  const summary = await ctx.workspaceChanges.summary(id as SessionId, seq)
   if (summary === undefined) return new Response('Change summary unavailable.', { status: 404 })
   const { turn, cwd, files, total, added, deleted } = summary
   return Response.json({ turn, cwd, files, total, added, deleted } satisfies ChangesSummary, { headers: { 'cache-control': 'no-store' } })
@@ -182,7 +182,7 @@ async function handleChangesOpen(ctx: Context, request: Request): Promise<Respon
   try {
     request.signal.throwIfAborted()
     if (!ctx.sessionController.workspaceDesktop().available) return new Response('Host desktop unavailable.', { status: 409 })
-    const changes = ctx.workspaceChanges.summary(id, seq)
+    const changes = await ctx.workspaceChanges.summary(id, seq)
     if (changes === undefined) return new Response('Change summary unavailable.', { status: 404 })
     const workspaceRoot = changes.cwd
     const file = changes.files[index]

@@ -27,7 +27,8 @@ async function boot(config: Partial<WorkspaceChanges.Config> = {}) {
   await ctx.plugin(SessionStore)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(LocalFileSystem)
-  await ctx.plugin(WorkspaceChanges, config as WorkspaceChanges.Config)
+  const dshHome = await scratchDir('dsh-workspace-changes-review-home-', cleanups)
+  await ctx.plugin(WorkspaceChanges, { dshHome, ...config } as WorkspaceChanges.Config)
   return ctx
 }
 
@@ -72,7 +73,7 @@ async function recordedTurn(ctx: Context, cwd: string, id = 'review') {
   endTurn(session, 1)
   await settle(ctx, session)
   const seq = announcedSeq(session)
-  const [summary] = changes(ctx, session)
+  const [summary] = await changes(ctx, session)
   const at = (path: string): number => summary!.files.findIndex(file => file.path === path)
   return { session, seq, at }
 }
@@ -300,6 +301,9 @@ describe('review actions in a repository', () => {
     ctx.emit('session/disposed', session)
     expect(await pending).toBeUndefined()
     expect(await ctx.workspaceChanges.commit(session.id, seq, 'x', signal)).toBeUndefined()
+    // The record file still serves the summary, read-only.
+    expect((await ctx.workspaceChanges.summary(session.id, seq))?.turn).toBe(1)
+    expect(await ctx.workspaceChanges.reviewState(session.id, seq, signal)).toBeUndefined()
   })
 
   it('settles an action as undefined when the Session is disposed as its git command starts', async () => {

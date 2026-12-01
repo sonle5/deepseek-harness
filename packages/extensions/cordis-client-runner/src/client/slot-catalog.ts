@@ -3272,6 +3272,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ownerPropsReferences: [
       'ChangesTarget',
       'ForgeLineAnnotation',
+      'Repository',
     ],
     standardProps: [
       'useRemoteAccess: (action: RemoteEndpoint) => boolean',

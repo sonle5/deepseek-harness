@@ -2,7 +2,7 @@
 
 English | [中文](deliverables.zh.md)
 
-What a turn hands to the user, owned by the [deliverables package group](../../packages/deliverables/README.md): the files the model declared through the `present` tool, recorded in a log-only Session event, and the files the turn changed, summarized from git working-tree snapshots taken at turn start and turn end plus whole-file captures around each file-tool edit for the paths git does not cover, announced by a log-only event and served by a Host service while the Session lives together with each listed file's turn-start and turn-end comparison. Only clients read them; the Web [deliverables plugin](../../packages/client/ui-deliverables/README.md) renders both at the end of the turn. Tool behavior, snapshot mechanics, and configuration are on the package READMEs for [`tool-present`](../../packages/deliverables/tool-present/README.md) and [`workspace-changes`](../../packages/deliverables/workspace-changes/README.md).
+What a turn hands to the user, owned by the [deliverables package group](../../packages/deliverables/README.md): the files the model declared through the `present` tool, recorded in a log-only Session event, and the files the turn changed, summarized from git working-tree snapshots taken at turn start and turn end plus whole-file captures around each file-tool edit for the paths git does not cover, announced by a log-only event and served by a Host service, also after a Host restart, together with each listed file's turn-start and turn-end comparison. Only clients read them; the Web [deliverables plugin](../../packages/client/ui-deliverables/README.md) renders both at the end of the turn. Tool behavior, snapshot mechanics, and configuration are on the package READMEs for [`tool-present`](../../packages/deliverables/tool-present/README.md) and [`workspace-changes`](../../packages/deliverables/workspace-changes/README.md).
 
 Sources: [`packages/deliverables/tool-present/src/types.ts`](../../packages/deliverables/tool-present/src/types.ts), [`packages/deliverables/workspace-changes/src/types.ts`](../../packages/deliverables/workspace-changes/src/types.ts)
 
@@ -47,7 +47,7 @@ interface WorkspaceChangedFile {
 ## `WorkspaceChangesSummary` — one turn's change summary
 
 ```ts type-equiv
-/** Files changed during one top-level turn, kept on the Host until its Session is disposed. */
+/** Files changed during one top-level turn, kept on the Host until the plugin's retention period expires. */
 interface WorkspaceChangesSummary {
   /** The turn whose file changes this summary describes. */
   turn: number
@@ -165,23 +165,26 @@ type WorkspaceActionResult =
 ## `WorkspaceChanges` — the Host service serving and acting on summaries
 
 ```ts type-equiv
-/** Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files. */
+/**
+ * Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host
+ * restart, and acts on the files of turns the running Host recorded.
+ */
 interface WorkspaceChanges {
   /**
    * The summary announced by one `workspace/changes` event.
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
-   * @returns the summary, or undefined once its Session was disposed or when this Host never recorded it.
+   * @returns the summary, or undefined when this Host never recorded it, its record expired, or its record file is unreadable.
    */
-  summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
+  summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>
   /**
    * Compare one listed file's contents at turn start and turn end.
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
    * @param index - the file's index in the summary's `files`.
    * @param signal - cancels the reads.
-   * @returns the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
-   * @throws when a snapshot read fails for a live Session.
+   * @returns the comparison, or undefined when this Host never recorded the summary, its record expired, or no file has that index.
+   * @throws when the record file is unreadable or a content read fails.
    */
   diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
   /**
@@ -232,7 +235,7 @@ interface WorkspaceChanges {
 
 ## Durable events and the served summary
 
-`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence until the Session is disposed, so a conversation reopened after a Host restart has no changed-files card for its earlier turns. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. In a git workspace, `reviewState`, `revert`, `stage`, and `commit` act on the same summary's files: a revert writes turn-start content to the work tree, while staging and committing use the repository's own index and configuration; a summary outside a repository reports `{ git: false }` and refuses them. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
+`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence from the Host's record files, so a conversation reopened after a Host restart keeps the changed-files card for its earlier turns until the plugin's retention period expires. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. In a git workspace, `reviewState`, `revert`, `stage`, and `commit` act on the same summary's files while the Host that recorded the turn runs: a revert writes turn-start content to the work tree, while staging and committing use the repository's own index and configuration; a summary outside a repository reports `{ git: false }` and refuses them. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -246,16 +249,16 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.workspaceChanges` — `WorkspaceChanges`
 
-Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files.
+Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host restart, and acts on the files of turns the running Host recorded.
 
 ```ts cordis-catalog
 /**
  * The summary announced by one `workspace/changes` event.
  * @param sessionId - the Session that appended the event.
  * @param seq - the event's sequence number.
- * @returns the summary, or undefined once its Session was disposed or when this Host never recorded it.
+ * @returns the summary, or undefined when this Host never recorded it, its record expired, or its record file is unreadable.
  */
-summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
+summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>
 
 /**
  * Compare one listed file's contents at turn start and turn end.
@@ -263,8 +266,8 @@ summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
  * @param seq - the event's sequence number.
  * @param index - the file's index in the summary's `files`.
  * @param signal - cancels the reads.
- * @returns the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
- * @throws when a snapshot read fails for a live Session.
+ * @returns the comparison, or undefined when this Host never recorded the summary, its record expired, or no file has that index.
+ * @throws when the record file is unreadable or a content read fails.
  */
 diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
 

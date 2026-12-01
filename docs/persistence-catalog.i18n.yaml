@@ -312,8 +312,8 @@
   en: 63ee1a85e4b59ae3
   zh: 63ee1a85e4b59ae3
 /session-persistence-event-catalog/events/workspace/workspace-changes-log-only:
-  en: 829cc64db1f1f079
-  zh: aee1e2f0d0f55e98
+  en: a51f313d5ef5c758
+  zh: e99db2d9380eb2fb
 /session-persistence-event-catalog/events/workspace-root:
   en: e15e7133290b732a
   zh: e15e7133290b732a
@@ -2049,8 +2049,8 @@
   en: 8ab873d30e062fd5
   zh: a138832c6e299ebb
 /session-persistence-event-catalog/resolved-persistence-types/turn:
-  en: 6912a829f335657e
-  zh: 8e63f6a099c830cb
+  en: 7f2dff9fe77f89c4
+  zh: 07032eeae872c08b
 /session-persistence-event-catalog/resolved-persistence-types/type-action-cards-decision:
   en: 262674d04f7fbb5a
   zh: c0d21358b41dab00

@@ -99,10 +99,26 @@ export interface GitWorkspace {
   gitDir: string
   /** Private directory holding the snapshot object store and each snapshot's scratch index. */
   scratch: string
+  /** The repository's own object directory, attached read-only as an alternate. */
+  alternate: string
   /** Environment that routes object writes to the private store and object reads through the repository's store. */
   env: Readonly<Record<string, string>>
-  /** Work-tree paths a snapshot must skip: the private directory when a temporary root lies inside the work tree. */
+  /** Work-tree paths a snapshot must skip: the private directory when it lies inside the work tree. */
   excludes: readonly string[]
+}
+
+/**
+ * Address a repository through a private directory whose `objects` store receives snapshot writes.
+ * @param root - repository top-level directory.
+ * @param gitDir - absolute git directory.
+ * @param scratch - canonical private directory.
+ * @param alternate - the repository's own object directory.
+ * @returns the workspace, excluding the private directory from snapshots when it lies inside the work tree.
+ */
+export function gitWorkspace(root: string, gitDir: string, scratch: string, alternate: string): GitWorkspace {
+  const excludes = isInside(root, scratch) ? [toPosix(relative(root, scratch))] : []
+  const env = { GIT_OBJECT_DIRECTORY: join(scratch, 'objects'), GIT_ALTERNATE_OBJECT_DIRECTORIES: alternate }
+  return { root, gitDir, scratch, alternate, env, excludes }
 }
 
 /** Whether a filesystem error names a missing path. */
@@ -133,11 +149,8 @@ export async function locateGitWorkspace(
   const [root, gitDir, repositoryObjects] = lines as [string, string, string]
   // git reports the canonical root; compare the private directory in the same spelling.
   const directory = await canonicalPath(await scratch())
-  const objects = join(directory, 'objects')
-  await mkdir(objects, { recursive: true })
-  const excludes = isInside(root, directory) ? [toPosix(relative(root, directory))] : []
-  const env = { GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: repositoryObjects }
-  return { root, gitDir, scratch: directory, env, excludes }
+  await mkdir(join(directory, 'objects'), { recursive: true })
+  return gitWorkspace(root, gitDir, directory, repositoryObjects)
 }
 
 /**

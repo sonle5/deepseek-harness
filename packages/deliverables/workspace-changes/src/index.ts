@@ -5,10 +5,12 @@
  * listed file's before-and-after comparison on demand. Each summary is
  * announced by a `workspace/changes` Session event that carries only the turn
  * number; summaries and comparisons are served through the `workspaceChanges`
- * service until the Session is disposed. Outside a git repository, or without
- * git, the summary lists file-tool edits only.
+ * service from memory while the Session lives and from the Session's record
+ * files under the harness home afterwards, including after a Host restart.
+ * Outside a git repository, or without git, the summary lists file-tool edits
+ * only.
  */
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-agent'
@@ -17,8 +19,10 @@ import type {} from '@deepseek-ai/dsh-subprocess'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import type { FsTarget } from '@deepseek-ai/dsh-fs'
+import { dshPath } from '@deepseek-ai/dsh-home-paths'
 import { GitRunner } from './git.ts'
 import { TurnRecorder } from './recorder.ts'
+import { diffRecord, readRecord, sessionDirectory, sweepSessionDirectories } from './records.ts'
 import type { WorkspaceChanges } from './types.ts'
 
 export type {
@@ -32,8 +36,12 @@ export const name = 'workspace-changes'
 /** Services used to run git, resolve mutation targets, and observe turns. */
 export const inject = ['subprocess', 'fs']
 
-/** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
+/** Storage location, retention, and snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
 export interface Config {
+  /** Explicit harness home; omitted follows `DSH_HOME`, then `~/.dsh`. Records live under its `state/workspace-changes`. */
+  dshHome?: string
+  /** Days a Session's records are kept after its last recorded turn; older ones are removed when the plugin loads. */
+  retentionDays: number
   /**
    * Milliseconds one git command may run. A snapshot command over the limit abandons the turn's record; a review action
    * over it fails, which bounds a commit together with the repository's hooks.
@@ -54,6 +62,8 @@ export interface Config {
 
 /** Schemastery validation for {@link Config}. */
 export const Config: z<Config> = z.object({
+  dshHome: z.string(),
+  retentionDays: z.number().default(30),
   timeoutMs: z.number().default(30_000),
   outputMaxBytes: z.number().default(8 * 1024 * 1024),
   maxFiles: z.number().default(500),
@@ -101,11 +111,15 @@ async function resolveGit(ctx: Context, signal: AbortSignal): Promise<string | n
 export function apply(ctx: Context, config: Config): void {
   for (const [field, value] of [
     ['timeoutMs', config.timeoutMs], ['outputMaxBytes', config.outputMaxBytes], ['maxFiles', config.maxFiles],
-    ['maxFileBytes', config.maxFileBytes], ['diffTimeoutMs', config.diffTimeoutMs],
+    ['maxFileBytes', config.maxFileBytes], ['diffTimeoutMs', config.diffTimeoutMs], ['retentionDays', config.retentionDays],
   ] as const) {
     if (!Number.isSafeInteger(value) || value < 1) throw new Error(`workspace-changes requires a positive integer ${field}`)
   }
   const lifetime = new AbortController()
+  const root = dshPath({ category: 'state', dshHome: config.dshHome }, 'workspace-changes')
+  const warn = (message: string): void => { ctx.logger.warn(message) }
+  const swept = sweepSessionDirectories(root, Date.now() - config.retentionDays * 86_400_000, warn)
+  const limits = { maxFileBytes: config.maxFileBytes, diffTimeoutMs: config.diffTimeoutMs }
   const recorders = new Map<Session, TurnRecorder>()
   const mutations = new WeakMap<object, TurnRecorder>()
   const byId = new Map<SessionId, TurnRecorder>()
@@ -119,15 +133,6 @@ export function apply(ctx: Context, config: Config): void {
     lifetime.abort()
     await Promise.all([...recorders.keys()].map(forget))
   })
-  const service: WorkspaceChanges = {
-    summary: (sessionId, seq) => byId.get(sessionId)?.summary(seq),
-    diff: (sessionId, seq, index, signal) => byId.get(sessionId)?.diff(seq, index, signal) ?? Promise.resolve(undefined),
-    reviewState: (sessionId, seq, signal) => byId.get(sessionId)?.reviewState(seq, signal) ?? Promise.resolve(undefined),
-    revert: (sessionId, seq, index, hunk, signal) => byId.get(sessionId)?.revert(seq, index, hunk, signal) ?? Promise.resolve(undefined),
-    stage: (sessionId, seq, index, staged, signal) => byId.get(sessionId)?.stage(seq, index, staged, signal) ?? Promise.resolve(undefined),
-    commit: (sessionId, seq, message, signal) => byId.get(sessionId)?.commit(seq, message, signal) ?? Promise.resolve(undefined),
-  }
-  ctx.provide('workspaceChanges', service)
   let runner: Promise<GitRunner | null> | undefined
   const gitRunner = (): Promise<GitRunner | null> => {
     runner ??= resolveGit(ctx, lifetime.signal).then((executable) => {
@@ -139,14 +144,39 @@ export function apply(ctx: Context, config: Config): void {
     })
     return runner
   }
+  /** A record this process did not keep in memory, read from the Session's directory. */
+  const stored = async (sessionId: SessionId, seq: number) => {
+    await swept
+    return readRecord(sessionDirectory(root, sessionId), seq)
+  }
+  const service: WorkspaceChanges = {
+    async summary(sessionId, seq) {
+      const live = byId.get(sessionId)?.record(seq)
+      if (live !== undefined) return live.summary
+      try {
+        return (await stored(sessionId, seq))?.summary
+      } catch (error: unknown) {
+        warn(`workspace-changes: unreadable record ${seq} of Session ${sessionId}: ${String(error)}`)
+        return undefined
+      }
+    },
+    async diff(sessionId, seq, index, signal) {
+      const record = byId.get(sessionId)?.record(seq) ?? await (await stored(sessionId, seq))?.materialize(await gitRunner())
+      return record === undefined ? undefined : diffRecord(record, index, limits, AbortSignal.any([signal, lifetime.signal]))
+    },
+    reviewState: (sessionId, seq, signal) => byId.get(sessionId)?.reviewState(seq, signal) ?? Promise.resolve(undefined),
+    revert: (sessionId, seq, index, hunk, signal) => byId.get(sessionId)?.revert(seq, index, hunk, signal) ?? Promise.resolve(undefined),
+    stage: (sessionId, seq, index, staged, signal) => byId.get(sessionId)?.stage(seq, index, staged, signal) ?? Promise.resolve(undefined),
+    commit: (sessionId, seq, message, signal) => byId.get(sessionId)?.commit(seq, message, signal) ?? Promise.resolve(undefined),
+  }
+  ctx.provide('workspaceChanges', service)
   const recorderFor = (session: Session, original: string): TurnRecorder => {
     let recorder = recorders.get(session)
     if (recorder === undefined) {
       // The Session's directory now; `workspace-root/change` events report later moves.
       recorder = new TurnRecorder(session, ctx.get('workingDirectory')?.get(session) ?? original, {
-        git: gitRunner(), tempRoot: tmpdir(), maxFiles: config.maxFiles,
-        maxFileBytes: config.maxFileBytes, diffTimeoutMs: config.diffTimeoutMs,
-        warn: (message) => { ctx.logger.warn(message) },
+        git: gitRunner(), root, swept, maxFiles: config.maxFiles,
+        maxFileBytes: config.maxFileBytes, diffTimeoutMs: config.diffTimeoutMs, warn,
       })
       recorders.set(session, recorder)
       byId.set(session.id, recorder)

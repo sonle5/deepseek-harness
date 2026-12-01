@@ -21,7 +21,7 @@ export interface WorkspaceChangedFile {
   oversized?: true
 }
 
-/** Files changed during one top-level turn, kept on the Host until its Session is disposed. */
+/** Files changed during one top-level turn, kept on the Host until the plugin's retention period expires. */
 export interface WorkspaceChangesSummary {
   /** The turn whose file changes this summary describes. */
   turn: number
@@ -115,23 +115,26 @@ export type WorkspaceActionResult =
     detail?: string
   }
 
-/** Serves the summaries and file comparisons the recorder keeps for live Sessions, and acts on their files. */
+/**
+ * Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host
+ * restart, and acts on the files of turns the running Host recorded.
+ */
 export interface WorkspaceChanges {
   /**
    * The summary announced by one `workspace/changes` event.
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
-   * @returns the summary, or undefined once its Session was disposed or when this Host never recorded it.
+   * @returns the summary, or undefined when this Host never recorded it, its record expired, or its record file is unreadable.
    */
-  summary(sessionId: SessionId, seq: number): WorkspaceChangesSummary | undefined
+  summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>
   /**
    * Compare one listed file's contents at turn start and turn end.
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
    * @param index - the file's index in the summary's `files`.
    * @param signal - cancels the reads.
-   * @returns the comparison, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
-   * @throws when a snapshot read fails for a live Session.
+   * @returns the comparison, or undefined when this Host never recorded the summary, its record expired, or no file has that index.
+   * @throws when the record file is unreadable or a content read fails.
    */
   diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Promise<WorkspaceFileDiff | undefined>
   /**
@@ -183,8 +186,8 @@ declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /**
      * A completed top-level turn's changed files were summarized; the summary itself stays on the
-     * Host and is served by `workspaceChanges.summary` for the event's sequence while the Session
-     * lives. The latest event for one turn replaces earlier ones.
+     * Host and is served by `workspaceChanges.summary` for the event's sequence, also after the
+     * Session is reopened. The latest event for one turn replaces earlier ones.
      */
     'workspace/changes': { turn: number }
   }

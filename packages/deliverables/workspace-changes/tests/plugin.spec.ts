@@ -1,7 +1,7 @@
 /** The plugin records each top-level turn's file changes from real git snapshots and whole-file captures, and serves their comparisons. */
-import { mkdir, mkdtemp, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
@@ -9,6 +9,7 @@ import SessionStore, { type SessionId, type Session } from '@deepseek-ai/dsh-ses
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as WorkspaceChanges from '../src/index.ts'
+import { sessionDirectory } from '../src/records.ts'
 import { changes, endTurn, git, mutate, scratchDir, settle, startTurn, toolCall } from './support.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -21,14 +22,16 @@ afterEach(async () => {
 
 const signal = new AbortController().signal
 
+/** Boot the plugin over a harness home that defaults to a fresh scratch directory. */
 async function boot(config: Partial<WorkspaceChanges.Config> = {}) {
+  const dshHome = config.dshHome ?? await scratchDir('dsh-workspace-changes-home-', cleanups)
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(LocalFileSystem)
-  const fiber = await ctx.plugin(WorkspaceChanges, config as WorkspaceChanges.Config)
-  return { ctx, fiber }
+  const fiber = await ctx.plugin(WorkspaceChanges, { ...config, dshHome } as WorkspaceChanges.Config)
+  return { ctx, fiber, dshHome, root: join(dshHome, 'state', 'workspace-changes') }
 }
 
 /** Loose objects the repository itself holds. */
@@ -87,7 +90,7 @@ describe('workspace-changes in a repository', () => {
 
     const events = session.snapshotEvents().filter(event => event.type === 'workspace/changes')
     expect(events.map(event => event.data)).toEqual([{ turn: 1 }])
-    const [recorded, ...rest] = changes(ctx, session)
+    const [recorded, ...rest] = await changes(ctx, session)
     expect(rest).toEqual([])
     expect(recorded).toMatchObject({ turn: 1, cwd, total: 5, added: 7, deleted: 1 })
     expect(recorded!.snapshot!.before).toMatch(/^[0-9a-f]{40,64}$/)
@@ -102,15 +105,15 @@ describe('workspace-changes in a repository', () => {
     expect(git(cwd, 'status', '--porcelain').split('\n').filter(Boolean).sort()).toEqual([
       ' M a.txt', ' M b.txt', '?? bin.dat', '?? new.txt', '?? sub/', '?? u.txt',
     ])
-    // Snapshot objects live in the recorder's temporary directory; the repository's own store is untouched.
+    // Snapshot objects live in the Session's directory under the harness home; the repository's own store is untouched.
     expect(looseObjects(cwd)).toBe(repositoryObjects)
-    // Summaries are served by session and event sequence only while the Session lives.
+    // Summaries are served by session and event sequence, from memory while the Session lives and from its record file after.
     const seq = events[0]!.seq
-    expect(ctx.workspaceChanges.summary(session.id, seq)).toBe(recorded)
-    expect(ctx.workspaceChanges.summary(session.id, seq + 1)).toBeUndefined()
-    expect(ctx.workspaceChanges.summary(brandString<SessionId>('elsewhere'), seq)).toBeUndefined()
+    expect(await ctx.workspaceChanges.summary(session.id, seq)).toBe(recorded)
+    expect(await ctx.workspaceChanges.summary(session.id, seq + 1)).toBeUndefined()
+    expect(await ctx.workspaceChanges.summary(brandString<SessionId>('elsewhere'), seq)).toBeUndefined()
     ctx.emit('session/disposed', session)
-    expect(ctx.workspaceChanges.summary(session.id, seq)).toBeUndefined()
+    expect(await ctx.workspaceChanges.summary(session.id, seq)).toEqual(recorded)
   })
 
   it('serves each listed file’s comparison from the snapshots or the captured copies', async () => {
@@ -132,9 +135,10 @@ describe('workspace-changes in a repository', () => {
     endTurn(session, 1)
     await settle(ctx, session)
     const seq = announcedSeq(session)
-    const [recorded] = changes(ctx, session)
+    const [recorded] = await changes(ctx, session)
     expect(recorded!.files.map(file => file.display)).toEqual(['.env', 'a.txt', 'b.txt', 'bin.dat', 'long.txt', 'moved.txt', 'new.txt'])
     const diff = (index: number) => ctx.workspaceChanges.diff(session.id, seq, index, signal)
+    const compared = [0, 1, 2, 3, 4, 5, 6, 7].map(diff)
     expect(await diff(0)).toEqual({
       kind: 'text', path: '.env', display: '.env', before: false, after: true, coarse: false,
       hunks: [{ oldStart: 1, oldLines: 0, newStart: 1, newLines: 2, lines: ['+A=1', '+B=2'] }],
@@ -154,14 +158,15 @@ describe('workspace-changes in a repository', () => {
     expect(await diff(7)).toBeUndefined()
     expect(await ctx.workspaceChanges.diff(session.id, seq + 1, 0, signal)).toBeUndefined()
     expect(await ctx.workspaceChanges.diff(brandString<SessionId>('elsewhere'), seq, 0, signal)).toBeUndefined()
-    // A caller's abort fails the read while the Session lives; disposal under a running read answers undefined.
+    // A caller's abort fails the read.
     const aborted = AbortSignal.abort()
     await expect(ctx.workspaceChanges.diff(session.id, seq, 0, aborted)).rejects.toThrow()
     await expect(ctx.workspaceChanges.diff(session.id, seq, 1, aborted)).rejects.toThrow('aborted')
+    // Disposal keeps the Session's directory, so a read under it and every later read still compare.
     const pending = ctx.workspaceChanges.diff(session.id, seq, 1, signal)
     ctx.emit('session/disposed', session)
-    expect(await pending).toBeUndefined()
-    expect(await diff(0)).toBeUndefined()
+    expect(await pending).toEqual(await diff(1))
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 7]) expect(await diff(index)).toEqual(await compared[index])
   })
 
   it('records nothing and stays quiet about captures for a working directory that no longer exists', async () => {
@@ -175,7 +180,7 @@ describe('workspace-changes in a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'w.txt', content: 'w\n' }, 'w.txt', () => Promise.resolve())
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toEqual([])
+    expect(await changes(ctx, session)).toEqual([])
     expect(warn.mock.calls.filter(call => String(call[0]).startsWith('workspace-changes:'))).toHaveLength(1)
   })
 
@@ -195,7 +200,7 @@ describe('workspace-changes in a repository', () => {
       join(outside, 'note.txt'), () => writeFile(join(outside, 'note.txt'), 'one\ntwo\nthree\n'))
     endTurn(session, 1, 'blocked')
     await settle(ctx, session)
-    const [recorded] = changes(ctx, session)
+    const [recorded] = await changes(ctx, session)
     expect(recorded!.files).toEqual([
       { path: join(await realpath(root), 'a.txt'), display: '../a.txt', added: 1, deleted: 3 },
       { path: 'inner.txt', display: 'inner.txt', added: 1, deleted: 0 },
@@ -211,16 +216,16 @@ describe('workspace-changes in a repository', () => {
     const agent = { session } as never
     startTurn(session, 1)
     await ctx.serial('agent/turn-stopping', { agent, turn: 1, signal })
-    expect(changes(ctx, session)).toEqual([])
+    expect(await changes(ctx, session)).toEqual([])
     await writeFile(join(cwd, 'one.txt'), '1\n')
     toolCall(session, 1, 'bash', { command: 'x' })
     await ctx.serial('agent/turn-stopping', { agent, turn: 7, signal })
     await ctx.serial('agent/turn-stopping', { agent, turn: 1, signal })
     const inTurn = session.snapshotEvents().find(event => event.type === 'workspace/changes')
-    expect(ctx.workspaceChanges.summary(session.id, inTurn!.seq)).toMatchObject({ turn: 1, total: 1 })
+    expect(await ctx.workspaceChanges.summary(session.id, inTurn!.seq)).toMatchObject({ turn: 1, total: 1 })
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toHaveLength(1)
+    expect(await changes(ctx, session)).toHaveLength(1)
     expect(session.snapshotEvents().find(event => event.type === 'turn/end')!.seq).toBeGreaterThan(inTurn!.seq)
 
     startTurn(session, 2)
@@ -232,7 +237,7 @@ describe('workspace-changes in a repository', () => {
     toolCall(session, 2, 'bash', { command: 'steered' })
     endTurn(session, 2)
     await settle(ctx, session)
-    const second = changes(ctx, session).filter(data => data.turn === 2)
+    const second = (await changes(ctx, session)).filter(data => data.turn === 2)
     expect(second.map(data => data.files.map(file => file.path))).toEqual([['two.txt'], []])
     expect(second[1]).toMatchObject({ total: 0 })
 
@@ -241,7 +246,7 @@ describe('workspace-changes in a repository', () => {
     toolCall(session, 3, 'read', { file_path: 'a.txt' })
     endTurn(session, 3)
     await settle(ctx, session)
-    expect(changes(ctx, session).filter(data => data.turn === 3)).toEqual([])
+    expect((await changes(ctx, session)).filter(data => data.turn === 3)).toEqual([])
   })
 
   it('keeps an interrupted turn’s record when the next turn starts before it settles', async () => {
@@ -259,7 +264,7 @@ describe('workspace-changes in a repository', () => {
     toolCall(session, 2, 'bash', { command: 'x' })
     endTurn(session, 2)
     await settle(ctx, session)
-    expect(changes(ctx, session).map(data => [data.turn, data.files.map(file => file.display)])).toEqual([[1, ['one.txt']], [2, ['two.txt']]])
+    expect((await changes(ctx, session)).map(data => [data.turn, data.files.map(file => file.display)])).toEqual([[1, ['one.txt']], [2, ['two.txt']]])
   })
 
   it('caps the file list while reporting the complete count', async () => {
@@ -273,7 +278,7 @@ describe('workspace-changes in a repository', () => {
     await mutate(ctx, session, 1, 'edit', { file_path: 'a.txt', old_string: 'l1', new_string: 'l1' }, 'a.txt', () => Promise.resolve())
     endTurn(session, 1)
     await settle(ctx, session)
-    const [recorded] = changes(ctx, session)
+    const [recorded] = await changes(ctx, session)
     expect(recorded!.total).toBe(3)
     expect(recorded!.files.map(file => file.display)).toEqual(['c.txt', 'd.txt'])
     expect(await ctx.workspaceChanges.diff(session.id, announcedSeq(session), 2, signal)).toBeUndefined()
@@ -293,7 +298,7 @@ describe('workspace-changes in a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'y.txt', content: 'y\n' }, 'y.txt', () => writeFile(join(cwd, 'y.txt'), 'y\n'))
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toEqual([])
+    expect(await changes(ctx, session)).toEqual([])
     const own = warn.mock.calls.map(call => String(call[0])).filter(message => message.startsWith('workspace-changes:'))
     expect(own).toHaveLength(1)
     expect(own[0]).toContain('missing-git')
@@ -317,7 +322,7 @@ describe('workspace-changes in a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'same.txt', content: 'same\n' }, 'same.txt', () => writeFile(join(cwd, 'same.txt'), 'same\n'))
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session).map(summary => summary.files.map(file => file.display))).toEqual([['top.txt']])
+    expect((await changes(ctx, session)).map(summary => summary.files.map(file => file.display))).toEqual([['top.txt']])
   })
 
   it('rejects non-positive bounds at load', async () => {
@@ -328,6 +333,7 @@ describe('workspace-changes in a repository', () => {
     await ctx.plugin(LocalFileSystem)
     await expect(ctx.plugin(WorkspaceChanges, { maxFiles: 0 } as WorkspaceChanges.Config)).rejects.toThrow('positive integer maxFiles')
     await expect(ctx.plugin(WorkspaceChanges, { diffTimeoutMs: 1.5 } as WorkspaceChanges.Config)).rejects.toThrow('positive integer diffTimeoutMs')
+    await expect(ctx.plugin(WorkspaceChanges, { retentionDays: 0 } as WorkspaceChanges.Config)).rejects.toThrow('positive integer retentionDays')
   })
 })
 
@@ -357,7 +363,7 @@ describe('workspace-changes without a repository', () => {
     toolCall(session, 1, 'bash', { command: 'x' })
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toEqual([{
+    expect(await changes(ctx, session)).toEqual([{
       turn: 1, cwd, total: 3, added: 7, deleted: 1,
       files: [
         { path: 'existing.txt', display: 'existing.txt', added: 3, deleted: 1 },
@@ -376,23 +382,11 @@ describe('workspace-changes without a repository', () => {
 
   it('lists oversized and binary captured files without counts and serves no lines for them', async () => {
     const cwd = await scratchDir('dsh-workspace-changes-bounds-', cleanups)
-    // The recorder places its temporary directory under the platform temp root; point that root at a scratch directory.
-    const tempRoot = await scratchDir('dsh-workspace-changes-temp-', cleanups)
-    // POSIX reads TMPDIR, Windows reads TMP then TEMP.
-    const previous = { TMPDIR: process.env.TMPDIR, TMP: process.env.TMP, TEMP: process.env.TEMP }
-    for (const name of ['TMPDIR', 'TMP', 'TEMP'] as const) process.env[name] = tempRoot
-    cleanups.push(async () => {
-      for (const name of ['TMPDIR', 'TMP', 'TEMP'] as const) {
-        if (previous[name] === undefined) Reflect.deleteProperty(process.env, name); else process.env[name] = previous[name]
-      }
-    })
-    // Other tooling may create its own directories under the redirected temp root; only the recorder's count.
-    const recorderDirs = async (): Promise<string[]> => (await readdir(tempRoot)).filter(name => name.startsWith('dsh-workspace-changes-'))
     await writeFile(join(cwd, 'grows.txt'), 'small\n')
     await writeFile(join(cwd, 'huge.txt'), 'a'.repeat(20))
     await writeFile(join(cwd, 'mixed.dat'), Uint8Array.of(65, 0, 66))
     await mkdir(join(cwd, 'already-dir'))
-    const { ctx } = await boot({ maxFileBytes: 16 })
+    const { ctx, root } = await boot({ maxFileBytes: 16 })
     const session = ctx.sessions.create(brandString<SessionId>('bounds'), { meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
@@ -408,7 +402,7 @@ describe('workspace-changes without a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'already-dir', content: 'x' }, 'already-dir', () => Promise.resolve())
     endTurn(session, 1)
     await settle(ctx, session)
-    const [recorded] = changes(ctx, session)
+    const [recorded] = await changes(ctx, session)
     expect(recorded!.files).toEqual([
       { path: 'bin.dat', display: 'bin.dat', added: 0, deleted: 0, binary: true },
       { path: 'grows.txt', display: 'grows.txt', added: 0, deleted: 0, oversized: true },
@@ -422,13 +416,15 @@ describe('workspace-changes without a repository', () => {
       expect(await ctx.workspaceChanges.diff(session.id, seq, index, signal)).toMatchObject({ kind: 'oversized', path: recorded!.files[index]!.path })
     }
     expect(await ctx.workspaceChanges.diff(session.id, seq, 4, signal)).toMatchObject({ kind: 'text', before: false, after: true, hunks: [{ lines: ['+x'] }] })
-    // Every copy lives under the Session's temporary directory and goes with it.
-    const [scratch, ...others] = await recorderDirs()
+    // Every copy lives in the Session's one directory under the harness home and outlives the Session.
+    const [directory, ...others] = await readdir(root)
     expect(others).toEqual([])
-    expect(scratch).toBeDefined()
-    expect((await readdir(join(tempRoot, scratch as string, 'captures'))).length).toBeGreaterThan(0)
+    expect(directory).toMatch(/^[0-9a-f]{32}$/)
+    expect((await readdir(join(root, directory!, 'captures'))).length).toBeGreaterThan(0)
     ctx.emit('session/disposed', session)
-    await vi.waitFor(async () => { expect(await recorderDirs()).toEqual([]) })
+    await settle(ctx, session)
+    expect(await readdir(root)).toEqual([directory])
+    expect(await ctx.workspaceChanges.diff(session.id, seq, 4, signal)).toMatchObject({ kind: 'text', hunks: [{ lines: ['+x'] }] })
   })
 
   it('drops a disposed session’s recorder and starts afresh on its next turn', async () => {
@@ -442,14 +438,14 @@ describe('workspace-changes without a repository', () => {
     toolCall(session, 1, 'bash', { command: 'x' })
     endTurn(session, 1)
     await settle(ctx, session)
-    expect(changes(ctx, session)).toEqual([])
+    expect(await changes(ctx, session)).toEqual([])
     startTurn(session, 2)
     await settle(ctx, session)
     await writeFile(join(cwd, 'two.txt'), '2\n')
     toolCall(session, 2, 'bash', { command: 'x' })
     endTurn(session, 2)
     await settle(ctx, session)
-    expect(changes(ctx, session).map(data => data.files.map(file => file.display))).toEqual([['two.txt']])
+    expect((await changes(ctx, session)).map(data => data.files.map(file => file.display))).toEqual([['two.txt']])
 
     startTurn(session, 3)
     await settle(ctx, session)
@@ -475,7 +471,7 @@ describe('workspace-changes without a repository', () => {
       await mutate(ctx, session, 1, 'write', { file_path: 'w.txt', content: 'w\n' }, 'w.txt', () => writeFile(join(cwd, 'w.txt'), 'w\n'))
       endTurn(session, 1)
       await settle(ctx, session)
-      expect(changes(ctx, session)).toEqual([])
+      expect(await changes(ctx, session)).toEqual([])
       await rm(join(cwd, 'w.txt'))
     }
     await ctx.waterfall('tools/pre-execute', {} as never, () => Promise.resolve(undefined as never))
@@ -498,7 +494,7 @@ describe('workspace-changes without git', () => {
       endTurn(session, turn)
       await settle(ctx, session)
     }
-    expect(changes(ctx, session)).toEqual([{ turn: 2, cwd, total: 1, added: 1, deleted: 0, files: [{ path: 'w.txt', display: 'w.txt', added: 1, deleted: 0 }] }])
+    expect(await changes(ctx, session)).toEqual([{ turn: 2, cwd, total: 1, added: 1, deleted: 0, files: [{ path: 'w.txt', display: 'w.txt', added: 1, deleted: 0 }] }])
     expect(await ctx.workspaceChanges.diff(session.id, announcedSeq(session), 0, signal)).toMatchObject({ kind: 'text', before: false, after: true, hunks: [{ lines: ['+w'] }] })
     expect(info).toHaveBeenCalledTimes(1)
     expect(info.mock.calls[0]![0]).toContain('git is unavailable')
@@ -531,5 +527,90 @@ describe('workspace-changes without git', () => {
       expect(info).toHaveBeenCalledTimes(probe.available ? 0 : 1)
       await ctx.fiber.dispose()
     }
+  })
+})
+
+describe('workspace-changes across a Host restart', () => {
+  it('serves the same summaries and comparisons from the record files after the Host restarts', async () => {
+    const cwd = await repository()
+    const first = await boot({ maxFileBytes: 64 })
+    const session = first.ctx.sessions.create(brandString<SessionId>('restart'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(first.ctx, session)
+    await writeFile(join(cwd, 'a.txt'), 'l1\nl2 model\nl3\n')
+    await rm(join(cwd, 'b.txt'))
+    await writeFile(join(cwd, 'bin.dat'), Uint8Array.of(0, 1, 2, 255))
+    toolCall(session, 1, 'bash', { command: 'x' })
+    // The ignored file comes from a captured copy rather than a snapshot.
+    await mutate(first.ctx, session, 1, 'write', { file_path: '.env', content: 'A=1\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=1\n'))
+    endTurn(session, 1)
+    await settle(first.ctx, session)
+    const seq = announcedSeq(session)
+    const [summary] = await changes(first.ctx, session)
+    expect(summary!.files.map(file => file.display)).toEqual(['.env', 'a.txt', 'b.txt', 'bin.dat'])
+    const before = await Promise.all([0, 1, 2, 3].map(index => first.ctx.workspaceChanges.diff(session.id, seq, index, signal)))
+    expect(before.map(diff => diff?.kind)).toEqual(['text', 'text', 'text', 'binary'])
+    // Later work in the repository does not change what the recorded turn compares.
+    await writeFile(join(cwd, 'a.txt'), 'rewritten\n')
+    git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'later')
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ maxFileBytes: 64, dshHome: first.dshHome })
+    expect(await second.ctx.workspaceChanges.summary(session.id, seq)).toEqual(summary)
+    expect(await Promise.all([0, 1, 2, 3].map(index => second.ctx.workspaceChanges.diff(session.id, seq, index, signal)))).toEqual(before)
+    expect(await second.ctx.workspaceChanges.diff(session.id, seq, 4, signal)).toBeUndefined()
+    expect(await second.ctx.workspaceChanges.summary(session.id, seq + 1)).toBeUndefined()
+    expect(await second.ctx.workspaceChanges.diff(brandString<SessionId>('elsewhere'), seq, 0, signal)).toBeUndefined()
+  })
+
+  it('serves no summary for a damaged record file and fails its comparison', async () => {
+    const cwd = await scratchDir('dsh-workspace-changes-damaged-', cleanups)
+    const first = await boot()
+    const session = first.ctx.sessions.create(brandString<SessionId>('damaged'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(first.ctx, session)
+    await mutate(first.ctx, session, 1, 'write', { file_path: 'w.txt', content: 'w\n' }, 'w.txt', () => writeFile(join(cwd, 'w.txt'), 'w\n'))
+    endTurn(session, 1)
+    await settle(first.ctx, session)
+    const seq = announcedSeq(session)
+    await first.ctx.fiber.dispose()
+    const [directory] = await readdir(first.root)
+    const file = join(first.root, directory!, 'records', `${seq}.json`)
+    const record = JSON.parse(await readFile(file, 'utf8')) as { sources: Array<{ after?: { name?: string } }> }
+    // A copy name is a content hash; any other name could address a path outside the Session's directory.
+    record.sources[0]!.after!.name = '../../escape'
+    await writeFile(file, JSON.stringify(record))
+    const second = await boot({ dshHome: first.dshHome })
+    const warn = vi.spyOn(second.ctx.logger, 'warn').mockImplementation(() => undefined)
+    expect(await second.ctx.workspaceChanges.summary(session.id, seq)).toBeUndefined()
+    expect(warn.mock.calls[0]![0]).toContain(`unreadable record ${seq} of Session damaged`)
+    await expect(second.ctx.workspaceChanges.diff(session.id, seq, 0, signal)).rejects.toThrow('$.sources[0]')
+  })
+
+  it('removes Session directories whose last record is older than the retention period when it loads', async () => {
+    const cwd = await scratchDir('dsh-workspace-changes-retention-', cleanups)
+    const first = await boot()
+    const record = async (id: string): Promise<number> => {
+      const session = first.ctx.sessions.create(brandString<SessionId>(id), { meta: { cwd } })
+      startTurn(session, 1)
+      await settle(first.ctx, session)
+      await mutate(first.ctx, session, 1, 'write', { file_path: `${id}.txt`, content: 'w\n' }, `${id}.txt`, () => writeFile(join(cwd, `${id}.txt`), 'w\n'))
+      endTurn(session, 1)
+      await settle(first.ctx, session)
+      return announcedSeq(session)
+    }
+    const stale = await record('stale')
+    const fresh = await record('fresh')
+    await first.ctx.fiber.dispose()
+    const staleDirectory = sessionDirectory(first.root, brandString<SessionId>('stale'))
+    const freshDirectory = sessionDirectory(first.root, brandString<SessionId>('fresh'))
+    const old = new Date(Date.now() - 3 * 86_400_000)
+    await utimes(staleDirectory, old, old)
+    // Entries this plugin did not create stay.
+    await writeFile(join(first.root, 'unrelated'), '')
+    const second = await boot({ dshHome: first.dshHome, retentionDays: 2 })
+    expect(await second.ctx.workspaceChanges.summary(brandString<SessionId>('stale'), stale)).toBeUndefined()
+    expect(await second.ctx.workspaceChanges.summary(brandString<SessionId>('fresh'), fresh)).toMatchObject({ turn: 1, total: 1 })
+    expect((await readdir(first.root)).sort()).toEqual([basename(freshDirectory), 'unrelated'].sort())
   })
 })

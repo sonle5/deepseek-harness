@@ -302,6 +302,19 @@ describe('review actions in a repository', () => {
     expect(await ctx.workspaceChanges.commit(session.id, seq, 'x', signal)).toBeUndefined()
   })
 
+  it('settles an action as undefined when the Session is disposed as its git command starts', async () => {
+    const cwd = await repository()
+    const ctx = await boot()
+    const { session, seq, at } = await recordedTurn(ctx, cwd)
+    const spawn = LocalSubprocessRuntime.prototype.spawn
+    vi.spyOn(LocalSubprocessRuntime.prototype, 'spawn').mockImplementation(function (this: LocalSubprocessRuntime, spec) {
+      if (spec.argv.includes('update-index')) ctx.emit('session/disposed', session)
+      return spawn.call(this, spec)
+    })
+    expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toBeUndefined()
+    expect(git(cwd, 'diff', '--cached', '--name-only')).toBe('')
+  })
+
   it.skipIf(process.platform === 'win32')('settles a running action as undefined when the Session is disposed', async () => {
     const cwd = await repository()
     const ctx = await boot()

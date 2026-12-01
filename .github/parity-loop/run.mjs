@@ -58,6 +58,7 @@ import {
 
 /** Upper bound on a mergeability read that GitHub has not finished computing. */
 const MERGEABILITY_ATTEMPTS = 5
+const GH_MAX_BUFFER_BYTES = 256 * 1024 * 1024
 
 /**
  * Run one `gh api` invocation, retrying transient upstream failures.
@@ -77,6 +78,9 @@ function gh(args, { input } = {}) {
         input,
         encoding: 'utf8',
         stdio: ['pipe', 'pipe', 'pipe'],
+        // A paginated list such as `pulls/N/files` with patches exceeds Node's
+        // 1 MiB default and fails with ENOBUFS.
+        maxBuffer: GH_MAX_BUFFER_BYTES,
       })
     } catch (error) {
       const output = `${error.stdout ?? ''}${error.stderr ?? ''}`

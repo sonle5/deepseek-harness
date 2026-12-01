@@ -252,7 +252,7 @@ test('a same-named check from another app does not count', () => {
 })
 
 test('gating checks a draft skipped are pending, never failing, so a draft gets no failing-checks comment', () => {
-  // Replay of draft #52 at 7570d5cafd: all four gating jobs skip on a draft.
+  // Replay of draft #52: all four gating jobs skip on a draft.
   const gate = ciGate(GATING_CHECKS.map(name => run(name, 'completed', 'skipped')))
   assert.deepEqual(gate, { failing: [], pending: [...GATING_CHECKS] })
   const blockers = autoMergeBlockers({ ...clean, isDraft: true, reviewDecision: 'APPROVED', gate })

@@ -39,20 +39,24 @@ export function reviewerFor(author, reviewers = REVIEWERS) {
 /**
  * Decide whether the routed reviewer still needs requesting.
  *
- * A reviewer who already reviewed is not re-requested: re-requesting would
- * dismiss nothing but would queue the agent again on every push.
+ * A reviewer whose latest verdict is an approval is not re-requested:
+ * re-requesting would dismiss nothing but would queue the agent again on every
+ * push. A reviewer whose latest verdict requests changes on an older head is
+ * re-requested, because branch protection does not dismiss that verdict and
+ * nothing else tells the reviewer the author pushed.
  * @param {object} input Review state.
  * @param {string} input.reviewer Login of the routed reviewer.
  * @param {readonly string[]} input.requested Logins with an outstanding request.
  * @param {readonly string[]} input.reviewed Logins whose latest review is decisive.
  * @param {boolean} input.latestDismissed Whether the routed reviewer's latest review is a dismissal.
+ * @param {boolean} input.staleChangesRequested Whether the routed reviewer's latest review requests changes on a commit other than the head.
  * @returns {boolean} Whether to request a review.
  */
-export function needsReviewRequest({ reviewer, requested, reviewed, latestDismissed }) {
+export function needsReviewRequest({ reviewer, requested, reviewed, latestDismissed, staleChangesRequested }) {
   if (requested.includes(reviewer)) return false
   // Only the reviewer's *latest* verdict matters. A dismissal followed by a
   // fresh approval is settled; a dismissal as the latest verdict is not.
-  if (latestDismissed) return true
+  if (latestDismissed || staleChangesRequested) return true
   return !reviewed.includes(reviewer)
 }
 
@@ -61,20 +65,23 @@ export function needsReviewRequest({ reviewer, requested, reviewed, latestDismis
  *
  * Dismissed reviews are kept, because a dismissal followed by an approval must
  * be told apart from one that is still the reviewer's last word.
- * @param {readonly {user: {login: string}, state: string}[]} reviews Reviews oldest first.
+ * @param {readonly {user: {login: string}, state: string, commit_id?: string}[]} reviews Reviews oldest first.
  * @param {string} reviewer Login of the routed reviewer.
- * @returns {{reviewed: string[], latestDismissed: boolean}} Logins with a decisive latest review, and whether the routed reviewer's latest is a dismissal.
+ * @param {string} head Head commit sha of the pull request.
+ * @returns {{reviewed: string[], latestDismissed: boolean, staleChangesRequested: boolean}} Logins with a decisive latest review, whether the routed reviewer's latest is a dismissal, and whether it requests changes on a commit other than `head`.
  */
-export function latestVerdicts(reviews, reviewer) {
+export function latestVerdicts(reviews, reviewer, head) {
   const latest = new Map()
   for (const review of reviews) {
     const state = review.state?.toUpperCase()
     if (state !== 'APPROVED' && state !== 'CHANGES_REQUESTED' && state !== 'DISMISSED') continue
-    latest.set(review.user.login, state)
+    latest.set(review.user.login, { state, commit: review.commit_id })
   }
+  const own = latest.get(reviewer)
   return {
     reviewed: [...latest.keys()],
-    latestDismissed: latest.get(reviewer) === 'DISMISSED',
+    latestDismissed: own?.state === 'DISMISSED',
+    staleChangesRequested: own?.state === 'CHANGES_REQUESTED' && own.commit !== head,
   }
 }
 

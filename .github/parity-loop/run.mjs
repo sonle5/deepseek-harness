@@ -287,7 +287,7 @@ function branchIsProtected(repository, base) {
 }
 
 /** Request the routed reviewer when the pull request has none outstanding. */
-function requestReview(repository, number, author) {
+function requestReview(repository, number, author, head) {
   const reviewer = reviewerFor(author)
   // GitHub rejects a review request to the author with 422, so a pool with no
   // one besides the author has nobody to ask.
@@ -296,7 +296,7 @@ function requestReview(repository, number, author) {
     return
   }
   const reviews = api(`repos/${repository}/pulls/${number}/reviews?per_page=100`)
-  const verdicts = latestVerdicts(reviews, reviewer)
+  const verdicts = latestVerdicts(reviews, reviewer, head)
   // Read the outstanding requests rather than trusting the event payload, which
   // is a snapshot: a `synchronize` event still carries the reviewers as they
   // were, and asking again is a no-op only by luck.
@@ -307,6 +307,7 @@ function requestReview(repository, number, author) {
     requested,
     reviewed: verdicts.reviewed,
     latestDismissed: verdicts.latestDismissed,
+    staleChangesRequested: verdicts.staleChangesRequested,
   })) {
     process.stdout.write(`Review already routed to @${reviewer}.\n`)
     return
@@ -586,7 +587,7 @@ async function main() {
     process.stdout.write(`#${number} is ${pull.state}; nothing to do.\n`)
     return
   }
-  requestReview(repository, number, pull.user?.login)
+  requestReview(repository, number, pull.user?.login, pull.head.sha)
   reportEvidence(repository, number)
   await enableAutoMerge(repository, number)
 }

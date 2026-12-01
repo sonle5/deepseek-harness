@@ -106,6 +106,27 @@ test('a dismissal followed by an approval stops asking for review', () => {
   }
 })
 
+test('changes requested on an older head ask for review again', () => {
+  const reviews = [{ user: { login: PEER }, state: 'CHANGES_REQUESTED', commit_id: 'old' }]
+  const route = head => {
+    const verdicts = latestVerdicts(reviews, PEER, head)
+    return needsReviewRequest({
+      reviewer: PEER, requested: [], reviewed: verdicts.reviewed, latestDismissed: verdicts.latestDismissed,
+      staleChangesRequested: verdicts.staleChangesRequested,
+    })
+  }
+  assert.equal(route('new'), true)
+  // Nothing was pushed since the review, so there is nothing new to review.
+  assert.equal(route('old'), false)
+  // A request still outstanding is not repeated.
+  assert.equal(needsReviewRequest({
+    reviewer: PEER, requested: [PEER], reviewed: [PEER], latestDismissed: false, staleChangesRequested: true,
+  }), false)
+  // An approval, even on an older head, is not re-requested on push.
+  const approved = latestVerdicts([{ user: { login: PEER }, state: 'APPROVED', commit_id: 'old' }], PEER, 'new')
+  assert.equal(approved.staleChangesRequested, false)
+})
+
 test('only the routed reviewer’s dismissal asks for review again', () => {
   const reviews = [
     { user: { login: PRIMARY }, state: 'DISMISSED' },

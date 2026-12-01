@@ -2706,6 +2706,11 @@
     },
     {
       "doc": "docs/subsystems/worktrees.md",
+      "symbol": "RemoveWorktreeRequest",
+      "source": "packages/experimental/worktree/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/worktrees.md",
       "symbol": "RestoreWorktreeRequest",
       "source": "packages/experimental/worktree/src/types.ts"
     },

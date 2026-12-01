@@ -103,10 +103,12 @@ describe('SessionRowForge', () => {
     expect(renderRow(undefined).view.container.innerHTML).toBe('')
   })
 
-  it('shows the worktree the Session works in and the state of its most urgent change request with its checks', () => {
+  it('shows the worktree branch the Session works in and the state of its most urgent change request with its checks', () => {
     renderRow({ forgeWorktree: created(), forgeChangeRequests: [binding(1), binding(2)] }, statesOf(state(1, { checksRollup: 'pending' }), state(2)))
 
-    expect(screen.getByRole('img', { name: en['list.worktree'] }).getAttribute('data-forge-row-worktree')).toBe('')
+    const worktree = screen.getByRole('img', { name: 'In its own worktree: dsh/0a1b2c3d' })
+    expect(worktree.getAttribute('data-forge-row-worktree')).toBe('')
+    expect(worktree.textContent).toBe('dsh/0a1b2c3d')
     const change = screen.getByRole('img', { name: 'Change request state: Open · Checks running' })
     expect(change.getAttribute('data-forge-row-change')).toBe('open')
     expect(change.querySelector('[data-checks]')?.getAttribute('data-checks')).toBe('pending')
@@ -117,7 +119,7 @@ describe('SessionRowForge', () => {
     const glyph = screen.getByRole('img', { name: 'Change request state: Merged' })
     expect(glyph.getAttribute('data-forge-row-change')).toBe('merged')
     expect(glyph.querySelector('[data-checks]')).toBeNull()
-    expect(screen.queryByRole('img', { name: en['list.worktree'] })).toBeNull()
+    expect(screen.queryByRole('img', { name: /^In its own worktree/ })).toBeNull()
     merged.view.unmount()
 
     renderRow({ forgeChangeRequests: [binding(2)] })

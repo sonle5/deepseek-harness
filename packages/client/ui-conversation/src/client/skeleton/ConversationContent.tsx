@@ -120,9 +120,13 @@ export function ConversationContent(props: ConversationContentProps) {
     ? undefined
     : workspaceDisplayTitle(storedChipTitle, t('workspace.defaultName'))
 
+  const runLocationLabel = t(props.hostIsLocal ? 'hero.runLocal' : 'hero.runRemote')
+  const runLocation = <RunLocationChip local={props.hostIsLocal} label={runLocationLabel} />
   const heroWorkspaceRow = (
     <div className={css.heroWorkspaceRow}>
-      <RunLocationChip local={props.hostIsLocal} t={t} />
+      {sessionId === undefined
+        ? runLocation
+        : renderSlot('conversation.hero.runLocation', { local: props.hostIsLocal, label: runLocationLabel }, { fallback: runLocation })}
       <WorkspaceChip
         buttonRef={pickerAnchor}
         label={chipTitle}

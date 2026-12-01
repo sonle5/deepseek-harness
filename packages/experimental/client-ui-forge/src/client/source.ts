@@ -296,3 +296,37 @@ export function createNoticeSource(): NoticeSource {
     dismiss: () => { publish(null) },
   }
 }
+
+/** One value the Client sets and slot entries observe. */
+export interface ValueSource<T> {
+  /** Observation for a slot entry's hook. */
+  readonly observable: HostObservable<T>
+  /**
+   * Publish a value to the observers.
+   * @param next - the new value.
+   */
+  readonly set: (next: T) => void
+}
+
+/**
+ * Create an observable value.
+ * @param initial - value before the first `set`.
+ * @returns the source.
+ */
+export function createValueSource<T>(initial: T): ValueSource<T> {
+  let value = initial
+  const listeners = new Set<() => void>()
+  return {
+    observable: {
+      getSnapshot: () => value,
+      subscribe(listener) {
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    },
+    set: (next) => {
+      value = next
+      for (const listener of [...listeners]) listener()
+    },
+  }
+}

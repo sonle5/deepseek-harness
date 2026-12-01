@@ -297,6 +297,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'conversation.hero.frame': { kind: 'hoc'; scope: 'root'; owner: HeroFrameOwnerProps }
     /** Brand mark shown before the blank-session headline. */
     'conversation.hero.brand.mark': { kind: 'single'; scope: 'root'; owner: HeroBrandMarkOwnerProps }
+    /**
+     * Replacement for the New Session's run-location label, such as a picker of where the Session runs; rendered only
+     * with a Session. Without an occupant the row shows the owner's `label`.
+     */
+    'conversation.hero.runLocation': { kind: 'single'; scope: 'session'; owner: HeroRunLocationOwnerProps }
     /** Agent-preset control staged for a New Session. */
     'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentPresetOwnerProps }
     /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
@@ -390,6 +395,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
         'conversation.hero.frame': { kind: 'hoc'; scope: 'root' }
         'conversation.hero.brand.mark': { kind: 'single'; scope: 'root' }
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
+        'conversation.hero.runLocation': { kind: 'single'; scope: 'session' }
         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.options': { kind: 'list'; scope: 'session' }
       }
@@ -424,6 +430,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     /** Input actions are absent without a current Session. */
     inputActions: InputActions | undefined
   }
+}
+
+/** What the New Session's run-location label says. */
+export interface HeroRunLocationOwnerProps {
+  /** Whether the Host is this computer. */
+  local: boolean
+  /** Localized run location: **This computer** or **Remote host**. */
+  label: string
 }
 
 /** Owner share of the Hero agent-preset control. */

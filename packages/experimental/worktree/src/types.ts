@@ -65,6 +65,12 @@ export interface RestoreWorktreeRequest {
   repositoryRoot: string
 }
 
+/** Removal of the worktree the calling Session created and works in. */
+export interface RemoveWorktreeRequest {
+  /** Discard tracked changes and untracked files; omission keeps a checkout that has them. */
+  force?: boolean
+}
+
 /** Outcome of one restoration. */
 export interface RestoredWorktree {
   /** Checkout directory, present again. */

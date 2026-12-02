@@ -471,6 +471,21 @@ export class ToolArgsError extends HarnessError {
 }
 
 /**
+ * Describe why raw model argument text is not JSON.
+ * @param text - argument text kept as a string after JSON parsing failed.
+ * @returns the parser message, or `undefined` when the text is valid JSON.
+ */
+function jsonSyntaxError(text: string): string | undefined {
+  try {
+    JSON.parse(text)
+    return undefined
+  } catch (error: unknown) {
+    // JSON.parse of a string throws only SyntaxError.
+    return (error as SyntaxError).message
+  }
+}
+
+/**
  * Validate model-generated arguments against an implicit parameter schema.
  * @param spec - declared parameter schema.
  * @param args - candidate arguments, however malformed.
@@ -577,7 +592,12 @@ export function defineTool<const S extends ParameterSchemaSpec, const O extends 
   }
   const parameters = parameterSchemaSpecToJsonSchema(options.parameters)
   const outputSchema = valueSchemaSpecToJsonSchema(options.output.schema)
-  const validate = (args: unknown): string[] => validateJsonSchemaValue(parameters, args, '')
+  const validate = (args: unknown): string[] => {
+    const syntaxError = typeof args === 'string' ? jsonSyntaxError(args) : undefined
+    return syntaxError === undefined
+      ? validateJsonSchemaValue(parameters, args, '')
+      : [`"arguments" is not valid JSON: ${syntaxError}`]
+  }
   const tool: ToolDefinition = {
     name: options.name,
     description: options.description,

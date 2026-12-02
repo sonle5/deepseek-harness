@@ -3159,6 +3159,10 @@ it('executes raw native calls without an Agent or Session and keeps input order'
     expect(batch.results.map(outcome => outcome.callId)).toEqual(['raw', 'malformed', 'empty'])
     expect(batch.results[0]?.result).toMatchObject({ isError: false, value: 'raw value' })
     expect(batch.results[1]?.result.isError).toBe(true)
+    expect(batch.results[1]?.result.content).toEqual([{
+      type: 'text',
+      text: expect.stringMatching(/^Error: invalid arguments: "arguments" is not valid JSON: \S/) as string,
+    }])
     expect(batch.results[2]?.result).toMatchObject({ isError: false, value: '' })
     expect(batch.additionalContexts).toEqual([])
     expect(batch.concluded).toBe(false)

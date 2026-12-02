@@ -147,8 +147,10 @@ export function mapStopReason(message: AssistantMessage, contextWindow?: number)
  * @param prefixDigest - request-context digest recorded for durable replay.
  * @returns the harness chunks, ending with `usage` then `finish`; throws
  *   `LlmError` (`STREAM_CLOSED`) if the source ends without a terminal event, or
- *   `MALFORMED_RESPONSE` when completed tool arguments are invalid. Length-limited
- *   output retains its terminal reason so the assembler can discard incomplete calls.
+ *   `MALFORMED_RESPONSE` when invalid completed tool arguments lack pi-ai's
+ *   received text. Otherwise an invalid call keeps the model's argument text so
+ *   tool validation returns the error to the model. Length-limited output retains
+ *   its terminal reason so the assembler can discard incomplete calls.
  */
 export async function* toStreamChunks(
   events: AsyncIterable<AssistantMessageEvent>,
@@ -204,10 +206,18 @@ export async function* toStreamChunks(
         }
         break
       }
-      case 'toolcall_end':
+      case 'toolcall_end': {
+        // pi-ai hands back the PARSED arguments; the harness vocabulary
+        // keeps the raw string. Malformed arguments keep the model's text so
+        // tool validation reports the error back to the model.
+        let raw = JSON.stringify(event.toolCall.arguments)
         if (event.toolCall.argumentsError !== undefined) {
-          argumentsError ??= `Tool call "${event.toolCall.name}": ${event.toolCall.argumentsError}`
-          break
+          const received = receivedArguments(event.toolCall.argumentsError)
+          if (received === undefined) {
+            argumentsError ??= `Tool call "${event.toolCall.name}": ${event.toolCall.argumentsError}`
+            break
+          }
+          raw = received
         }
         yield {
           type: 'block-end',
@@ -216,12 +226,11 @@ export async function* toStreamChunks(
             type: 'tool-call',
             id: brandString<ToolCallId>(event.toolCall.id),
             name: event.toolCall.name,
-            // pi-ai hands back the PARSED arguments; the harness vocabulary
-            // keeps the raw string.
-            arguments: JSON.stringify(event.toolCall.arguments),
+            arguments: raw,
           },
         }
         break
+      }
       case 'done':
         yield { type: 'usage', usage: mapUsage(event.message.usage) }
         if (argumentsError !== undefined && event.message.stopReason !== 'length') {
@@ -251,4 +260,17 @@ export async function* toStreamChunks(
     }
   }
   throw new LlmError('pi-ai event stream ended without done/error', 'STREAM_CLOSED')
+}
+
+/** Separator pi-ai's `parseToolCallArguments` places before the model's text in `argumentsError`. */
+const RECEIVED_ARGUMENTS = '\n\nReceived arguments:\n'
+
+/**
+ * Recover the model's raw argument text from a pi-ai `argumentsError`.
+ * @param argumentsError - pi-ai's completed-call parse diagnostic.
+ * @returns the text after the received-arguments separator, or `undefined` when the separator is absent.
+ */
+function receivedArguments(argumentsError: string): string | undefined {
+  const at = argumentsError.indexOf(RECEIVED_ARGUMENTS)
+  return at === -1 ? undefined : argumentsError.slice(at + RECEIVED_ARGUMENTS.length)
 }

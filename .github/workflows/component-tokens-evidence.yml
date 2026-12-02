@@ -22,6 +22,9 @@ jobs:
           fetch-depth: 0
       - name: Keep the capture scripts
         run: cp -R .github/component-tokens-evidence "$RUNNER_TEMP/scripts"
+      - name: Record this run's source
+        # The carry-over step downloads a previous run's artifact for this same head; it never reads this file.
+        run: echo "${GITHUB_SHA}" > .github/component-tokens-evidence/baseline.txt
       - name: Select source
         run: |
           if [ "${{ matrix.label }}" = before ]; then git checkout --detach "$(git merge-base HEAD^ origin/develop)"; else git checkout --detach HEAD^; fi
@@ -37,12 +40,28 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install the capture browser driver
         run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright --version
+      - name: Carry over the other leg when a runner never arrives
+        # A cancelled matrix job waits out the 150-minute timeout; this run then retries it from the matching artifact.
+        run: |
+          source=$(cat .github/component-tokens-evidence/baseline.txt | tr -d '[:space:]')
+          current=$(git rev-parse HEAD)
+          [ "$source" = "$current" ] || exit 0
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow component-tokens-evidence.yml --limit 20 --json databaseId,status,headSha,conclusion \
+            --jq '.[] | select(.headSha=="'"$current"'" and (.status=="completed")) | .databaseId' | while read -r run; do
+            if gh run download "$run" --repo "$GITHUB_REPOSITORY" -n "component-tokens-evidence-${{ matrix.label }}" -D "$RUNNER_TEMP/carried" 2>/dev/null; then
+              rm -rf "$RUNNER_TEMP/evidence"; mv "$RUNNER_TEMP/carried" "$RUNNER_TEMP/evidence"
+              break
+            fi
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Package unsigned arm64 DMG
+        if: hashFiles('${{ runner.temp }}/evidence/report.json') == ''
         env:
           DSH_DESKTOP_COMPOSER_TOKEN: ${{ secrets.COMPOSER_BUILDS_TOKEN }}
         run: pnpm run package:desktop:mac:arm64:unsigned
       - name: Capture the composer, a menu and a dialog
-        if: always()
+        if: always() && hashFiles('${{ runner.temp }}/evidence/report.json') == ''
         run: bash "$RUNNER_TEMP/scripts/capture.sh" "${{ matrix.label }}" "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/scripts"
       - uses: actions/upload-artifact@v7.0.1
         if: always()

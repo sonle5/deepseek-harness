@@ -24,6 +24,9 @@
   - text: Code font size Used for code blocks, inline code, diffs, and terminal output 11
   - button "Increase code font size"
   - button "Decrease code font size"
+  - text: px Terminal font size Used for the sidebar terminal 13
+  - button "Increase terminal font size"
+  - button "Decrease terminal font size"
   - text: px Reduce motion Turn off non-essential animations and transitions. When off, follows the system setting
   - switch "Reduce motion"
   - text: Work details Choose how much detail to show for tool calls

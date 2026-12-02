@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
-/** FontSettingsGroup behavior: the text and code font-size rows show
- * collapsed, the disclosure button toggles the font rows and the terminal size
- * row, and each row routes its write to its own role. */
+/** FontSettingsGroup behavior: the text, code, and terminal font-size rows show
+ * collapsed, the disclosure button on the text size row toggles the font
+ * rows, and each row routes its write to its own role. */
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -70,14 +70,14 @@ function mount() {
 }
 
 describe('FontSettingsGroup', () => {
-  it('starts collapsed with the code size visible and toggles the font rows from the font-size row', () => {
+  it('starts collapsed with the code and terminal sizes visible and toggles the font rows from the font-size row', () => {
     const g = mount()
     expect(screen.getByText('Font size')).toBeDefined()
     expect(screen.getByText('Code font size')).toBeDefined()
     expect(screen.getByRole('button', { name: 'Increase code font size' })).toBeDefined()
     expect(g.header.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Decrease terminal font size' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Decrease terminal font size' })).toBeDefined()
     fireEvent.click(g.header)
     expect(g.header.getAttribute('aria-expanded')).toBe('true')
     expect(document.getElementById(g.header.getAttribute('aria-controls')!)).not.toBeNull()

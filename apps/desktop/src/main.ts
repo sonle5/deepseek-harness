@@ -22,10 +22,12 @@ import {
   nativeImage,
   nativeTheme,
   protocol,
+  screen,
   session,
   shell,
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
+  type Rectangle,
 } from 'electron'
 import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
@@ -67,6 +69,7 @@ import { DesktopMandatoryUpdateWindow } from './mandatory-update-window.ts'
 import { DesktopPolicyTestAuth } from './policy-test-auth.ts'
 import { readDesktopSettings } from './settings.ts'
 import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.ts'
+import { placeDesktopWindow, readDesktopWindowState, writeDesktopWindowState } from './window-state.ts'
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { desktopReleaseTag } from './release.ts'
@@ -286,12 +289,17 @@ function platformLoginUrl(authorizeUrl: string): string {
   return url.href
 }
 
-function createWindow(preload: string, show = false, primary = false, additionalArguments: string[] = []): BrowserWindow {
+/** Minimum main window size outside onboarding. */
+const MINIMUM_WINDOW_SIZE = { width: 520, height: 600 }
+
+function createWindow(preload: string, show = false, primary = false, additionalArguments: string[] = [],
+  bounds?: Rectangle): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
-    minWidth: 520,
-    minHeight: 600,
+    ...bounds,
+    minWidth: MINIMUM_WINDOW_SIZE.width,
+    minHeight: MINIMUM_WINDOW_SIZE.height,
     show,
     ...(process.platform === 'win32' && primary ? {
       backgroundColor: chromeFallbackFill(),
@@ -1094,7 +1102,7 @@ async function main(): Promise<void> {
     if (window === undefined || window.isDestroyed() || event.sender !== window.webContents
       || event.senderFrame !== window.webContents.mainFrame
       || !event.senderFrame.url.startsWith(`${SCHEME}://app/`) || typeof active !== 'boolean') return
-    window.setMinimumSize(active ? 960 : 520, 600)
+    window.setMinimumSize(active ? 960 : MINIMUM_WINDOW_SIZE.width, MINIMUM_WINDOW_SIZE.height)
     if (active) {
       const { width, height } = window.getBounds()
       if (width < 960) window.setSize(960, height)
@@ -1566,6 +1574,12 @@ async function main(): Promise<void> {
     })
   }
 
+  /** Remember the placement of a shown or minimized main window; a hidden window keeps the placement saved when it closed. */
+  const saveMainWindowState = (window: BrowserWindow): void => {
+    if (window.isDestroyed() || (!window.isVisible() && !window.isMinimized())) return
+    writeDesktopWindowState(app.getPath('userData'),
+      { bounds: window.getNormalBounds(), maximized: window.isMaximized(), fullScreen: window.isFullScreen() })
+  }
   const hideMainWindow = (window: BrowserWindow): void => {
     if (process.platform === 'darwin' && window.isFullScreen()) {
       // Hiding a fullscreen window leaves an empty black space; leave fullscreen first.
@@ -1576,14 +1590,26 @@ async function main(): Promise<void> {
     }
   }
   const createMainWindow = (): BrowserWindow => {
+    const saved = readDesktopWindowState(app.getPath('userData'))
+    const bounds = saved === undefined ? undefined : placeDesktopWindow(saved.bounds,
+      screen.getAllDisplays().map(display => display.workArea), screen.getPrimaryDisplay().workArea, MINIMUM_WINDOW_SIZE)
     const window = createWindow(appPreload, false, true,
-      appWindowArguments({ build, updateChannels: PRODUCT_IDENTITY.updatesEnabled }))
+      appWindowArguments({ build, updateChannels: PRODUCT_IDENTITY.updatesEnabled }), bounds)
+    // maximize() would show the hidden window, so both states wait for the first show.
+    if (saved?.maximized === true || saved?.fullScreen === true) {
+      window.once('show', () => {
+        if (saved.maximized) window.maximize()
+        if (saved.fullScreen) window.setFullScreen(true)
+      })
+    }
     mainWindow = window
     browserGuests.bind(window, (guest, name) => shortcuts.attachGuest(window, guest, name))
     shortcuts.attach(window)
     window.on('focus', automaticCheck)
     // Closing hides: the page and the Host keep running, and the next show resumes the same document.
     window.on('close', (event) => {
+      // Saved before hiding, which leaves macOS full screen.
+      saveMainWindowState(window)
       if (quitting || shellInstallerOwnsQuit || sessionEnding) return
       event.preventDefault()
       if (updateDialog.isOpen) { updateDialog.focus(); return }
@@ -1810,7 +1836,10 @@ async function main(): Promise<void> {
     disposeComposerOverlaySync()
     stopAccount?.()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.hide()
-    if (mainWindow !== undefined && !mainWindow.isDestroyed()) mainWindow.hide()
+    if (mainWindow !== undefined && !mainWindow.isDestroyed()) {
+      saveMainWindowState(mainWindow)
+      mainWindow.hide()
+    }
     updateSchedule.dispose()
     updateDialog.dispose()
     mandatoryUI?.dispose()
@@ -1827,6 +1856,7 @@ async function main(): Promise<void> {
   }
   app.on('before-quit', (event) => {
     if (shellInstallerOwnsQuit) {
+      if (mainWindow !== undefined) saveMainWindowState(mainWindow)
       shuttingDown = true
       quitConfirmation.dispose()
       backgroundNotice?.dispose()

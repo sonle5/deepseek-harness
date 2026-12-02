@@ -110,11 +110,15 @@ const harness = await vi.hoisted(async () => {
     readonly restore = vi.fn()
     readonly setSize = vi.fn()
     readonly getBounds = vi.fn(() => ({ x: 0, y: 0, width: 800, height: 700 }))
+    readonly getNormalBounds = vi.fn(() => ({ x: 0, y: 0, width: 800, height: 700 }))
+    maximized = false
+    isMaximized() { return this.maximized }
+    readonly maximize = vi.fn(() => { this.maximized = true })
     readonly setMinimumSize = vi.fn()
     readonly setTitleBarOverlay = vi.fn()
     readonly setVibrancy = vi.fn()
     readonly setBackgroundColor = vi.fn()
-    constructor(readonly options: { show: boolean; modal?: boolean }) {
+    constructor(readonly options: { show: boolean; modal?: boolean } & Partial<Electron.Rectangle> & { minWidth?: number }) {
       super(); if (windowFailure !== undefined) throw windowFailure; windows.push(this)
     }
     isDestroyed() { return this.destroyed }
@@ -226,12 +230,16 @@ const harness = await vi.hoisted(async () => {
     readonly destroy = vi.fn()
     constructor(readonly image: unknown) { super(); trays.push(this) }
   }
+  const screen = {
+    getAllDisplays: vi.fn(() => [{ workArea: { x: 0, y: 25, width: 1440, height: 875 } }]),
+    getPrimaryDisplay: vi.fn(() => ({ workArea: { x: 0, y: 25, width: 1440, height: 875 } })),
+  }
   const backgroundNotice = { close: vi.fn((hide: () => void) => { hide() }), dispose: vi.fn(), markerPath: undefined as string | undefined }
   const shellDialog = { isOpen: false, focus: vi.fn() }
   return {
     failWindow(error: Error) { windowFailure = error },
     windows, views, hosts, handlers, app, FakeWindow, FakeView, FakeHost, powerMonitor, nativeTheme, analytics,
-    trays, FakeTray, backgroundNotice, shellDialog,
+    trays, FakeTray, backgroundNotice, shellDialog, screen,
     menu, popup, socketHeaders: vi.fn(), connectWelcome: vi.fn(), removeLegacyHostCookies: vi.fn(async () => {}), hostCookies: {},
     loginShell, readLoginShell, updateCheck, updateDownload, updateInstall,
     platformDispose,
@@ -347,6 +355,7 @@ vi.mock('electron', () => ({
   } },
   protocol: { registerSchemesAsPrivileged: vi.fn(), handle: harness.protocolHandle },
   powerMonitor: harness.powerMonitor,
+  screen: harness.screen,
   Tray: harness.FakeTray,
   nativeImage: { createFromPath: (path: string) => ({ path }) },
 }))
@@ -1988,6 +1997,67 @@ describe('desktop main startup', () => {
     expect(harness.shellDialog.focus).toHaveBeenCalledOnce()
     expect(harness.backgroundNotice.close).not.toHaveBeenCalled()
     expect(window.hide).not.toHaveBeenCalled()
+  })
+
+  it('restores the saved size on a still-connected display and its maximized and full-screen state at first show', async () => {
+    const directory = join(harness.app.getPath('userData'), 'desktop')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'window-state.json'),
+      JSON.stringify({ bounds: { x: 200, y: 80, width: 1100, height: 760 }, maximized: true, fullScreen: true }))
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ x: 200, y: 80, width: 1100, height: 760, minWidth: 520 })
+    expect(window.maximize).not.toHaveBeenCalled()
+    window.emit('show')
+    expect(window.maximize).toHaveBeenCalledOnce()
+    expect(window.setFullScreen).toHaveBeenCalledWith(true)
+    window.emit('show')
+    expect(window.maximize).toHaveBeenCalledOnce()
+  })
+
+  it('opens at the default size without a valid saved placement', async () => {
+    const directory = join(harness.app.getPath('userData'), 'desktop')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'window-state.json'), '{"bounds":{}}')
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ width: 1280, height: 820 })
+    expect(window.options.x).toBeUndefined()
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('desktop window state'), expect.anything())
+  })
+
+  it('moves a placement from a disconnected display onto the primary display', async () => {
+    const directory = join(harness.app.getPath('userData'), 'desktop')
+    mkdirSync(directory, { recursive: true })
+    writeFileSync(join(directory, 'window-state.json'),
+      JSON.stringify({ bounds: { x: 2000, y: 80, width: 1100, height: 760 }, maximized: false, fullScreen: false }))
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    expect(window.options).toMatchObject({ x: 170, y: 83, width: 1100, height: 760 })
+    window.emit('show')
+    expect(window.maximize).not.toHaveBeenCalled()
+  })
+
+  it('saves the normal bounds, maximized and full-screen state when the main window closes or the application quits', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'darwin', arch: 'arm64', resourcesPath: 'desktop-test-resources' })
+    await readyWorkspace()
+    const window = harness.windows[0]!
+    const path = join(harness.app.getPath('userData'), 'desktop', 'window-state.json')
+    const saved = (): unknown => JSON.parse(readFileSync(path, 'utf8'))
+    window.getNormalBounds.mockReturnValue({ x: 200, y: 80, width: 1100, height: 760 })
+    window.fullscreen = true
+    window.close()
+    expect(saved()).toEqual({ bounds: { x: 200, y: 80, width: 1100, height: 760 }, maximized: false, fullScreen: true })
+    // A hidden window keeps the placement it had when it closed.
+    window.visible = false
+    window.fullscreen = false
+    window.close()
+    expect(saved()).toMatchObject({ fullScreen: true })
+    window.visible = true
+    window.maximized = true
+    harness.app.quit()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(saved()).toEqual({ bounds: { x: 200, y: 80, width: 1100, height: 760 }, maximized: true, fullScreen: false })
   })
 
   it('leaves macOS fullscreen before hiding on close and reopens the hidden window on activate', async () => {

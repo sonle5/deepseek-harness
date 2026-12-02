@@ -301,11 +301,12 @@ export class WorktreeService extends Service {
     const operationSignal = signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
     operationSignal.throwIfAborted()
     const cwd = await this.ctx.workingDirectory.ensure(agent, operationSignal)
-    const worktree = this.projection.stateOf(agent.session).created
+    const containing = this.projection.stateOf(agent.session).created
       .map(creation => creation.worktree)
       .filter(created => within(created.path, cwd))
-      .reduce<CreatedWorktree | undefined>(
-        (longest, created) => longest === undefined || created.path.length >= longest.path.length ? created : longest, undefined)
+    // A worktree created from inside another lies in that worktree's pool, so the innermost (longest) path is the
+    // checkout the Session works in; of equal paths, the latest creation.
+    const worktree = containing.findLast(created => containing.every(other => other.path.length <= created.path.length))
     if (worktree === undefined) {
       throw new WorktreeError(`cannot remove a worktree: no created worktree contains the working directory ${JSON.stringify(cwd)}`, 'WORKTREE_NOT_ENTERED')
     }
@@ -495,9 +496,7 @@ export class WorktreeService extends Service {
       throw new WorktreeError(`worktree has uncommitted changes: ${path}`, 'WORKTREE_DIRTY')
     }
     await this.ctx.workingDirectory.set(agent, repositoryRoot, signal)
-    if (fields !== undefined) {
-      await this.gitRunner(policy, signal)(repositoryRoot, ['worktree', 'remove', ...force ? ['--force'] : [], '--', path])
-    }
+    await this.gitRunner(policy, signal)(repositoryRoot, ['worktree', 'remove', ...force ? ['--force'] : [], '--', path])
     return worktree
   }
 

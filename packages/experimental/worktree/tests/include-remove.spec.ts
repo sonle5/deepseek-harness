@@ -94,6 +94,22 @@ describe('removing the worktree a Session created', () => {
     expect(await git(root, 'log', '-1', '--format=%s', 'done')).toBe('work')
   })
 
+  it('removes the innermost of two created worktrees that contain the working directory', async () => {
+    const root = await repo()
+    ctx = await harness(root)
+    const agent = testAgent(ctx, root)
+    const outer = await ctx.worktrees.create(agent, { name: 'outer' })
+    const inner = await ctx.worktrees.create(agent, { name: 'inner' })
+    expect(inner.path.startsWith(`${outer.path}/`)).toBe(true)
+
+    await expect(ctx.worktrees.remove(agent)).resolves.toEqual(inner)
+    expect(ctx.workingDirectory.get(agent.session)).toBe(outer.path)
+    expect(existsSync(inner.path)).toBe(false)
+
+    await expect(ctx.worktrees.remove(agent)).resolves.toEqual(outer)
+    expect(ctx.workingDirectory.get(agent.session)).toBe(root)
+  })
+
   it('keeps a checkout with uncommitted changes unless forced', async () => {
     const root = await repo()
     ctx = await harness(root)

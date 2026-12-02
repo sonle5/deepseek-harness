@@ -23,6 +23,8 @@ export interface SessionListEntry {
   sessionId: SessionId
   title?: string
   updatedAt: number
+  /** Session creation time (epoch ms); absent until the Host reports it. */
+  createdAt?: number
   running: boolean
   /**
    * New Session presentation and reuse eligibility, reconciled with

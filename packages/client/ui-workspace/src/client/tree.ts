@@ -68,7 +68,7 @@ export interface SessionNode {
 }
 
 /** Session order selected by the Workspace browser. */
-export type SessionOrderBy = 'manual' | 'updated'
+export type SessionOrderBy = 'created' | 'manual' | 'updated'
 
 /** One workspace group section: header row facts + visible top-level session rows. */
 export interface GroupNode {
@@ -119,6 +119,8 @@ export interface TreeView {
   expandedGroups: readonly string[]
   /** Browser-local order for Sessions without a backing Workspace account. */
   ungroupedOrder?: readonly string[]
+  /** Sessions shown in a custom section instead of their Workspace or Ungrouped group. */
+  hiddenSessionIds?: ReadonlySet<SessionId>
 }
 
 interface Group {
@@ -152,10 +154,31 @@ export function orderByRecency(
   sessionIds: readonly SessionId[],
   summaries: SessionListState['byId'],
 ): SessionId[] {
+  return orderByTime(sessionIds, summaries, summary => summary.updatedAt)
+}
+
+/**
+ * Project known account members by Session creation time.
+ * @param sessionIds - authoritative account membership.
+ * @param summaries - current Session summaries; members without a summary are omitted until it arrives.
+ * @returns known members newest created first; a summary without a creation time ranks by its update time.
+ */
+export function orderByCreation(
+  sessionIds: readonly SessionId[],
+  summaries: SessionListState['byId'],
+): SessionId[] {
+  return orderByTime(sessionIds, summaries, summary => summary.createdAt ?? summary.updatedAt)
+}
+
+function orderByTime(
+  sessionIds: readonly SessionId[],
+  summaries: SessionListState['byId'],
+  timeOf: (summary: SessionSummary) => number,
+): SessionId[] {
   return sessionIds.flatMap((id) => {
     const summary = summaries[id]
     if (summary === undefined) return []
-    return [{ id, rank: summary.updatedAt }]
+    return [{ id, rank: timeOf(summary) }]
   })
     .sort((a, b) => {
       if (a.rank !== b.rank) return b.rank - a.rank
@@ -334,6 +357,7 @@ function groupByWorkspace(
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
   ungroupedOrder: readonly string[] | undefined,
+  hidden: ReadonlySet<SessionId>,
 ): Group[] {
   const current = mainSessionId(list)
   const groups: Group[] = []
@@ -344,7 +368,7 @@ function groupByWorkspace(
       const summary = list.byId[id]
       if (summary === undefined) continue // account may lead the list pull; the row appears when the summary lands
       accounted.add(id)
-      if (!sessionVisible(summary, current, archived, archivedFilter)) continue
+      if (hidden.has(id) || !sessionVisible(summary, current, archived, archivedFilter)) continue
       members.push(summary)
     }
     // The archived-only view lists archives, not the Workspace inventory, so
@@ -358,7 +382,7 @@ function groupByWorkspace(
   const stray = list.ids
     .map(id => list.byId[id])
     .filter((s): s is SessionSummary =>
-      s !== undefined && !accounted.has(s.id) && sessionVisible(s, current, archived, archivedFilter))
+      s !== undefined && !accounted.has(s.id) && !hidden.has(s.id) && sessionVisible(s, current, archived, archivedFilter))
   if (stray.length > 0) {
     groups.push(buildGroup(
       UNGROUPED_KEY,
@@ -449,7 +473,9 @@ export function deriveGroups(
     ? undefined
     : owningGroupKey(workspaces, current)
   const groups: GroupNode[] = []
-  for (const g of groupByWorkspace(list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder)) {
+  for (const g of groupByWorkspace(
+    list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder, view.hiddenSessionIds ?? new Set(),
+  )) {
     const expanded = expandedGroups.has(g.key)
     groups.push({
       key: g.key,

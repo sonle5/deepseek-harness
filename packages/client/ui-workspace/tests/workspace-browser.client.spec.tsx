@@ -15,7 +15,9 @@ import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-sessi
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import type { DirectoryFlowOwnerProps, WorkspaceActionRequest, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
+import type {
+  DirectoryFlowOwnerProps, SectionActionRequest, WorkspaceActionRequest, WorkspaceBrowserProps,
+} from '../src/client/contract/slots.ts'
 import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
 import { createWorkspaceViewStore, FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
 import { UNGROUPED_KEY } from '../src/client/tree.ts'
@@ -140,11 +142,15 @@ const searchOpen = (): boolean => screen.queryByPlaceholderText('搜索会话名
 function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recents?: boolean | 'stored' } = {}) {
   const controls = createWorkspaceShortcutControls()
   const request = createSnapshotStore<WorkspaceActionRequest | null>(null)
+  const sectionRequest = createSnapshotStore<SectionActionRequest | null>(null)
   const store = createWorkspaceViewStore().create()
   if (options.recents !== 'stored') store.actions.setRecentsCollapsed(options.recents !== true)
   const props: WorkspaceBrowserProps = {
     useWorkspaceActionRequest: bindSnapshotSelector(request),
     settleWorkspaceAction: () => { request.set(null) },
+    useSectionActionRequest: bindSnapshotSelector(sectionRequest),
+    requestSectionAction: (next) => { sectionRequest.set(next) },
+    settleSectionAction: () => { sectionRequest.set(null) },
     useContextMenuTarget: selector => selector(null),
     useShortcuts: select => select([]),
     useWorkspaceShortcuts: bindSnapshotSelector(controls.state),
@@ -185,7 +191,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
     ...overrides,
   }
   const view = render(<Sidebar {...props} />)
-  return { view, props, store, controls, openDialog: (workspaceId: WorkspaceId, displayTitle: string, action: 'rename' | 'delete') => {
+  return { view, props, store, controls, sectionRequest, openDialog: (workspaceId: WorkspaceId, displayTitle: string, action: 'rename' | 'delete') => {
     const storedTitle = props.useWorkspaces(state => state.items.find(row => row.workspaceId === workspaceId)?.title ?? displayTitle)
     act(() => { request.set({ action, workspaceId, displayTitle, storedTitle }) })
   } }
@@ -550,9 +556,10 @@ describe('WorkspaceBrowser', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
     expect(screen.getByText('分组方式')).toBeTruthy() // the menu heading label
-    expect(screen.getAllByRole('separator')).toHaveLength(2)
+    expect(screen.getAllByRole('separator')).toHaveLength(3)
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-      '按工作区', '按工作区树', '单列表', '手动排序', '最近更新', '隐藏已归档', '全部对话（显示已归档）', '仅显示已归档',
+      '按工作区', '按工作区树', '单列表', '创建时间', '手动排序', '最近更新', '隐藏已归档', '全部对话（显示已归档）', '仅显示已归档',
+      '新建分组',
     ])
     expect(screen.getByRole('menuitem', { name: '按工作区' }).querySelector('svg')).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: '手动排序' }).querySelector('svg')).toBeTruthy()
@@ -794,6 +801,218 @@ describe('WorkspaceBrowser', () => {
       expect.stringContaining('three'),
       expect.stringContaining('one'),
     ])
+  })
+
+  it.each(['workspace', 'flat'] as const)('orders %s rows newest created first under Created', (groupBy) => {
+    localStorage.clear()
+    const preferences = createWorkspaceViewStore().create()
+    preferences.actions.setGroupBy(groupBy)
+    preferences.actions.setGroupExpanded('alpha', true)
+    const b = mount({
+      useSessions: hook(sessionState([
+        summary('active-old', 50, { createdAt: 1 }),
+        summary('quiet-new', 10, { createdAt: 30 }),
+        summary('middle', 20, { createdAt: 20 }),
+      ])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['active-old', 'quiet-new', 'middle'])])),
+    })
+    const names = () => screen.getAllByRole('treeitem').filter(row => row.getAttribute('aria-expanded') === null)
+      .map(row => row.querySelector('[class*="title"]')?.textContent)
+    expect(names()).toEqual(['active-old', 'middle', 'quiet-new'])
+    fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '创建时间' }))
+    expect(b.store.getSnapshot().orderBy).toBe('created')
+    expect(names()).toEqual(['quiet-new', 'middle', 'active-old'])
+  })
+
+  describe('custom sections', () => {
+    const sections = () => [...document.querySelectorAll('[data-row-key^="section:"]')]
+      .map(row => row.textContent)
+    const rowsIn = (name: string) => {
+      const heading = screen.getByText(name).closest('[data-row-key^="section:"]') as HTMLElement
+      const group = heading.parentElement?.querySelector('[role="group"]')
+      return group === null || group === undefined
+        ? []
+        : within(group as HTMLElement).queryAllByRole('treeitem').map(row => row.getAttribute('data-row-key'))
+    }
+
+    it('creates a section from View options and lists moved Sessions and Workspaces before the default groups', () => {
+      const b = mount({
+        useSessions: hook(sessionState([summary('one', 3), summary('two', 2), summary('loose', 1)])),
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['one']), workspace('beta', ['two'])])),
+      })
+      fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: '新建分组' }))
+      const input = screen.getByRole('textbox', { name: '分组名称' })
+      const create = screen.getByRole('button', { name: '创建' })
+      expect(create.hasAttribute('disabled')).toBe(true)
+      fireEvent.change(input, { target: { value: '  Focus  ' } })
+      fireEvent.click(create)
+      expect(b.store.getSnapshot().customSections).toEqual([{ id: '1', name: 'Focus' }])
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.getByText('将会话或项目拖到这里')).toBeTruthy()
+
+      act(() => {
+        b.store.actions.moveToSection('session:one', '1')
+        b.store.actions.moveToSection('workspace:beta', '1')
+        b.store.actions.moveToSection('session:loose', '1')
+      })
+      expect(sections()).toEqual([expect.stringContaining('Focus')])
+      expect(rowsIn('Focus')).toEqual(['workspace:beta', 'session:one', 'session:loose'])
+      // Moved rows leave their default place.
+      const outside = [...document.querySelectorAll('[data-row-key]')]
+        .filter(row => row.closest('[role="group"]') === null)
+        .map(row => row.getAttribute('data-row-key'))
+      expect(outside).toEqual(['section:1', 'workspace:alpha'])
+    })
+
+    it('renames and deletes a section through its dialog, returning members to their default place', () => {
+      const b = mount({
+        useSessions: hook(sessionState([summary('one', 3)])),
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['one'])])),
+      })
+      b.store.actions.setGroupExpanded('alpha', true)
+      act(() => { b.store.actions.createSection('Focus', 'session:one') })
+      expect(rowsIn('Focus')).toEqual(['session:one'])
+
+      act(() => { b.sectionRequest.set({ action: 'rename', sectionId: '1', name: 'Focus' }) })
+      const input = screen.getByRole('textbox', { name: '分组名称' })
+      expect((input as HTMLInputElement).value).toBe('Focus')
+      fireEvent.change(input, { target: { value: 'Today' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(b.store.getSnapshot().customSections).toEqual([{ id: '1', name: 'Today' }])
+
+      act(() => { b.sectionRequest.set({ action: 'delete', sectionId: '1', name: 'Today' }) })
+      expect(screen.getByText('将删除分组“Today”。其中的会话和项目会回到原来的位置。')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: '取消' }))
+      expect(b.store.getSnapshot().customSections).toHaveLength(1)
+      act(() => { b.sectionRequest.set({ action: 'delete', sectionId: '1', name: 'Today' }) })
+      fireEvent.click(screen.getByRole('button', { name: '删除分组' }))
+      expect(b.store.getSnapshot()).toMatchObject({ customSections: [], sectionMembers: {} })
+      expect(sections()).toEqual([])
+      expect(screen.getByText('one').closest('[data-row-key]')?.getAttribute('data-row-key')).toBe('session:one')
+    })
+
+    it('ignores Enter while composing and an empty create', () => {
+      const b = mount()
+      act(() => { b.sectionRequest.set({ action: 'create', memberKey: 'session:one' }) })
+      const input = screen.getByRole('textbox', { name: '分组名称' })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      fireEvent.compositionStart(input)
+      fireEvent.change(input, { target: { value: 'Draft' } })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(b.store.getSnapshot().customSections).toBeUndefined()
+      fireEvent.compositionEnd(input)
+      fireEvent.keyDown(input, { key: 'a' })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(b.store.getSnapshot()).toMatchObject({
+        customSections: [{ id: '1', name: 'Draft' }], sectionMembers: { 'session:one': '1' },
+      })
+    })
+
+    it.each(['workspace', 'flat'] as const)('moves a dragged Session into a section in the %s view', (groupBy) => {
+      const b = mount({
+        useSessions: hook(sessionState([summary('one', 3), summary('two', 2)])),
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two'])])),
+      })
+      act(() => {
+        b.store.actions.setGroupBy(groupBy)
+        b.store.actions.setGroupExpanded('alpha', true)
+        b.store.actions.createSection('Focus')
+      })
+      const block = screen.getByText('Focus').closest('[data-row-key]')?.parentElement as HTMLElement
+      const two = screen.getByText('two').closest('[role="treeitem"]') as HTMLElement
+      fireEvent.dragOver(block)
+      fireEvent.dragStart(two, { dataTransfer: dragData() })
+      fireDrag(block, 'dragOver', 0)
+      expect(block.className).toContain('customSectionDropTarget')
+      const leave = (relatedTarget: Element | null) => {
+        const event = createEvent.dragLeave(block)
+        Object.defineProperty(event, 'relatedTarget', { value: relatedTarget })
+        fireEvent(block, event)
+      }
+      leave(block.firstElementChild)
+      expect(block.className).toContain('customSectionDropTarget')
+      leave(document.body)
+      expect(block.className).not.toContain('customSectionDropTarget')
+      fireDrag(block, 'dragOver', 0)
+      fireDrag(block, 'drop', 0)
+      dragEnd(two, 'move')
+      expect(b.store.getSnapshot().sectionMembers).toEqual({ 'session:two': '1' })
+      expect(rowsIn('Focus')).toEqual(['session:two'])
+
+      // A section row drags out to another section but takes no insert marker inside its own.
+      act(() => { b.store.actions.createSection('Later') })
+      const moved = screen.getByText('two').closest('[role="treeitem"]') as HTMLElement
+      const later = screen.getByText('Later').closest('[data-row-key]')?.parentElement as HTMLElement
+      fireEvent.dragStart(moved, { dataTransfer: dragData() })
+      fireDrag(moved, 'dragOver', 0)
+      expect(moved.className).not.toContain(rowCss.dropBefore)
+      dragEnd(moved)
+      fireEvent.dragStart(moved, { dataTransfer: dragData() })
+      fireDrag(later, 'drop', 0)
+      expect(b.store.getSnapshot().sectionMembers).toEqual({ 'session:two': '2' })
+    })
+
+    it('lets a row inside a section claim its own reorder drop', () => {
+      const b = mount({
+        useSessions: hook(sessionState([summary('a', 3), summary('b', 2)])),
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['a', 'b'])])),
+      })
+      act(() => {
+        b.store.actions.setGroupExpanded('alpha', true)
+        b.store.actions.createSection('Focus', 'workspace:alpha')
+      })
+      const block = screen.getByText('Focus').closest('[data-row-key]')?.parentElement as HTMLElement
+      const a = screen.getByText('a').closest('[role="treeitem"]') as HTMLElement
+      const target = screen.getByText('b').closest('[role="treeitem"]') as HTMLElement
+      target.getBoundingClientRect = () => ({
+        top: 100, bottom: 134, left: 0, right: 200, width: 200, height: 34, x: 0, y: 100, toJSON: () => ({}),
+      })
+      fireEvent.dragStart(a, { dataTransfer: dragData() })
+      fireDrag(target, 'dragOver', 130)
+      expect(block.className).not.toContain('customSectionDropTarget')
+      fireDrag(target, 'drop', 130)
+      expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(['b', 'a'])
+      expect(b.store.getSnapshot().sectionMembers).toEqual({ 'workspace:alpha': '1' })
+    })
+
+    it('keeps the actions of the section whose menu is open visible', () => {
+      const b = mount({
+        useContextMenuTarget: selector => selector({ kind: 'section', value: { sectionId: '2', name: 'Later' } }),
+      })
+      act(() => {
+        b.store.actions.createSection('Focus')
+        b.store.actions.createSection('Later')
+      })
+      const heading = (name: string) => screen.getByText(name).closest('[data-row-key]') as HTMLElement
+      expect(heading('Later').className).toContain('customSectionMenuOpen')
+      expect(heading('Focus').className).not.toContain('customSectionMenuOpen')
+      expect(within(heading('Later')).getByRole('button', { name: '分组“Later”的操作' })).toBeTruthy()
+    })
+
+    it('moves a dragged Workspace into a section, keeping descendants with it in the tree view', () => {
+      const b = mount({
+        useSessions: hook(sessionState([summary('one', 3), summary('two', 2)])),
+        useWorkspaces: hook(workspaceState([
+          { ...workspace('parent', ['one']), path: '/repo' },
+          { ...workspace('child', ['two']), path: '/repo/child' },
+        ])),
+      })
+      act(() => {
+        b.store.actions.setGroupBy('workspace-tree')
+        b.store.actions.createSection('Focus')
+      })
+      const block = screen.getByText('Focus').closest('[data-row-key]')?.parentElement as HTMLElement
+      const parent = document.querySelector('[data-row-key="workspace:parent"]') as HTMLElement
+      fireEvent.dragStart(parent, { dataTransfer: dragData() })
+      fireDrag(parent.parentElement as HTMLElement, 'dragOver', 0)
+      fireDrag(block, 'dragOver', 0)
+      fireDrag(block, 'drop', 0)
+      fireEvent.dragEnd(parent)
+      expect(b.store.getSnapshot().sectionMembers).toEqual({ 'workspace:parent': '1' })
+      expect(rowsIn('Focus')).toEqual(expect.arrayContaining(['workspace:parent', 'workspace:child']))
+    })
   })
 
   it('expands a group on click and opens a session row', () => {

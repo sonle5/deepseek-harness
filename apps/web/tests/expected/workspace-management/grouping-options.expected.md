@@ -5,6 +5,7 @@
   - menuitem "In one list"
   - separator
   - text: Order by
+  - menuitem "Created"
   - menuitem "Manual"
   - menuitem "Last updated"
   - separator
@@ -12,3 +13,5 @@
   - menuitem "Hide archived"
   - menuitem "All conversations (show archived)"
   - menuitem "Archived only"
+  - separator
+  - menuitem "New section"

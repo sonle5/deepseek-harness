@@ -47,6 +47,10 @@ The selected blank **New Session** retains its provisional first slot and cannot
 
 Every non-blank, unarchived Session row in the tree and the single list also drags its Session id as `application/x-dsh-session`, whether or not it can be reordered. The drag allows `copy`, plus `move` while the row can be reordered. When a drop target outside the list accepts the copy, the pending reorder is discarded.
 
+**Created** sorts each partition by Session creation time, newest first; a summary without a creation time uses its update time. Like Last updated, it reads no saved positions, and a drag selects Manual.
+
+**New section** in View options, or **Move to section** › **New section** on a Session or Workspace menu, creates a custom section. Sections lead the list in creation order, each under a heading whose menu renames or deletes it. **Move to section** on a Session or Workspace menu, or dropping a dragged row on a section, moves the item into it; a Workspace moves with its tree descendants. **Move to section** appears only where the page may reorder the row, the same grant that lets it be dragged. Rows inside a section follow the selected time order, with Manual using Last updated. Removing an item from its section, or deleting the section, returns the item to its Workspace, Ungrouped, or flat-list place.
+
 ### Workspace hierarchy
 
 Choose **Add workspace** and select a directory to register it and open a Session. **View options → Group by** defaults to **WorkSpace**, which lists Workspaces as sibling sections. Select **Workspace Tree** to nest each Workspace under its nearest registered ancestor, including Workspaces added later. Each Workspace keeps its own Sessions and row actions. Child Workspaces appear before the parent's own Sessions. Ancestors start expanded unless a saved collapsed state exists. A saved collapse also hides the current Session; ancestor folder icons stay highlighted when a descendant Workspace contains it. Row fills and hit targets span the same width at every level; only the contents indent. Workspace dragging reorders siblings; dropping on a descendant targets the nearest compatible ancestor, so an expanded parent can be moved past without collapsing it. Search-result navigation expands every ancestor. Grouping and expansion are saved in the current browser; switching modes preserves each Workspace's expansion preference, and the single-list view stays flat.
@@ -304,6 +308,7 @@ These limits cover search, navigation, archival, and folder selection.
 - **Pending user interaction is not aggregated into collapsed groups** — a waiting row inside a collapsed group lights no group-header indicator and becomes visible only after that group is expanded.
 - **Tree keyboard navigation is incomplete** — Workspace and search-result rows do not accept Tab focus, and the browser tree does not implement arrow-key navigation.
 - **Native folder selection depends on the local Host carrier** — under the `-native` composition, in-process or remote browser deployments cannot open a local operating-system dialog; remote-capable picking is the `-browse` composition's in-app flow.
+- **Custom sections are browser-local** — sections and their members persist in the browser's view state, not on the Host, so another browser or device does not see them.
 
 <a id="dev-note"></a>
 ### Dev Note

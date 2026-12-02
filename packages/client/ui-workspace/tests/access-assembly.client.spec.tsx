@@ -122,7 +122,7 @@ describe('Workspace header actions under the page access snapshot', () => {
 
       const grantedMenu = runtime.ctx.contextMenus.resolve(target)
       await grantedMenu.ready
-      expect(grantedMenu.source.getSnapshot().map(item => item.id)).toEqual(['workspace.rename/rename'])
+      expect(grantedMenu.source.getSnapshot().map(item => item.id)).toEqual(['workspace.rename/rename', 'workspace.section/move'])
       act(() => { access.replace({ type: 'baseline', owner: false, grants: [] }) })
       grantedMenu.select('workspace.rename/rename')
       expect(screen.queryByRole('dialog')).toBeNull()

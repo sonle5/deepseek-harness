@@ -1092,7 +1092,8 @@ it('captures Workspace menu requests, rechecks mutable access, and withdraws reg
   const target = { kind: 'workspace' as const, value: { workspaceId: 'alpha' as WorkspaceId, path: '/projects/alpha', displayTitle: 'Alpha' } }
   const menu = b.ctx.contextMenus.resolve(target)
   await menu.ready
-  expect(menu.source.getSnapshot().map(item => item.id)).toEqual(['workspace.rename/rename', 'workspace.delete/delete'])
+  expect(menu.source.getSnapshot().map(item => item.id))
+    .toEqual(['workspace.rename/rename', 'workspace.section/move', 'workspace.delete/delete'])
   menu.select('workspace.rename/rename')
   expect(browser.hooks.workspaceActionRequest.getSnapshot()).toEqual({ action: 'rename', workspaceId: 'alpha', displayTitle: 'Alpha', storedTitle: 'alpha' })
   browser.settleWorkspaceAction()
@@ -1112,6 +1113,83 @@ it('captures Workspace menu requests, rechecks mutable access, and withdraws reg
   deletion.select('workspace.delete/delete')
   expect(browser.hooks.workspaceActionRequest.getSnapshot()?.action).toBe('delete')
   const pending = b.ctx.contextMenus.resolve(target)
+  await pending.ready
+  await fiber.dispose()
+  expect(pending.source.getSnapshot()).toEqual([])
+})
+
+it('moves Sessions and Workspaces between sections from their menus and edits a section from its heading menu', async () => {
+  const b = await bench()
+  b.setWorkspaces(workspaceState([workspace('alpha', [])]))
+  declare(b.slots, 'sidebar.workspaces')
+  const fiber = b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+  await fiber.await()
+  const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
+  const view = viewInstance(b.slots)
+  const session = { kind: 'session' as const, value: { sessionId: sid('one'), displayTitle: 'One' } }
+  const workspaceTarget = { kind: 'workspace' as const, value: { workspaceId: 'alpha' as WorkspaceId, path: '/projects/alpha', displayTitle: 'Alpha' } }
+  const moveChildren = (target: typeof session | typeof workspaceTarget, contribution: string) => {
+    const menu = b.ctx.contextMenus.resolve(target)
+    const move = menu.source.getSnapshot().find(item => item.id === `${contribution}/move`)
+    return { menu, children: move?.children?.map(child => [child.id, child.label, child.separatorBefore ?? false]) }
+  }
+
+  // No section yet: the submenu offers only New section.
+  const empty = moveChildren(session, 'session.section')
+  await empty.menu.ready
+  expect(empty.children).toEqual([['session.section/move/new', '新建分组', false]])
+  empty.menu.select('session.section/move/new')
+  expect(browser.hooks.sectionActionRequest.getSnapshot()).toEqual({ action: 'create', memberKey: 'session:one' })
+  browser.settleSectionAction()
+
+  view.actions.createSection('Focus')
+  view.actions.createSection('Later')
+  const listed = moveChildren(session, 'session.section')
+  await listed.menu.ready
+  expect(listed.children).toEqual([
+    ['session.section/move/section-1', 'Focus', false],
+    ['session.section/move/section-2', 'Later', false],
+    ['session.section/move/new', '新建分组', true],
+  ])
+  listed.menu.select('session.section/move/section-1')
+  expect(view.getSnapshot().sectionMembers).toEqual({ 'session:one': '1' })
+
+  // The current section is left out, and Remove from section appears.
+  const member = moveChildren(session, 'session.section')
+  await member.menu.ready
+  expect(member.children).toEqual([
+    ['session.section/move/section-2', 'Later', false],
+    ['session.section/move/new', '新建分组', true],
+    ['session.section/move/remove', '移出分组', true],
+  ])
+  member.menu.select('session.section/move/remove')
+  expect(view.getSnapshot().sectionMembers).toEqual({})
+
+  const project = moveChildren(workspaceTarget, 'workspace.section')
+  await project.menu.ready
+  project.menu.select('workspace.section/move/section-2')
+  expect(view.getSnapshot().sectionMembers).toEqual({ 'workspace:alpha': '2' })
+
+  const heading = b.ctx.contextMenus.resolve({ kind: 'section', value: { sectionId: '2', name: 'Later' } })
+  await heading.ready
+  expect(heading.source.getSnapshot().map(item => item.id)).toEqual(['section.edit/rename', 'section.edit/delete'])
+  heading.select('section.edit/rename')
+  expect(browser.hooks.sectionActionRequest.getSnapshot()).toEqual({ action: 'rename', sectionId: '2', name: 'Later' })
+  const deletion = b.ctx.contextMenus.resolve({ kind: 'section', value: { sectionId: '2', name: 'Later' } })
+  await deletion.ready
+  deletion.select('section.edit/delete')
+  expect(browser.hooks.sectionActionRequest.getSnapshot()).toEqual({ action: 'delete', sectionId: '2', name: 'Later' })
+  browser.requestSectionAction({ action: 'create' })
+  expect(browser.hooks.sectionActionRequest.getSnapshot()).toEqual({ action: 'create' })
+
+  // A Peer that may not reorder a row cannot file it into a section either.
+  const denied = createSnapshotStore(false)
+  b.accessSource.mockImplementation((_kind, _id, action) =>
+    action === 'workspace/insertSessionBefore' || action === 'workspace/insertBefore' ? denied : ALLOWED)
+  expect(moveChildren(session, 'session.section').children).toBeUndefined()
+  expect(moveChildren(workspaceTarget, 'workspace.section').children).toBeUndefined()
+
+  const pending = b.ctx.contextMenus.resolve({ kind: 'section', value: { sectionId: '2', name: 'Later' } })
   await pending.ready
   await fiber.dispose()
   expect(pending.source.getSnapshot()).toEqual([])

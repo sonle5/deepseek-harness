@@ -150,6 +150,8 @@ export interface SessionSummary {
   readonly formatStatus?: 'current' | 'migration-required'
   readonly sessionId: SessionId
   readonly updatedAt: number
+  /** Session creation time (epoch ms) from the durable header. */
+  readonly createdAt?: number
   readonly running: boolean
   readonly blank: boolean
   readonly parentSessionId?: SessionId

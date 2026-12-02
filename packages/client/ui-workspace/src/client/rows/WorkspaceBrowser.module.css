@@ -476,6 +476,71 @@
   margin-top: 4px;
 }
 
+/* A user-created section: a Recents-style heading over its rows, ahead of the default groups. */
+.customSection {
+  position: relative;
+  border-radius: var(--dsw-radius-md);
+}
+
+.customSection + .customSection,
+.customSection + .groupSection,
+.customSection + [role='treeitem'] {
+  margin-top: 4px;
+}
+
+.customSection > [role='group'] > * + * {
+  margin-top: 2px;
+}
+
+.customSectionDropTarget {
+  background-color: var(--dsw-alias-interactive-bg-hover);
+}
+
+.customSectionHeading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--workspace-toolbar-height);
+  padding: 0 var(--dsh-sidebar-row-padding);
+  border-radius: var(--dsw-radius-md);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.customSectionHeading .sectionLabel {
+  flex: 1;
+  max-width: none;
+  text-overflow: ellipsis;
+}
+
+.customSectionHeading:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.customSectionActions {
+  flex: none;
+  display: none;
+  align-items: center;
+}
+
+@media (hover: hover) {
+  .customSectionHeading:hover .customSectionActions {
+    display: inline-flex;
+  }
+}
+
+.customSectionMenuOpen .customSectionActions,
+:global(html[data-input-modality='keyboard']) .customSectionHeading:focus-within .customSectionActions {
+  display: inline-flex;
+}
+
+.customSectionEmpty {
+  padding: 4px var(--dsh-sidebar-row-padding);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .listTopDropIndicator,
 .workspaceDropBefore::before,
 .workspaceDropAfter::after {

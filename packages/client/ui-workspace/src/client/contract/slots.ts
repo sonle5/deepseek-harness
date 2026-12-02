@@ -66,12 +66,18 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
   }
 }
 
-/** One request for the existing Workspace rename or delete dialog. */
+/** One request for a Workspace rename, delete, or archive-chats dialog. */
 export type WorkspaceActionRequest = {
   readonly action: 'rename' | 'delete'
   readonly workspaceId: WorkspaceId
   readonly displayTitle: string
   readonly storedTitle: string
+} | {
+  readonly action: 'archiveSessions'
+  readonly workspaceId: WorkspaceId
+  readonly displayTitle: string
+  /** Sessions captured when the menu action ran; the confirmation states their count. */
+  readonly sessionIds: readonly SessionId[]
 }
 
 /** One request for the custom-section create, rename, or delete dialog. */
@@ -348,6 +354,11 @@ export type WorkspaceBrowserInjected = {
   insertWorkspaceBefore: (workspaceId: WorkspaceId, beforeWorkspaceId?: WorkspaceId) => Promise<void>
   /** Remove a Session from the registry-global archived set (the search results' restore button). */
   unarchiveSession: (sessionId: SessionId) => Promise<void>
+  /**
+   * Archive confirmed Sessions one by one, skipping those the Host refuses as active.
+   * Resolves after every attempt; rejects when any other refusal occurred.
+   */
+  archiveSessions: (sessionIds: readonly SessionId[]) => Promise<void>
   /** Adopt a picked host directory as a real Workspace before targeting a Session. */
   createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
 }
@@ -371,6 +382,7 @@ export type SessionRowActionProps<Injected extends object = object> =
 export type RowToast =
   | { kind: 'archived'; sessionId: SessionId; message?: string; tone?: 'success' | 'warning' }
   | { kind: 'stoppedAndArchived'; sessionId: SessionId; message?: string; tone?: 'success' | 'warning' }
+  | { kind: 'archivedMany'; sessionIds: readonly SessionId[] }
   | { kind: 'readingFailed' }
   | { kind: 'sessionIdCopied' }
   | { kind: 'sessionIdCopyFailed' }

@@ -1086,12 +1086,26 @@ describe('createWorkspaceViewStore', () => {
     store.actions.setGroupExpanded('deleted', true)
     store.actions.setSessionOrder('alpha', ['alpha-session'], {})
     store.actions.setSessionOrder('deleted', ['deleted-session'], {})
+    store.actions.setWorkspacePinned('deleted', true)
+    store.actions.setWorkspacePinned('alpha', true)
 
     store.actions.retainAccountKeys(['', 'alpha'])
 
     const snapshot = store.getSnapshot()
     expect(snapshot.groupExpansion).toEqual({ '': true, alpha: true })
     expect(snapshot.sessionOrderByAccount).toEqual({ alpha: ['alpha-session'] })
+    expect(snapshot.pinnedWorkspaceIds).toEqual(['alpha'])
+  })
+
+  it('appends pinned Workspaces in pin order and removes unpinned ones', () => {
+    const store = createWorkspaceViewStore().create()
+    expect(store.getSnapshot().pinnedWorkspaceIds).toEqual([])
+    store.actions.setWorkspacePinned('beta', true)
+    store.actions.setWorkspacePinned('alpha', true)
+    store.actions.setWorkspacePinned('beta', true)
+    expect(store.getSnapshot().pinnedWorkspaceIds).toEqual(['alpha', 'beta'])
+    store.actions.setWorkspacePinned('alpha', false)
+    expect(store.getSnapshot().pinnedWorkspaceIds).toEqual(['beta'])
   })
 })
 

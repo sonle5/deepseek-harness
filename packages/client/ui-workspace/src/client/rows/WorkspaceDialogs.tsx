@@ -1,17 +1,19 @@
-/** Workspace rename and removal dialogs, keyed by their captured request. */
+/** Workspace rename, removal, and archive-chats dialogs, keyed by their captured request. */
 import { useEffect, useRef, useState } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceActionRequest, WorkspaceBrowserProps } from '../contract/slots.ts'
 import css from './WorkspaceBrowser.module.css'
 
-type Props = Pick<WorkspaceBrowserProps, 'renameWorkspace' | 'deleteWorkspace' | 'settleWorkspaceAction' | 't'> & {
+type Props = Pick<WorkspaceBrowserProps, 'renameWorkspace' | 'deleteWorkspace' | 'archiveSessions' | 'settleWorkspaceAction' | 't'> & {
   request: WorkspaceActionRequest
   workspaces: readonly WorkspaceView[]
 }
 
 /** @param props - captured request, current Workspace list, and existing mutations. @returns the active dialog. */
-export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteWorkspace, settleWorkspaceAction, t }: Props) {
+export function WorkspaceDialogs({
+  request, workspaces, renameWorkspace, deleteWorkspace, archiveSessions, settleWorkspaceAction, t,
+}: Props) {
   const composingRef = useRef(false)
   const renameTarget = request.action === 'rename' ? request : null
   const [renameDraft, setRenameDraft] = useState(request.displayTitle)
@@ -76,6 +78,28 @@ export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteW
     })
   }
 
+  const archiveTarget = request.action === 'archiveSessions' ? request : null
+  const [archiving, setArchiving] = useState(false)
+  const [archiveError, setArchiveError] = useState<string | null>(null)
+  const closeArchive = () => {
+    if (archiving) return
+    settleWorkspaceAction()
+  }
+  const confirmArchive = () => {
+    /* v8 ignore next -- the Modal is absent without a target and its button is disabled while archiving. */
+    if (archiving || archiveTarget === null) return
+    setArchiving(true)
+    setArchiveError(null)
+    archiveSessions(archiveTarget.sessionIds).then(() => {
+      setArchiving(false)
+      settleWorkspaceAction()
+    }).catch((reason: unknown) => {
+      setArchiving(false)
+      setArchiveError(reason instanceof Error ? reason.message : String(reason))
+    })
+  }
+  const archiveCount = archiveTarget?.sessionIds.length ?? 0
+
   return <>
     <Modal
       open={renameTarget !== null}
@@ -136,6 +160,27 @@ export function WorkspaceDialogs({ request, workspaces, renameWorkspace, deleteW
     >
       {deleting && <div className={css.deleteStatus} role="status">{t('delete.pending')}</div>}
       {deleteError !== null && <div className={css.renameError} role="alert">{deleteError}</div>}
+    </Modal>
+
+    <Modal
+      open={archiveTarget !== null}
+      onClose={closeArchive}
+      closeLabel={t('close')}
+      title={t('menu.archiveWorkspaceSessions')}
+      {...archiveTarget === null
+        ? {}
+        : { description: t(archiveCount === 1 ? 'archiveSessions.desc.one' : 'archiveSessions.desc.other', {
+          n: archiveCount, name: archiveTarget.displayTitle,
+        }) }}
+      footer={(
+        <>
+          <Button variant="outline" disabled={archiving} onClick={closeArchive}>{t('cancel')}</Button>
+          <Button variant="primary" disabled={archiving} onClick={confirmArchive}>{t('menu.archiveWorkspaceSessions')}</Button>
+        </>
+      )}
+    >
+      {archiving && <div className={css.deleteStatus} role="status">{t('archiveSessions.pending')}</div>}
+      {archiveError !== null && <div className={css.renameError} role="alert">{archiveError}</div>}
     </Modal>
   </>
 }

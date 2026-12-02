@@ -99,14 +99,18 @@ export function registerToasts(
         }),
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'forkRequiresOpen'>>)
-    for (const key of ['archived', 'stoppedAndArchived'] as const) {
+    for (const key of ['archived', 'stoppedAndArchived', 'archivedMany'] as const) {
       yield ctx.slots.register({
         name: 'workspace.toast', key, locale: 'workspace', store: viewStore,
         inject: (): ArchiveToastInjected => ({
-          display: (notice, t, dismiss) => ({
-            text: notice.message ?? t(`toast.${notice.kind}`), tone: notice.tone ?? 'success', holdMs: 6000,
-            actions: [{ label: t('toast.archivedUndo'), onClick: () => { dismiss(); actions.undoArchive(notice.sessionId) } }],
-          }),
+          display: (notice, t, dismiss) => {
+            const sessionIds = notice.kind === 'archivedMany' ? notice.sessionIds : [notice.sessionId]
+            const undo = { label: t('toast.archivedUndo'), onClick: () => { dismiss(); for (const id of sessionIds) actions.undoArchive(id) } }
+            const n = sessionIds.length
+            return notice.kind === 'archivedMany'
+              ? { text: t(n === 1 ? 'toast.archivedMany.one' : 'toast.archivedMany.other', { n }), tone: 'success', holdMs: 6000, actions: [undo] }
+              : { text: notice.message ?? t(`toast.${notice.kind}`), tone: notice.tone ?? 'success', holdMs: 6000, actions: [undo] }
+          },
           filterAction: archiveFilterAction,
         }),
       }, ArchiveToastEntry)

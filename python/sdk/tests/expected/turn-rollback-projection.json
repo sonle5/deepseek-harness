@@ -1,0 +1,20 @@
+{
+  "finalResponse": "replacement reply",
+  "finishReason": "completed",
+  "assistantTexts": ["replacement reply"],
+  "rollbackEvents": [
+    {
+      "type": "turn/rollback",
+      "seq": 4,
+      "time": 0,
+      "ignorable": true,
+      "data": {
+        "turn": 1,
+        "reason": "edit",
+        "shadowedRange": { "start": 1, "end": 3 },
+        "shadowedSeqs": [2],
+        "shadowedTokenCount": 3
+      }
+    }
+  ]
+}

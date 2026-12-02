@@ -14,7 +14,8 @@
  * load. The response commits at `turn/end` from a draft of the newest
  * text-bearing assistant message; draft-only applies keep the `turns` array's
  * identity, so the identity-gated change feed pushes at most three times per
- * turn (boundary, prompt, response).
+ * turn (boundary, prompt, response). A `turn/rollback` removes the withdrawn
+ * turn's entry, and the edited or retried prompt's turn takes its place.
  *
  * @module @deepseek-ai/dsh-session-turn-outline/projection
  */
@@ -84,7 +85,7 @@ const EMPTY_OUTLINE: TurnOutlineState = { turns: [], draft: '' }
 /** The `turnOutline` unit registered on `ctx.sessionProjections` (exported for the unit spec). */
 export const turnOutlineProjectionDefinition = {
   key: 'turnOutline',
-  stateVersion: 2,
+  stateVersion: 3,
   stateSchema: turnOutlineStateSchema,
   init: () => EMPTY_OUTLINE,
   apply: (state, event) => {
@@ -119,6 +120,12 @@ export const turnOutlineProjectionDefinition = {
         const draft = preview(event.data.message.content, RESPONSE_PREVIEW_LIMIT)
         if (draft === '' || draft === state.draft) return state
         return { turns: state.turns, draft }
+      }
+      case 'turn/rollback': {
+        // The edited or retried prompt opens a new turn; the withdrawn one leaves the outline.
+        const last = state.turns.at(-1)
+        if (last?.turn !== event.data.turn) return state
+        return { turns: state.turns.slice(0, -1), draft: '' }
       }
       case 'turn/end': {
         if (state.draft === '') return state

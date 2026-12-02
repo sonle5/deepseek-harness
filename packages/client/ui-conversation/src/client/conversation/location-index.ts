@@ -131,6 +131,7 @@ interface TurnDraft {
   firstSeq: number
   start?: SessionEvent<'turn/start'>
   end?: SessionEvent<'turn/end'>
+  withdrawn?: true
   readonly steps: Map<number, StepDraft>
 }
 
@@ -167,7 +168,7 @@ function sameStep(left: StepLocation | undefined, right: StepLocation): boolean 
 function sameTurn(left: TurnLocation | undefined, right: TurnLocation): boolean {
   return left !== undefined
     && left.start === right.start && left.end === right.end && left.status === right.status
-    && left.data === right.data && sameReferences(left.steps, right.steps)
+    && left.withdrawn === right.withdrawn && left.data === right.data && sameReferences(left.steps, right.steps)
 }
 
 function sameLocation(left: ConversationLocation | undefined, right: ConversationLocation | undefined): boolean {
@@ -312,6 +313,14 @@ export class ConversationLocationIndex {
     }
 
     for (const { event } of entries) {
+      if (event.type === 'turn/rollback') {
+        // The withdrawn Turn has already closed; the event belongs to no Turn and leaves the cursor unchanged.
+        // A Turn outside the loaded window has no loaded node to hide.
+        coordinates.set(event.seq, { location: undefined })
+        const withdrawn = turns.get(event.data.turn)
+        if (withdrawn !== undefined) withdrawn.withdrawn = true
+        continue
+      }
       const explicit = payloadCoordinates(event)
       if (event.type === 'turn/start') {
         currentTurn = event.data.turn
@@ -384,6 +393,7 @@ export class ConversationLocationIndex {
         start: draft.start,
         end: draft.end,
         status: draft.end !== undefined ? 'closed' : draft.start === undefined ? 'unknown' : 'open',
+        ...draft.withdrawn === true ? { withdrawn: true as const } : {},
         steps,
         data: this.turnData(draft.turn),
       }
@@ -437,11 +447,12 @@ export class ConversationLocationIndex {
   }
 
   /**
-   * Append one Turn/Step boundary while revisiting only the owning Turn.
-   * @param event - contiguous tail boundary event.
+   * Append one Turn/Step boundary or Turn withdrawal while revisiting only the owning Turn.
+   * @param event - contiguous tail boundary or `turn/rollback` event.
    * @returns seqs whose immutable Location reference changed.
    */
   appendBoundary(event: SessionEvent): ReadonlySet<number> {
+    if (event.type === 'turn/rollback') return this.withdraw(event)
     if (event.type !== 'turn/start' && event.type !== 'turn/end'
       && event.type !== 'step/start' && event.type !== 'step/end') {
       throw new Error(`conversation Location boundary expected, received ${event.type}`)
@@ -528,6 +539,26 @@ export class ConversationLocationIndex {
     if (event.type === 'turn/end' && this.currentTurn === event.data.turn) {
       this.currentTurn = undefined
       this.currentStep = undefined
+    }
+    return changed
+  }
+
+  private withdraw(event: SessionEvent<'turn/rollback'>): ReadonlySet<number> {
+    this.coordinates.set(event.seq, { location: SESSION_LOCATION })
+    const turnNumber = event.data.turn
+    const previous = this.timeline.turns.get(turnNumber)
+    const changed = new Set<number>()
+    // A rollback outside the loaded window leaves no loaded node to hide.
+    if (previous === undefined || previous.withdrawn === true) return changed
+    const turns = new Map(this.timeline.turns)
+    turns.set(turnNumber, { ...previous, withdrawn: true })
+    this.timeline = { turnOrder: this.timeline.turnOrder, turns }
+    this.changedTurns.add(turnNumber)
+    for (const seq of this.seqsByTurn.get(turnNumber) ?? []) {
+      const coordinates = this.coordinates.get(seq) as Coordinates
+      const before = coordinates.location
+      coordinates.location = this.resolve(seq)
+      if (!sameLocation(before, coordinates.location)) changed.add(seq)
     }
     return changed
   }

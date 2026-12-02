@@ -1,9 +1,10 @@
 // Shared IconActions chrome for user and assistant messages: copy
-// live, optional branch wiring, and an optional date-aware clock.
+// live, optional replace and branch wiring, and an optional date-aware clock.
 
 import { useId, type ReactNode } from 'react'
 import {
-  IconBranchOutlineRegular, IconCheckOutlineRegular, IconCopyOutlineRegular, Tooltip, useClipboardCopy,
+  IconBranchOutlineRegular, IconCheckOutlineRegular, IconCopyOutlineRegular, IconEditOutlineRegular,
+  IconRefreshOutlineRegular, Tooltip, useClipboardCopy,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import { formatMessageClock } from './message-chrome.ts'
@@ -21,6 +22,11 @@ export interface MessageIconActionsProps {
   onBranch?: (() => void) | undefined
   /** The message is not a completed transcript tail, so branch stays visible but unavailable. */
   branchUnavailable?: boolean | undefined
+  /**
+   * Replace the latest Turn in place: `edit` opens the user prompt for editing,
+   * `retry` reruns it. Omission hides the action.
+   */
+  replace?: { readonly kind: 'edit' | 'retry'; readonly run: () => void } | undefined
   /** Parent layout class composed onto the actions row. */
   className?: string | undefined
   /**
@@ -38,12 +44,12 @@ export interface MessageIconActionsProps {
 }
 
 /**
- * Copy / branch (/ clock) IconActions row shared by user and assistant chrome.
- * @param props - Copy text, event time, clock side, branch callback, className.
+ * Copy / edit or retry / branch (/ clock) IconActions row shared by user and assistant chrome.
+ * @param props - Copy text, event time, clock side, replace and branch callbacks, className.
  * @returns The actions row element.
  */
 export function MessageIconActions({
-  text, time, clock, onBranch, branchUnavailable = false, className,
+  text, time, clock, onBranch, branchUnavailable = false, replace, className,
   extraActions, usageAction, t,
 }: MessageIconActionsProps) {
   const day = useCalendarDay()
@@ -63,6 +69,18 @@ export function MessageIconActions({
         </button>
       </Tooltip>
       {extraActions}
+      {replace !== undefined && (
+        <Tooltip label={t(replace.kind === 'edit' ? 'message.edit' : 'message.rerun')} side="bottom">
+          <button
+            type="button"
+            className={css.action}
+            aria-label={t(replace.kind === 'edit' ? 'message.edit' : 'message.rerun')}
+            onClick={replace.run}
+          >
+            {replace.kind === 'edit' ? <IconEditOutlineRegular /> : <IconRefreshOutlineRegular />}
+          </button>
+        </Tooltip>
+      )}
       {onBranch !== undefined && (
         <Tooltip label={branchUnavailable ? t('message.branchUnavailable') : t('message.branch')} side="bottom" openOnClick={branchUnavailable}>
           {/* Native disabled buttons do not deliver the hover/focus events Tooltip needs. */}

@@ -20,6 +20,8 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
     /** Eligible latest failed turn/end for an empty prompt, or null. */
     conversationContinuation: SessionSeq | null
+    /** Latest closed Turn that edit and retry may replace, or null. */
+    latestTurn: SessionProjectionSummaryExcluded<number> | null
     /**
      * Image-intake limits enforced by the Session prompt endpoint. Boot
      * constant, excluded from Session summary payloads: every Session shares
@@ -346,6 +348,23 @@ export interface SessionPromptRequest {
 /** Receipt after one prompt enters the target Agent inbox. */
 export interface SessionPromptValue {
   readonly accepted: true
+}
+
+/** `retry` reruns the Turn's prompt; `edit` runs `text` with the prompt's attachments. */
+export type TurnReplacement = { readonly kind: 'retry' } | { readonly kind: 'edit'; readonly text: string }
+
+/**
+ * Replace the latest closed Turn: record its rollback and run the edited or
+ * original prompt in its place. Only an idle Session with an empty queue accepts it.
+ */
+export interface SessionReplaceTurnRequest {
+  /** Client-minted identity persisted on the replacement prompt. */
+  readonly requestId: SessionRequestId
+  readonly sessionId: SessionId
+  /** Turn number the caller saw as latest; another latest Turn rejects the request. */
+  readonly turn: number
+  readonly action: TurnReplacement
+  readonly clientTimeZone?: string
 }
 
 /** Durable image read request. */

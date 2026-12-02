@@ -76,6 +76,8 @@ export function foldSurfaceProjection(
       },
     }
   }
+  // A rollback removes nodes without adding one and states their price itself.
+  if (event.type === 'turn/rollback') return { deltaTokens: -event.data.shadowedTokenCount, claim: undefined }
   if (!isSurfaceEvent(event)) return { deltaTokens: 0, claim: undefined }
   const message = deriveEventMessage(event)
   const tokens = message === null ? 0 : estimateMessage(message)

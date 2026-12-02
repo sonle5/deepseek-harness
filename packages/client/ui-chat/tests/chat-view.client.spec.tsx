@@ -446,6 +446,7 @@ function makeHarness(
   const loadThrough = vi.fn<(seq: number) => Promise<void>>().mockResolvedValue(undefined)
   // Mutable outline holder: tests swap the value and drive a re-render via set().
   let outlineValue: unknown
+  let latestTurnValue: number | null = null
   const openView = vi.fn<(view: string, focus: string) => void>()
   // In-memory scroll memory matching the apply.ts per-session map contract.
   let savedScroll: ReturnType<ChatViewSlotProps['chatScroll']['read']> = null
@@ -454,6 +455,7 @@ function makeHarness(
     read: () => savedScroll,
   }
   const forkAt = vi.fn()
+  const replaceTurn = vi.fn()
   const openCompaction = vi.fn<(seq: number, signal: AbortSignal) => Promise<string | null>>(async () => null)
   const compactionPreview = createSnapshotStore(true)
   const compaction = { openCompaction, useCompactionPreview: bindSnapshotSelector(compactionPreview) }
@@ -558,7 +560,7 @@ function makeHarness(
     ...allowAllAccess,
     useProjection: (key: string) => {
       const inbox = useTestSession(snapshot => snapshot.testInbox)
-      return key === 'inbox' ? inbox : outlineValue
+      return key === 'inbox' ? inbox : key === 'latestTurn' ? latestTurnValue : outlineValue
     },
     useInput: (() => { throw new Error('unused') }),
     inputActions: {
@@ -592,6 +594,7 @@ function makeHarness(
     loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
     chatScroll,
     forkAt,
+    replaceTurn,
     // Absent-service default; mention tests override with a real resolver.
     fileMentions: () => undefined,
     t,
@@ -619,7 +622,8 @@ function makeHarness(
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
-    chatScroll, forkAt, openCompaction, openModelSettings, toolOwners, fenceCalls, asideRenders,
+    setLatestTurn: (turn: number | null) => { latestTurnValue = turn },
+    chatScroll, forkAt, replaceTurn, openCompaction, openModelSettings, toolOwners, fenceCalls, asideRenders,
     setSettingsNavigation: (available: boolean) => { settingsNavigation.set(available) },
     setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
@@ -3871,6 +3875,61 @@ describe('ChatView', () => {
     expect(buttons[0]!.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(buttons[0]!)
     expect(h.forkAt).not.toHaveBeenCalled()
+  })
+
+  it('offers Edit on the latest prompt and Retry on its reply, gated by the latest Turn and the running state', () => {
+    const h = makeHarness({
+      nodes: [userInTurn(1, 'old question', 1), assistant(2, 'old answer'), userInTurn(4, 'question', 2), assistant(5, 'answer', 2)],
+      turnEnds: new Map([[1, 3], [2, 6]]),
+    })
+    // Without a replaceable latest Turn neither action renders.
+    const absent = render(<h.ChatView {...h.props} />)
+    expect(absent.queryByRole('button', { name: '编辑消息' })).toBeNull()
+    expect(absent.queryByRole('button', { name: '重新生成回复' })).toBeNull()
+    absent.unmount()
+    h.setLatestTurn(2)
+    const view = render(<h.ChatView {...h.props} />)
+    act(() => { h.setSession({ running: true }) })
+    expect(view.queryByRole('button', { name: '编辑消息' })).toBeNull()
+    expect(view.queryByRole('button', { name: '重新生成回复' })).toBeNull()
+    act(() => { h.setSession({ running: false }) })
+    // Only the latest Turn carries the actions; the older Turn keeps copy and branch.
+    expect(view.getAllByRole('button', { name: '编辑消息' })).toHaveLength(1)
+    fireEvent.click(view.getByRole('button', { name: '重新生成回复' }))
+    expect(h.replaceTurn.mock.calls).toEqual([[2, { kind: 'retry' }]])
+
+    fireEvent.click(view.getByRole('button', { name: '编辑消息' }))
+    const editor = view.getByRole('textbox', { name: '编辑消息' })
+    expect((editor as HTMLTextAreaElement).value).toBe('question')
+    fireEvent.click(view.getByRole('button', { name: '取消编辑' }))
+    expect(view.queryByRole('textbox', { name: '编辑消息' })).toBeNull()
+    expect(view.getByText('question')).toBeTruthy()
+
+    fireEvent.click(view.getByRole('button', { name: '编辑消息' }))
+    fireEvent.change(view.getByRole('textbox', { name: '编辑消息' }), { target: { value: '   ' } })
+    const send = view.getByRole('button', { name: '发送编辑后的消息' })
+    expect((send as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.keyDown(view.getByRole('textbox', { name: '编辑消息' }), { key: 'Enter' })
+    expect(h.replaceTurn).toHaveBeenCalledTimes(1)
+    fireEvent.change(view.getByRole('textbox', { name: '编辑消息' }), { target: { value: 'better question' } })
+    fireEvent.click(view.getByRole('button', { name: '发送编辑后的消息' }))
+    expect(h.replaceTurn.mock.calls.at(-1)).toEqual([2, { kind: 'edit', text: 'better question' }])
+    expect(view.queryByRole('textbox', { name: '编辑消息' })).toBeNull()
+
+    // A run that starts while the editor is open closes it.
+    fireEvent.click(view.getByRole('button', { name: '编辑消息' }))
+    act(() => { h.setSession({ running: true }) })
+    expect(view.queryByRole('textbox', { name: '编辑消息' })).toBeNull()
+  })
+
+  it('omits Edit and Retry when the Session access snapshot excludes session/replaceTurn', () => {
+    const h = makeHarness({ nodes: [userInTurn(1, 'question', 1), assistant(2, 'answer')], turnEnds: new Map([[1, 3]]) })
+    h.setLatestTurn(1)
+    Object.assign(h.props, { useAccess: (endpoint: string) => endpoint !== 'session/replaceTurn' })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getAllByRole('button', { name: '复制' }).length).toBeGreaterThan(0)
+    expect(view.queryByRole('button', { name: '编辑消息' })).toBeNull()
+    expect(view.queryByRole('button', { name: '重新生成回复' })).toBeNull()
   })
 
   it('omits the Turn Tail branch action when the Session access snapshot excludes session/fork', () => {

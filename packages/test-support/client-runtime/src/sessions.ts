@@ -144,6 +144,14 @@ export class FixtureSession implements SessionFace {
   }
 
   /**
+   * Fail-loud stub; supply `replaceTurn` on the fixture's session face to exercise it.
+   * @returns never — always throws.
+   */
+  replaceTurn(): never {
+    throw new Error(`test session "${this.sessionId}": replaceTurn is not stubbed — supply it on the fixture's session face`)
+  }
+
+  /**
    * Fail-loud stub; supply `cancel` on the fixture's session face to exercise it.
    * @returns never — always throws.
    */

@@ -107,6 +107,8 @@ export interface TurnLocation {
   readonly start: SessionEvent<'turn/start'> | undefined
   readonly end: SessionEvent<'turn/end'> | undefined
   readonly status: 'open' | 'closed' | 'unknown'
+  /** Present when a loaded `turn/rollback` withdrew this Turn from model history for an edit or retry. */
+  readonly withdrawn?: true
   readonly steps: readonly StepLocation[]
   /** Stable reader for Turn-scoped business values. */
   readonly data: ConversationLocationDataStore<ConversationTurnDataMap>

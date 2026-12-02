@@ -2,6 +2,7 @@
 
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { continuationProjectionDefinition, type ContinuationState } from './continuation.ts'
+import { latestTurnProjectionDefinition, replaceableTurn, type LatestTurnState } from './latest-turn.ts'
 
 import { modelAvailable } from './catalog.ts'
 import { randomUUID } from 'node:crypto'
@@ -51,6 +52,7 @@ import type {
   SessionPromptValue,
   SessionRenameRequest,
   SessionRenameValue,
+  SessionReplaceTurnRequest,
   SessionSelectModelRequest,
   SessionSelectModelValue,
   SessionUpdateQueueRequest,
@@ -97,10 +99,12 @@ export class SessionCommandController {
   }>()
 
   private continuation!: ProjectionHandle<ContinuationState>
+  private latestTurn!: ProjectionHandle<LatestTurnState>
 
-  /** Register complete-history empty-prompt eligibility. @returns when command admission is ready. */
+  /** Register complete-history empty-prompt and latest-Turn eligibility. @returns when command admission is ready. */
   async initialize(): Promise<void> {
     this.continuation = await this.ctx.sessionProjections.register(continuationProjectionDefinition)
+    this.latestTurn = await this.ctx.sessionProjections.register(latestTurnProjectionDefinition)
   }
 
   /**
@@ -454,6 +458,44 @@ export class SessionCommandController {
       return { accepted: true }
     }
     return hasImage ? this.agents.serializeImageAdmission(agent, admit) : admit()
+  }
+
+  /**
+   * Withdraw the latest closed Turn and run its edited or original prompt in its
+   * place. The rollback and the queued prompt commit inside one maintenance
+   * window, so no other Turn starts between them; the queue is never changed.
+   * @param request - Session, expected Turn, and edit or retry action.
+   * @param source - caller metadata recorded on the replacement prompt.
+   * @returns acknowledgement that the Agent accepted the replacement prompt.
+   */
+  async replaceTurn(request: SessionReplaceTurnRequest, source: MessageSource): Promise<SessionPromptValue> {
+    const agent = await this.resolveAgent(request.sessionId)
+    if (this.hasPromptRequest(agent.session, request.requestId)) return { accepted: true }
+    const unavailable = (reason: string): RemoteError<'session/agent-busy'> =>
+      new RemoteError('session/agent-busy', 'the latest turn cannot be replaced', { reason })
+    try {
+      return await agent.runMaintenance(() => {
+        const inbox = agent.inbox
+        if (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0) throw unavailable('PENDING_INPUT')
+        const turn = replaceableTurn(this.latestTurn.stateOf(agent.session))
+        if (turn?.turn !== request.turn) throw unavailable('NOT_LATEST_REPLACEABLE_TURN')
+        const content = request.action.kind === 'retry'
+          ? turn.prompt.content
+          : [{ type: 'text' as const, text: request.action.text }, ...turn.prompt.content.filter(block => block.type !== 'text')]
+        agent.session.append('turn/rollback', {
+          turn: turn.turn,
+          reason: request.action.kind,
+          shadowedRange: { start: turn.start, end: turn.end },
+          shadowedSeqs: turn.nodes.map(node => node.seq),
+          shadowedTokenCount: turn.nodes.reduce((total, node) => total + node.tokens, 0),
+        })
+        agent.followup(createUserMessage({ content, source }))
+        return Promise.resolve({ accepted: true as const })
+      })
+    } catch (error: unknown) {
+      if (remoteErrorOf(error) !== undefined) throw error
+      throw unavailable(String(error))
+    }
   }
 
   /** Recover first input acceptance, including claimed or removed messages, from unseen log entries. */

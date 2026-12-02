@@ -1157,6 +1157,7 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
 
 function isLocationBoundary(type: string): boolean {
   return type === 'turn/start' || type === 'turn/end' || type === 'step/start' || type === 'step/end'
+    || type === 'turn/rollback'
 }
 
 function requireState(

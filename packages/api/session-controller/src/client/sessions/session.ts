@@ -14,6 +14,7 @@ import type { SessionJournalChange } from '../transport.ts'
 import type {
   PromptContentPart,
   QueueAction,
+  TurnReplacement,
   SessionAddress,
   SessionAssistantStreamBaseline,
   SessionProjectionBaseline,
@@ -361,6 +362,22 @@ export class Session implements SessionFace {
     const binary = atob(result.value.data)
     const data = Uint8Array.from(binary, char => char.charCodeAt(0))
     return { ok: true, value: { attachment: result.value.attachment, data } }
+  }
+
+  /** Replace the latest closed Turn; a rejection is shown in the same error strip as a failed send. */
+  async replaceTurn(turn: number, action: TurnReplacement): Promise<RemoteResult<{ accepted: true }>> {
+    this.promptError = null
+    this.lastAgentError = null
+    const result = await this.remote.session.replaceTurn({
+      requestId: randomUUID() as SessionRequestId,
+      sessionId: this.sessionId,
+      turn,
+      action,
+      clientTimeZone: resolvedClientTimeZone(),
+    })
+    if (!result.ok) this.promptError = { op: 'send', error: result.error }
+    this.notifier.markDirty()
+    return result
   }
 
   /** Apply one operation to a still-pending queue occurrence. */

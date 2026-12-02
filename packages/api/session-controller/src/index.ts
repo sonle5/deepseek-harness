@@ -54,6 +54,7 @@ import type {
   SessionEventsPage, SessionPageRequest, SessionEventFrame, SessionObserveEventRequest,
   SessionProjectionFrame, SessionStateRequest, SessionState, SessionWaitRequest, SessionWaitValue,
   SessionPromptRequest,
+  SessionReplaceTurnRequest,
   SessionPromptValue,
   SessionMoveToWorkspaceRequest,
   SessionMoveToWorkspaceValue,
@@ -456,6 +457,29 @@ export class SessionController extends TypertRemoteService {
     if (request.content.length > 0 && !hasPromptContent(request.content)) {
       throw new RemoteError('gateway/bad-request', 'prompt content must include non-whitespace text or an attachment', {})
     }
+    return this.commands.prompt(request, this.promptSource(request, request.content.length === 0 ? 'retry' : 'user'))
+  }
+
+  /**
+   * Replace the latest closed Turn with its edited or original prompt after explicitly resuming its Session.
+   * The Turn stays in the Session log; a `turn/rollback` withdraws it from model history.
+   * @param request - Session identity, expected Turn, and edit or retry action.
+   * @param signal - caller cancellation before admission begins.
+   * @returns acknowledgement that the Agent accepted the replacement prompt.
+   */
+  @Remote('replaceTurn')
+  async replaceTurn(request: SessionReplaceTurnRequest, signal: AbortSignal): Promise<SessionPromptValue> {
+    signal.throwIfAborted()
+    if (request.action.kind === 'edit' && request.action.text.trim().length === 0) {
+      throw new RemoteError('gateway/bad-request', 'edited prompt must include non-whitespace text', {})
+    }
+    return this.commands.replaceTurn(request, this.promptSource(request, 'user'))
+  }
+
+  private promptSource(
+    request: Pick<SessionPromptRequest, 'requestId' | 'clientTimeZone'>,
+    kind: 'user' | 'retry',
+  ): MessageSource {
     const clientTimeZone = request.clientTimeZone === undefined
       ? undefined
       : canonicalClientTimeZone(request.clientTimeZone)
@@ -468,13 +492,12 @@ export class SessionController extends TypertRemoteService {
     }
     // The caller is recorded only when it is not the owner, so owner messages keep their exact source.
     const principal = principalOf(this.ctx.invocation)
-    const source: MessageSource = {
-      kind: request.content.length === 0 ? 'retry' : 'user',
+    return {
+      kind,
       rpcId: request.requestId,
       ...(clientTimeZone === undefined ? {} : { clientTimeZone }),
       ...(principal === undefined ? {} : { principal }),
     }
-    return this.commands.prompt(request, source)
   }
 
   /**

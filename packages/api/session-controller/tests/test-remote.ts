@@ -57,6 +57,7 @@ import type {
   SessionEventsPage,
   SessionPageRequest,
   SessionPromptRequest,
+  SessionReplaceTurnRequest,
   SessionPromptValue,
   SessionRenameRequest,
   SessionRenameValue,
@@ -87,6 +88,7 @@ export interface TestSessionRemote {
   prompt(request: SessionPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPromptValue>>
   attachment(request: SessionAttachmentRequest): Promise<RemoteResult<SessionAttachmentValue>>
   updateQueue(request: SessionUpdateQueueRequest): Promise<RemoteResult<SessionUpdateQueueValue>>
+  replaceTurn(request: SessionReplaceTurnRequest): Promise<RemoteResult<SessionPromptValue>>
   cancel(request: SessionCancelRequest): Promise<RemoteResult<SessionCancelValue>>
   openWorkspacePath(
     request: SessionOpenWorkspacePathRequest,
@@ -397,6 +399,7 @@ export async function createSessionTestRemote(
     ),
     attachment: request => remoteResult(() => direct.attachment(request)),
     updateQueue: request => remoteResult(() => direct.updateQueue(request)),
+    replaceTurn: request => remoteResult(() => direct.replaceTurn(request, new AbortController().signal)),
     cancel: request => remoteResult(() => direct.cancel(request)),
     openWorkspacePath: (request, signal = new AbortController().signal) => remoteResult(
       () => direct.openWorkspacePath(request, signal),

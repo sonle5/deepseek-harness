@@ -6,7 +6,7 @@ import type {} from '@deepseek-ai/dsh-llm-retry/types'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-tool-executor-ptc/client'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
-import type { AssistantChatData, ChatNode, FinalAssistantChatData } from '../contract/chat-nodes.ts'
+import type { AssistantChatData, ChatNode, FinalAssistantChatData, TurnProcessChatData } from '../contract/chat-nodes.ts'
 import {
   isFailedToolResult, isSubagentDelegationTool, sameTurnProcessSpec, type TurnProcessSpec,
 } from '../contract/turn-process.ts'
@@ -210,6 +210,16 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
   }
 }
 
+/** Whether an unanswered published control still matches the State's anchor and counts. */
+function sameOpenControl(data: TurnProcessChatData, state: TurnProcessState): boolean {
+  return data.answerAnchorSeq === null
+    && data.controlAnchorSeq === state.controlAnchorSeq
+    && data.messageCount === state.messageCount
+    && data.toolCallCount === state.toolCallCount
+    && data.subagentCount === state.subagentCount
+    && data.failedToolCallCount === state.failedToolCallCount
+}
+
 function updateProcessState(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
   let current = state
   if (event.type === 'assistant/message'
@@ -303,12 +313,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
     if (previous?.kind === 'turn'
       && previous.key === 'turn-process'
       && current?.kind === 'turn-process'
-      && current.data.answerAnchorSeq === null
-      && current.data.controlAnchorSeq === state.controlAnchorSeq
-      && current.data.messageCount === state.messageCount
-      && current.data.toolCallCount === state.toolCallCount
-      && current.data.subagentCount === state.subagentCount
-      && current.data.failedToolCallCount === state.failedToolCallCount
+      && sameOpenControl(current.data, state)
       && turn.status !== 'closed'
       && latestStep?.status !== 'closed') return previous
     const spec = processSpec(state, turn)
@@ -332,12 +337,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
     const state = context.state
     if (current?.kind === 'turn-process'
       && state !== undefined
-      && current.data.answerAnchorSeq === null
-      && current.data.controlAnchorSeq === state.controlAnchorSeq
-      && current.data.messageCount === state.messageCount
-      && current.data.toolCallCount === state.toolCallCount
-      && current.data.subagentCount === state.subagentCount
-      && current.data.failedToolCallCount === state.failedToolCallCount
+      && sameOpenControl(current.data, state)
       && turn.status !== 'closed'
       && turn.steps.at(-1)?.status !== 'closed'
       && current.location === (context.start?.location ?? context.matches[0]?.location)) return current

@@ -78,6 +78,70 @@ function conversationEvents(): SessionEvent[] {
   ] as SessionEvent[]
 }
 
+/** A stored log whose last activity (a scheduled run's turn end at 5100) is newer than its last human prompt (1200). */
+const activityRebuildEvents = [
+  ...conversationEvents(),
+  { type: 'turn/end', seq: SessionSeq(2), time: 1300, data: { turn: 1, reason: { kind: 'completed' } } },
+  { type: 'turn/start', seq: SessionSeq(3), time: 5000, data: { turn: 2 } },
+  {
+    type: 'user/message', seq: SessionSeq(4), time: 5000,
+    data: createUserMessage({ content: [{ type: 'text', text: 'scheduled' }], source: { kind: 'schedule' } }),
+    surfaceOp: 'append',
+  },
+  { type: 'turn/end', seq: SessionSeq(5), time: 5100, data: { turn: 2, reason: { kind: 'completed' } } },
+] as SessionEvent[]
+
+/**
+ * Cold Sessions served from a projection cache. Ids starting with `legacy-` hold a
+ * checkpoint written before `sessionListActivity`; `current-cache` holds both rows;
+ * `blank-cache` is a blank Session.
+ * @param ids - listed Session ids.
+ * @returns the gateway, persistence and cache spies, and the activity listener.
+ */
+async function activityRebuildFixture(ids: readonly string[]) {
+  const ctx = new Context()
+  await ctx.plugin(SessionStore)
+  await ctx.plugin(SessionProjectionRegistry)
+  const metas = ids.map((id, index) => header(id, 100 * (index + 1)))
+  const inspect = vi.fn(async (id: SessionId, _signal?: AbortSignal) => ({
+    meta: metas.find(meta => meta.id === id)!,
+    inheritedEventCount: SessionLogOffset(0),
+    events: structuredClone(activityRebuildEvents),
+  }))
+  // The read handle reports what `inspect` returned, even when the open's signal aborted meanwhile.
+  const open = async (id: SessionId, _access: SessionAccess, options?: { signal?: AbortSignal }): Promise<SessionHandle> => {
+    const inspection = await inspect(id, options?.signal)
+    return {
+      id, header: inspection.meta, inheritedEventCount: inspection.inheritedEventCount, access: 'read',
+      read: () => Promise.resolve({ eventState: 'detached', events: inspection.events } as const),
+      close: () => Promise.resolve(),
+    } as never
+  }
+  const unprovide = providePersistence(ctx, { list: () => Promise.resolve(metas), inspect, open })
+  const coldSnapshot = vi.fn((meta: SessionHeader, inherited: SessionLogOffset, log: readonly SessionEvent[]) =>
+    ctx.sessionProjections.restore({}, log, SessionLogOffset(0), meta, inherited).snapshot)
+  ctx.provide('sessionProjectionCache', {
+    cachedSnapshot: (meta: SessionHeader) => {
+      if (meta.id === sid('current-cache')) {
+        return { asOfSeq: 2, values: {
+          sessionListMetadata: { blank: false, lastPromptAt: 1200 },
+          sessionListActivity: { lastActivityAt: 1300 },
+        } }
+      }
+      if (meta.id === sid('blank-cache')) {
+        return { asOfSeq: 0, values: { sessionListMetadata: { blank: true, lastPromptAt: null } } }
+      }
+      return { asOfSeq: 1, values: { sessionListMetadata: { blank: false, lastPromptAt: 1200 } } }
+    },
+    cachedPredecessorTitle: () => undefined,
+    coldSnapshot,
+  } as never)
+  const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
+  const activity = vi.fn()
+  ctx.on('api-session/activity', activity)
+  return { ctx, remote, inspect, coldSnapshot, activity, unprovide }
+}
+
 describe('sessions.list cold merge', () => {
   it('preserves listed format status and prefers live readiness without extra persistence reads', async () => {
     const ctx = new Context()
@@ -243,10 +307,83 @@ describe('sessions.list cold merge', () => {
     expect(inspect).not.toHaveBeenCalled()
   })
 
+  it('rebuilds activity for a cold row cached before activity existed, after the listing returns', async () => {
+    const { ctx, remote, inspect, coldSnapshot, activity } = await activityRebuildFixture(['legacy-cache', 'current-cache', 'blank-cache'])
+
+    const response = await remote.list(request({}))
+    if (!response.ok) throw new Error('list failed')
+    const byId = Object.fromEntries(response.value.items.map(item => [item.sessionId, item]))
+    // The listing itself serves cached recency and opens no body.
+    expect(byId['legacy-cache']).toMatchObject({ updatedAt: 1200 })
+    expect(byId['current-cache']).toMatchObject({ updatedAt: 1300 })
+    expect(inspect).not.toHaveBeenCalled()
+
+    await vi.waitFor(() => { expect(activity).toHaveBeenCalled() })
+    // Only the row missing its activity checkpoint is read; its stored log is folded through the cache.
+    expect(inspect.mock.calls.map(([id]) => id)).toEqual([sid('legacy-cache')])
+    expect(coldSnapshot).toHaveBeenCalledOnce()
+    expect(coldSnapshot.mock.calls[0]?.[2]).toHaveLength(activityRebuildEvents.length)
+    expect(activity.mock.calls).toEqual([[sid('legacy-cache'), 5100]])
+
+    // A later listing does not read the same Session again in this process.
+    await remote.list(request({}))
+    await new Promise(resolve => setImmediate(resolve))
+    expect(inspect).toHaveBeenCalledOnce()
+    await ctx.fiber.dispose()
+  })
+
+  it('keeps cached recency when a rebuild fails or the Session attaches during the read', async () => {
+    const { ctx, remote, inspect, coldSnapshot, activity } = await activityRebuildFixture(['legacy-failed', 'legacy-attached'])
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    const read = inspect.getMockImplementation()!
+    inspect.mockImplementation(async (id, signal) => {
+      if (id === sid('legacy-failed')) throw new Error('disk gone')
+      ctx.sessions.create(id, { meta: { cwd: '/proj' } })
+      return read(id, signal)
+    })
+
+    await remote.list(request({}))
+    await vi.waitFor(() => { expect(inspect).toHaveBeenCalledTimes(2) })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('activity rebuild for "legacy-failed" failed'))
+    expect(coldSnapshot).not.toHaveBeenCalled()
+    expect(activity).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
+  it('skips a queued rebuild once persistence leaves', async () => {
+    const { ctx, remote, inspect, unprovide } = await activityRebuildFixture(['legacy-cache'])
+    await remote.list(request({}))
+    unprovide()
+    await new Promise(resolve => setImmediate(resolve))
+    await new Promise(resolve => setImmediate(resolve))
+    expect(inspect).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
+  it.each(['resolves', 'rejects'] as const)('stops a rebuild whose read %s after disposal', async (outcome) => {
+    const { ctx, remote, inspect, coldSnapshot, activity } = await activityRebuildFixture(['legacy-a', 'legacy-b'])
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    const read = inspect.getMockImplementation()!
+    inspect.mockImplementation((id, signal) => new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => {
+        if (outcome === 'rejects') reject(new Error('read aborted', { cause: signal.reason }))
+        // A backend whose read completed as disposal began still returns its events.
+        else resolve(read(id))
+      })
+    }))
+    await remote.list(request({}))
+    await vi.waitFor(() => { expect(inspect).toHaveBeenCalledOnce() })
+    await ctx.fiber.dispose()
+    expect(inspect).toHaveBeenCalledOnce()
+    expect(coldSnapshot).not.toHaveBeenCalled()
+    expect(activity).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('activity rebuild'))
+  })
 })
 
-describe('attached updatedAt tracks human prompts', () => {
-  it('ignores pickup and non-prompt work after the latest human message', async () => {
+describe('attached updatedAt tracks Session activity', () => {
+  it('advances on messages from any source and turn ends, not on pickup or turn starts', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
@@ -271,29 +408,28 @@ describe('attached updatedAt tracks human prompts', () => {
     await ctx.agents.register({ id: resumed.id, session: resumed, status: 'idle', ctx } as Agent)
     const boundary = resumed.snapshotEvents().at(-1)
     expect(boundary?.type).toBe('session/end-seed')
-    expect(boundary?.time).toBeGreaterThan(worked)
+    expect(boundary?.time).toBeGreaterThan(worked + 1)
+    const updatedAt = async (): Promise<number | undefined> => {
+      const listed = await remote.list(request({}))
+      if (!listed.ok) throw new Error('list failed')
+      return listed.value.items.find(item => item.sessionId === 'resumed-untouched')?.updatedAt
+    }
 
-    const listed = await remote.list(request({}))
-    if (!listed.ok) throw new Error('list failed')
-    const summary = listed.value.items.find(item => item.sessionId === 'resumed-untouched')
-    // The resumed log's last human prompt, not its creation time or the later pickup.
-    expect(summary?.updatedAt).toBe(worked)
+    // The resumed log's last turn end, not its creation time or the later pickup.
+    expect(await updatedAt()).toBe(worked + 1)
 
-    // A lifecycle boundary is not a human update.
+    // A turn start is not activity.
     resumed.append('turn/start', { turn: 2 })
-    const afterBoundary = await remote.list(request({}))
-    if (!afterBoundary.ok) throw new Error('list failed')
-    expect(afterBoundary.value.items.find(item => item.sessionId === 'resumed-untouched')?.updatedAt)
-      .toBe(worked)
+    expect(await updatedAt()).toBe(worked + 1)
 
-    const prompt = resumed.append('user/message', createUserMessage({
-      content: [{ type: 'text', text: 'new prompt' }],
-      source: { kind: 'user' },
+    const scheduled = resumed.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'scheduled run' }],
+      source: { kind: 'schedule' },
     }), { surfaceOp: 'append' })
-    const after = await remote.list(request({}))
-    if (!after.ok) throw new Error('list failed')
-    const moved = after.value.items.find(item => item.sessionId === 'resumed-untouched')
-    expect(moved?.updatedAt).toBe(prompt.time)
+    expect(await updatedAt()).toBe(scheduled.time)
+
+    const ended = resumed.append('turn/end', { turn: 2, reason: { kind: 'error', error: { message: 'failed', code: 'UNKNOWN' } } })
+    expect(await updatedAt()).toBe(ended.time)
   })
 })
 

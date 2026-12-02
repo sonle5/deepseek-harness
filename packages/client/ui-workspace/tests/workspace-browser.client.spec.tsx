@@ -278,6 +278,34 @@ describe('WorkspaceBrowser', () => {
     expect(names()).toEqual(['newer', 'older'])
   })
 
+  it('moves a thread advanced only by non-human activity above newer prompts and labels it with that time', () => {
+    vi.useFakeTimers({ now: 10 * 3_600_000 })
+    try {
+      const now = Date.now()
+      localStorage.clear()
+      const preferences = createWorkspaceViewStore().create()
+      preferences.actions.setGroupBy('flat')
+      localStorage.setItem('dsh.workspace.view.v5', JSON.stringify({ ...preferences.getSnapshot(), orderBy: 'updated' }))
+      const rows = () => screen.getAllByRole('treeitem').filter(row => row.getAttribute('aria-expanded') === null)
+      const prompted = [summary('newest-prompt', now - 2 * 3_600_000), summary('older-prompt', now - 3 * 3_600_000)]
+      const b = mount({
+        useSessions: hook(sessionState([...prompted, summary('scheduled', now - 4 * 3_600_000)])),
+        useWorkspaces: hook(workspaceState([])),
+      })
+      expect(rows().map(row => row.querySelector('[class*="title"]')?.textContent))
+        .toEqual(['newest-prompt', 'older-prompt', 'scheduled'])
+
+      // The Session list advanced `updatedAt` for a scheduled run; no prompt was typed.
+      rerender(b, { useSessions: hook(sessionState([...prompted, summary('scheduled', now - 5 * 60_000)])) })
+      expect(rows().map(row => row.querySelector('[class*="title"]')?.textContent))
+        .toEqual(['scheduled', 'newest-prompt', 'older-prompt'])
+      expect(rows()[0]?.textContent).toContain('5分钟')
+      expect(rows()[1]?.textContent).toContain('2小时')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['workspace', 'flat', 'ungrouped'] as const)('starts Manual from the current %s order and forgets discarded layouts', (mode) => {
     localStorage.clear()
     const preferences = createWorkspaceViewStore().create()

@@ -62,6 +62,7 @@ describe('Session-list metadata', () => {
 
     await fiber.dispose()
     expect(ctx.sessionProjections.snapshot(session).values).not.toHaveProperty('sessionListMetadata')
+    expect(ctx.sessionProjections.snapshot(session).values).not.toHaveProperty('sessionListActivity')
   })
 
   it('folds existing live history when the query service starts', async () => {
@@ -71,5 +72,33 @@ describe('Session-list metadata', () => {
     const event = prompt(session)
     await ctx.plugin(TestSessionQueryEngine)
     expect(ctx.sessionQuery.getListMetadata(session)).toEqual({ blank: false, lastPromptAt: event.time })
+  })
+})
+
+describe('Session-list activity', () => {
+  it('advances on every message source and turn end, but not on other events', async () => {
+    const ctx = await setup()
+    await ctx.plugin(TestSessionQueryEngine)
+    const read = (session: Session) => ctx.sessionQuery.getListActivity(session)
+    const session = ctx.sessions.create()
+    const initial = read(session)
+    expect(initial).toEqual({ lastActivityAt: null })
+
+    session.append('turn/start', { turn: 1 })
+    session.append('session/title', { title: 'Task', messageSeqs: [], source: { kind: 'user' } })
+    expect(read(session)).toBe(initial)
+    const scheduled = session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Scheduled follow-up.' }],
+      source: { kind: 'schedule' },
+    }), { surfaceOp: 'append' })
+    const afterSchedule = read(session)
+    expect(afterSchedule).toEqual({ lastActivityAt: scheduled.time })
+    expect(ctx.sessionQuery.getListMetadata(session).lastPromptAt).toBeNull()
+    session.append('turn/start', { turn: 2 })
+    expect(read(session)).toBe(afterSchedule)
+    const ended = session.append('turn/end', { turn: 2, reason: { kind: 'error', error: { message: 'failed', code: 'UNKNOWN' } } })
+    expect(read(session)).toEqual({ lastActivityAt: ended.time })
+    expect(ctx.sessionProjections.snapshot(session).values.sessionListActivity).toEqual(read(session))
+    expect(ctx.sessionProjections.checkpoint(session).sessionListActivity?.ver).toBe(1)
   })
 })

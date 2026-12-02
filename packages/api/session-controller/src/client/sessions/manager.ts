@@ -12,6 +12,7 @@ import type {
   SessionSummary,
 } from '../../types.ts'
 import { mergeOrderedBaseline } from '../ordered-baseline.ts'
+import { sessionListUpdatedAt } from '../../list-activity.ts'
 import { isRemoteFailure } from '@deepseek-ai/dsh-api-gateway/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
@@ -712,9 +713,9 @@ export class SessionManager {
   }
 
   /**
-   * Advance Session-list activity from one user-authored durable message.
+   * Advance Session-list activity from one durable activity event.
    * @param sessionId - Session whose activity changed.
-   * @param updatedAt - durable message timestamp.
+   * @param updatedAt - durable event timestamp.
    */
   handleSessionActivity(sessionId: SessionId, updatedAt: number): void {
     this.recordMutation({ kind: 'activity', sessionId, updatedAt })
@@ -763,7 +764,7 @@ export class SessionManager {
         ...summary,
         // Cached list hints can precede a history opening or control update.
         blank: this.effectiveBlank(summary) && metadata?.blank !== false,
-        updatedAt: Math.max(summary.updatedAt, metadata?.lastPromptAt ?? 0),
+        updatedAt: sessionListUpdatedAt(summary.updatedAt, projectionValues),
         ...(typeof title === 'string' && title !== '' ? { title } : {}),
         ...(projectionValues === undefined ? {} : { projectionValues }),
       }

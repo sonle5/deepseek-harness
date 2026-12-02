@@ -216,7 +216,7 @@ The projection baseline and a tail page's log cut are produced independently. Th
 
 Session added, removed, activity, running status, and Agent error without a turn position do not enter the stateful control stream; they are `ctx.remote.$on` notifications that are either repairable from a list baseline or need no replay.
 
-Session-list `updatedAt` is `max(header.createdAt, sessionListMetadata.lastPromptAt)`. Only a user-originated `user/message` updates `lastPromptAt`; it can be recovered from a cold projection and does not depend on whether a browser follows that Session.
+Session-list `updatedAt` is `max(header.createdAt, sessionListMetadata.lastPromptAt, sessionListActivity.lastActivityAt)`. Every `user/message`, whatever its source, and every `turn/end` updates `lastActivityAt`, matching Codex Desktop, where automation runs and finished turns move a thread up. Both values can be recovered from a cold projection and do not depend on whether a browser follows that Session.
 
 ### Workspace Controller
 
@@ -331,7 +331,7 @@ API Proxy carries only independent business APIs it owns. Session, Workspace, Re
 
 **Retain API Proxy's Host mux.** This keeps the handwritten union, schema, response envelope, and second stream lifecycle, and prevents Session and Workspace Controllers from owning their data protocols independently.
 
-**Update Session list time from aggregate `session/event`.** List correctness would depend on which Sessions a browser consumes and would mistake arbitrary plugin events for user activity. The durable `lastPromptAt` projection expresses the ordering fact directly.
+**Update Session list time from aggregate `session/event`.** List correctness would depend on which Sessions a browser consumes and would mistake arbitrary plugin events for user activity. The durable `lastPromptAt` and `lastActivityAt` projections express the ordering fact directly.
 
 ## Verification
 

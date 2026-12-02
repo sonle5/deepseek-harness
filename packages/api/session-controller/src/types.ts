@@ -691,10 +691,11 @@ declare module '@deepseek-ai/cordis' {
      */
     'api-session/status'(sessionId: SessionId, running: boolean): void
     /**
-     * One user-authored durable message advanced Session list activity.
+     * Session list activity advanced: one durable `user/message` from any source or one `turn/end`
+     * was appended, or a cold Session's activity was rebuilt from its stored log.
      * @mode emit
      * @param sessionId - addressed Session identity.
-     * @param updatedAt - durable message time used for list ordering.
+     * @param updatedAt - durable list time used for ordering and the row's time label.
      */
     'api-session/activity'(sessionId: SessionId, updatedAt: number): void
     /**

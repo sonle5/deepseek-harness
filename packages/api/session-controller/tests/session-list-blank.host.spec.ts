@@ -176,7 +176,7 @@ describe('resumed Session summaries', () => {
     expect(listed?.blank).toBe(false)
   })
 
-  it('publish a resumed conversation with its last prompt time from the first frame', async () => {
+  it('publish a resumed conversation with its last activity time from the first frame', async () => {
     const { ctx, remote, cwd } = await resumeHarness()
     const id = 'session-resumed-recency' as SessionId
     const promptAt = Date.now() + 60_000
@@ -194,10 +194,10 @@ describe('resumed Session summaries', () => {
     const { added, listed } = await resumeAndObserve(ctx, remote, id)
 
     expect(added.length).toBeGreaterThan(0)
-    expect(added.map(summary => [summary.updatedAt, summary.blank])).toEqual(added.map(() => [promptAt, false]))
+    expect(added.map(summary => [summary.updatedAt, summary.blank])).toEqual(added.map(() => [promptAt + 1, false]))
     expect(Object.keys(added[0]?.projections?.values ?? {})).toContain('sessionListMetadata')
     expect(Object.keys(added[0]?.projections?.values ?? {})).toEqual(expect.arrayContaining([...ctx.sessionProjections.summaryKeys()]))
-    expect(listed?.updatedAt).toBe(promptAt)
+    expect(listed?.updatedAt).toBe(promptAt + 1)
     expect(listed?.blank).toBe(false)
   })
 })

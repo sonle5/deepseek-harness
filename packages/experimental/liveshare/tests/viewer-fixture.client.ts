@@ -2471,7 +2471,7 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
     emitFollow(id, { type: 'event', event })
     // Host eager-drive parallel: a unit-advancing event pushes its finished value.
     for (const frame of projectionFramesOf(id, log, event)) emitControl(frame)
-    if (event.type === 'user/message' && event.data.source.kind === 'user') {
+    if (event.type === 'user/message' || event.type === 'turn/end') {
       const summary = summaryOf(id)
       if (summary !== undefined) summary.updatedAt = event.time
       emitRemote('api-session/activity', [id, event.time])

@@ -24,6 +24,8 @@ declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
     /** Persisted facts used to summarize a Session without activating it. */
     sessionListMetadata: SessionListMetadata
+    /** Persisted activity time that orders a Session list without activating it. */
+    sessionListActivity: SessionListActivity
   }
 }
 
@@ -33,6 +35,15 @@ export interface SessionListMetadata {
   readonly blank: boolean
   /** Latest human-authored prompt time in the folded prefix. */
   readonly lastPromptAt: number | null
+}
+
+/** Persisted activity time used to order a Session list. */
+export interface SessionListActivity {
+  /**
+   * Time of the latest `user/message` from any source or `turn/end` for any
+   * reason in the folded prefix.
+   */
+  readonly lastActivityAt: number | null
 }
 
 /** Whether an event is current model context, replaced context, or raw-log-only. */

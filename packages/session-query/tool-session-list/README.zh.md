@@ -49,7 +49,7 @@ kind: "package-reference"
 
 `list_workspace` 保留注册表顺序，并包含没有会话的工作区。`list_session` 从不返回 subagent 会话。它默认包含未归档会话；没有指定 `workspace_id` 时，也包含不属于任何 Workspace 的会话。显式选择 Workspace 时使用已记录的成员关系，而非相同的工作目录。归档筛选匹配每个 Session 自身的 ID。
 
-会话按 `updated_at` 降序排列，时间相同则按 Session ID 升序排列。活动时间取创建时间与最近人工提示词时间的较晚值；助手活动和标题变化不会推进它。标题来自实时投影或持久化投影元数据。标题不可用时为 `null`，活动元数据不可用时回退到创建时间。时间戳使用 ISO 8601 字符串。置顶顺序和侧边栏手动顺序不影响结果。
+会话按 `updated_at` 降序排列，时间相同则按 Session ID 升序排列。活动时间取创建时间、最近人工提示词时间与最近活动时间中的最晚值；最近活动是任意来源的消息（包括定时、goal、SDK 与 webhook 消息）或已完成、失败或取消的 turn。助手流式输出和标题变化不会推进它。标题来自实时投影或持久化投影元数据。标题不可用时为 `null`，活动元数据不可用时回退到创建时间。时间戳使用 ISO 8601 字符串。置顶顺序和侧边栏手动顺序不影响结果。
 
 指定 `workspace_id` 时，调用从 Workspace 注册表索引读取成员 header，不做持久化 I/O，因此工作量随成员数增长。不指定 `workspace_id` 时，先枚举所有已存储和 live Session 的 header。随后的筛选、元数据读取和排序同步执行。调用不承诺在这段工作中及时处理新收到的取消请求，也不承诺所有 Session 共享同一个快照。
 
@@ -65,7 +65,7 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-选定 Workspace 时读取 `Workspace.getSessionHeaders()`；不指定范围时使用现有的仅 header 查询列表。两者都把 header 与投影元数据结合。实时条目通过 `ctx.sessionQuery.getListMetadata` 读取空白状态与提示词活动时间，与 Session API 读取同一个投影。标题投影仍由 `dsh-session-title` 拥有。冷条目读取投影缓存，不打开底层日志，缓存未命中时也一样。不需要 Session 控制器，也不会激活 agent。
+选定 Workspace 时读取 `Workspace.getSessionHeaders()`；不指定范围时使用现有的仅 header 查询列表。两者都把 header 与投影元数据结合。实时条目通过 `ctx.sessionQuery.getListMetadata` 与 `ctx.sessionQuery.getListActivity` 读取提示词时间与活动时间，与 Session API 读取相同的投影。标题投影仍由 `dsh-session-title` 拥有。冷条目读取投影缓存，不打开底层日志，缓存未命中时也一样。不需要 Session 控制器，也不会激活 agent。
 
 | 文件 | 职责 |
 |---|---|

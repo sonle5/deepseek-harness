@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS arm64 runners were unavailable for the after job; before was captured on arm64 in run 46669148901.
-        label: [after]
+        # macOS arm64 runners were unavailable; both captures run on the same Intel runner type for a matching viewport.
+        label: [before]
     runs-on: macos-15-intel
     timeout-minutes: 150
     steps:

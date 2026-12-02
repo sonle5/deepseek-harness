@@ -17,7 +17,7 @@ import { orderedVisibleChatNodes } from '../src/client/conversation-nodes/chat-s
 import { ChatTurnProcessProjector } from '../src/client/conversation-nodes/turn-process-presentation.ts'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
 import {
-  isSubagentDelegationTool, sameTurnProcessSpec,
+  isFailedToolResult, isSubagentDelegationTool, sameTurnProcessSpec,
   type TurnProcessSpec,
 } from '../src/client/contract/turn-process.ts'
 import { isAtOrOutside, type ChatGroupTree } from '../src/client/contract/group-tree.ts'
@@ -297,7 +297,7 @@ function settledNode(
         key: `fixture:tool:${node.callId}`,
         kind: 'tool-call',
         data: { root: node },
-        groupTree: node.isError && node.error?.code !== 'interrupted' ? 'turn' : undefined,
+        groupTree: isFailedToolResult(node.isError, node.error?.code) ? 'turn' : undefined,
       }
     case 'model-retry':
       return { ...base, key: 'fixture:model-retry', kind: 'model-retry', data: { attempts: [node], current: node } }
@@ -469,7 +469,7 @@ export function chatSnapshotFixture(input: {
         const name = toolCallName(call)
         return name !== null && isSubagentDelegationTool(name)
       }).length,
-      failedToolCallCount: toolCalls.filter(call => 'kind' in call && call.isError).length,
+      failedToolCallCount: toolCalls.filter(call => 'kind' in call && isFailedToolResult(call.isError, call.error?.code)).length,
     }
     const previousSpec = dataStore.get('turn-process')
     const spec = previousSpec !== undefined && sameTurnProcessSpec(previousSpec, candidate)

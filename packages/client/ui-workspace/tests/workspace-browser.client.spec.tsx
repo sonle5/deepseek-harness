@@ -946,6 +946,20 @@ describe('WorkspaceBrowser', () => {
       expect(outside).toEqual(['section:1', 'workspace:alpha'])
     })
 
+    it('adds a row inside a custom section to the multi-selection with Cmd-click', () => {
+      const b = mount({
+        useSessions: hook(sessionState([summary('one', 3), summary('two', 2)])),
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two'])])),
+      })
+      act(() => { b.store.actions.createSection('Focus', 'session:one') })
+      const row = document.querySelector<HTMLElement>('[data-row-key="session:one"]')!
+      expect(row.closest('[role="tree"]')?.getAttribute('aria-multiselectable')).toBe('true')
+      fireEvent.click(row, { metaKey: true })
+      expect(b.selection.getSnapshot().ids).toEqual(['one'])
+      expect(row.getAttribute('aria-selected')).toBe('true')
+      expect(b.props.open).not.toHaveBeenCalled()
+    })
+
     it('renames and deletes a section through its dialog, returning members to their default place', () => {
       const b = mount({
         useSessions: hook(sessionState([summary('one', 3)])),
@@ -2811,6 +2825,18 @@ describe('WorkspaceBrowser', () => {
       // Registry order: most recently pinned first.
       expect(titles(section)).toEqual(['two', 'loose', 'one'])
       expect(titles(sessionsList())).toEqual(['three'])
+    })
+
+    it('selects pinned rows with Cmd- and Shift-click over the Pinned order', () => {
+      const b = pinnedMount()
+      expect(within(pinnedSection()).getByRole('tree', { name: '置顶' }).getAttribute('aria-multiselectable')).toBe('true')
+      fireEvent.click(pinnedRow('two'), { metaKey: true })
+      expect(b.props.selectSession).toHaveBeenLastCalledWith(sid('two'), 'toggle', ['two', 'loose', 'one'], undefined)
+      fireEvent.click(pinnedRow('one'), { shiftKey: true })
+      expect(b.selection.getSnapshot().ids).toEqual(['two', 'loose', 'one'])
+      expect(['two', 'loose', 'one'].map(title => pinnedRow(title).getAttribute('aria-selected')))
+        .toEqual(['true', 'true', 'true'])
+      expect(b.props.open).not.toHaveBeenCalled()
     })
 
     it('keeps status and update time on pinned rows', () => {

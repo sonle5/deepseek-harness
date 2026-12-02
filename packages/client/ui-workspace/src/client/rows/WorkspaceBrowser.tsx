@@ -1016,7 +1016,7 @@ function DraggableSessionRows({
 function FlatList({
   list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, usePanelInfo, setSessionOrder, workspaceReady,
   animationResetKey, t, sections, hiddenSessionIds, moveToSection, selectedSessionIds, selectSession, ...rowProps
-}: ListRowProps & Pick<
+}: Omit<ListRowProps, 'onSelect'> & Pick<
   SessionTreeProps,
   | 'useSessionStatus'
   | 'usePanelInfo'

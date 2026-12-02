@@ -1289,6 +1289,8 @@ it('moves Sessions and Workspaces between sections from their menus and edits a 
   await pending.ready
   await fiber.dispose()
   expect(pending.source.getSnapshot()).toEqual([])
+})
+
 describe('multi-selection archive', () => {
   async function selectionBench() {
     const b = await bench()
@@ -1441,7 +1443,7 @@ it('offers Archive chats for a project with archivable sessions and archives the
   const menu = b.ctx.contextMenus.resolve(target)
   await menu.ready
   expect(menu.source.getSnapshot().map(item => item.id)).toEqual([
-    'workspace.rename/rename', 'workspace.archive-sessions/archive-sessions', 'workspace.delete/delete',
+    'workspace.rename/rename', 'workspace.archive-sessions/archive-sessions', 'workspace.section/move', 'workspace.delete/delete',
   ])
   expect(menu.source.getSnapshot()[1]).toMatchObject({ label: '归档对话' })
   menu.select('workspace.archive-sessions/archive-sessions')

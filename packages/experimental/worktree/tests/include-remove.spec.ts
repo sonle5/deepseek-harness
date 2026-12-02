@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readlink, rm, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { contents, git, harness, repository, testAgent } from './harness.ts'
@@ -100,7 +100,7 @@ describe('removing the worktree a Session created', () => {
     const agent = testAgent(ctx, root)
     const outer = await ctx.worktrees.create(agent, { name: 'outer' })
     const inner = await ctx.worktrees.create(agent, { name: 'inner' })
-    expect(inner.path.startsWith(`${outer.path}/`)).toBe(true)
+    expect(inner.path.startsWith(`${outer.path}${sep}`)).toBe(true)
 
     await expect(ctx.worktrees.remove(agent)).resolves.toEqual(inner)
     expect(ctx.workingDirectory.get(agent.session)).toBe(outer.path)

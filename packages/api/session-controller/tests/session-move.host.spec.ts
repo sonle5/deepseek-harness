@@ -41,6 +41,7 @@ interface Fixture {
   readonly targetStatus?: 'ok' | 'missing-dir'
   readonly busy?: boolean
   readonly move?: () => Promise<void>
+  readonly undo?: () => Promise<void>
   readonly set?: (path: string) => Promise<string>
   readonly workingDirectory?: boolean
 }
@@ -55,10 +56,15 @@ async function fixture(options: Fixture = {}) {
     order.push(`move:${sessionId}:${workspaceId}`)
     await options.move?.()
   })
+  const undoMoveSession = vi.fn(async (sessionId: SessionId) => {
+    order.push(`undo:${sessionId}`)
+    await options.undo?.()
+  })
   const workspace = { id: TARGET, path: '/target', status: () => Promise.resolve(options.targetStatus ?? 'ok') }
   ctx.provide('workspaceRegistry', {
     get: (id: WorkspaceId) => id === TARGET ? workspace : undefined,
     moveSession,
+    undoMoveSession,
   } as never)
   const set = vi.fn(async (agent: Agent, path: string, signal: AbortSignal) => {
     expect(signal).toBeInstanceOf(AbortSignal)
@@ -66,6 +72,7 @@ async function fixture(options: Fixture = {}) {
     return await (options.set ?? (value => Promise.resolve(value)))(path)
   })
   if (options.workingDirectory !== false) ctx.provide('workingDirectory', { set } as never)
+  const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
   const session = ctx.sessions.create(SESSION, { meta: { cwd: '/source' } })
   const runMaintenance = vi.fn(<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     if (options.busy === true) throw new Error('agent already has active work')
@@ -74,7 +81,7 @@ async function fixture(options: Fixture = {}) {
   })
   await ctx.agents.register({ id: session.id, session, status: options.status ?? 'idle', ctx, runMaintenance } as never)
   const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
-  return { remote, moveSession, set, runMaintenance, order }
+  return { remote, moveSession, undoMoveSession, set, runMaintenance, order, warn }
 }
 
 describe('sessions.moveToWorkspace', () => {
@@ -121,6 +128,7 @@ describe('sessions.moveToWorkspace', () => {
       ok: false, error: { code: 'session/move-unavailable', details: { reason: 'running' } },
     })
     expect(active.set).not.toHaveBeenCalled()
+    expect(active.undoMoveSession).not.toHaveBeenCalled()
 
     const vanished = await fixture({
       set: () => Promise.reject(new WorkingDirectoryError('gone', 'WORKING_DIRECTORY_NOT_FOUND')),
@@ -128,6 +136,20 @@ describe('sessions.moveToWorkspace', () => {
     expect(await vanished.remote.moveToWorkspace({ sessionId: SESSION, workspaceId: TARGET })).toMatchObject({
       ok: false, error: { code: 'session/move-unavailable', details: { reason: 'missing-directory' } },
     })
+    // The directory change runs after the registry move, so a refusal returns that grouping.
+    expect(vanished.order).toEqual(['maintenance', `move:${SESSION}:${TARGET}`, `set:${SESSION}:/target`, `undo:${SESSION}`])
+    expect(vanished.warn).not.toHaveBeenCalled()
+  })
+
+  it('reports the directory failure and logs a regrouping that could not be undone', async () => {
+    const stuck = await fixture({
+      set: () => Promise.reject(new WorkingDirectoryError('gone', 'WORKING_DIRECTORY_NOT_FOUND')),
+      undo: () => Promise.reject(new Error('registry closed')),
+    })
+    expect(await stuck.remote.moveToWorkspace({ sessionId: SESSION, workspaceId: TARGET })).toMatchObject({
+      ok: false, error: { code: 'session/move-unavailable', details: { reason: 'missing-directory' } },
+    })
+    expect(stuck.warn).toHaveBeenCalledWith(expect.stringContaining(`session "${SESSION}" stayed grouped`) as string)
   })
 
   it('reports other failures, and a missing working-directory service, as internal errors', async () => {

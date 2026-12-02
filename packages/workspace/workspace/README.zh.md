@@ -105,7 +105,7 @@ Workspace 注册不意味着拥有其目录。未来的破坏性文件系统操�
 
 归档准入是本包声明并派发的两个宿主事件之上的能力接缝：`workspace/session-activity`（waterfall）向已组合的提供方询问某会话还有什么在跑，`workspace/session-stop`（parallel）请它们停止这些工作。`archiveSession(sessionId)` 只询问一次活动 waterfall，对非空答案以 `WorkspaceActiveSessionError` 拒绝，其 `activity` 按族列出各项——键由各提供方自己合并进本包留空的 `SessionActivityKindMap`；`archiveSession(sessionId, { stopActivity: true })` 跳过活动检查，先写入归档，再派发停止事件，因此持久化的归档集合已经拦住停止所引发的每一次唤醒；提供方抛错只记日志，归档保留。调用在每个提供方的停止请求都已发出后返回，被停止的工作自行收敛。两种询问都在存在性检查之后进行，对已归档 id 从不发生。随附的提供方是 Agent 注册表（运行中的回合）、任务注册表接缝（所属任务）、Subagent runtime（运行中的子孙）与 Schedule 插件（活跃提醒）；没有提供方的组合可自由归档。
 
-`moveSession(sessionId, workspaceId)` 在存在性检查之后询问同一个活动 waterfall，回答非空时以 `WorkspaceActiveSessionError` 拒绝；未知目标以 `WorkspaceUnknownError` 拒绝，目标已持有该会话时不写盘即完成。它在重新归组前把目标目录记为该会话的迁移目录，因此成员资格校验与 `relocatedPath(sessionId)` 读取目标目录，而不可变 header 保留原始 `cwd`。
+`moveSession(sessionId, workspaceId)` 在存在性检查之后询问同一个活动 waterfall，回答非空时以 `WorkspaceActiveSessionError` 拒绝；未知目标以 `WorkspaceUnknownError` 拒绝，目标已持有该会话时不写盘即完成。它在重新归组前把目标目录记为该会话的迁移目录，因此成员资格校验与 `relocatedPath(sessionId)` 读取目标目录，而不可变 header 保留原始 `cwd`。`undoMoveSession(sessionId)` 是它的反向操作，用于调用方自己的后续工作失败时：清除迁移记录，把会话从除其 header cwd 所属工作区之外的所有工作区解绑，并置于该工作区最前。
 
 `workspace/session-archived` 在归档持久化并发出停止请求后，接纳可选的后续工作。它在注册表的写队列内派发，因此监听器只登记工作并返回；工作本身及其所需的无界 I/O 在之后执行。提供方负责取消、失败报告和释放；准入失败会记录日志，但不撤销归档。`workspace/session-unarchiving` 让提供方在移除归档标记前取消或结束后续工作。注册表不包含 Git 清理策略。
 

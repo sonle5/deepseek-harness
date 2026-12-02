@@ -141,7 +141,7 @@ The controller's [transport types](../../packages/api/workspace-controller/src/t
 
 ## Session moves
 
-`moveSession(sessionId, workspaceId)` moves a Session's account to another Workspace. It rejects an unknown target with `WorkspaceUnknownError` and an unknown Session with `WorkspaceUnknownSessionError`, resolves without writing when the target already holds the Session, and otherwise asks the [archive admission](#archive-admission) waterfall and rejects a non-empty answer with `WorkspaceActiveSessionError`. It then records the target's canonical path in the global `relocatedSessions` map, detaches the Session from every other Workspace, and prepends it to the target. The header cwd stays immutable; membership validation, and `relocatedPath(sessionId)` for a fork's starting directory, read the relocated path. The Session Controller's `session.moveToWorkspace` composes this move with a logged working-directory change inside one Agent maintenance task ([reference](../../packages/api/session-controller/README.md)).
+`moveSession(sessionId, workspaceId)` moves a Session's account to another Workspace. It rejects an unknown target with `WorkspaceUnknownError` and an unknown Session with `WorkspaceUnknownSessionError`, resolves without writing when the target already holds the Session, and otherwise asks the [archive admission](#archive-admission) waterfall and rejects a non-empty answer with `WorkspaceActiveSessionError`. It then records the target's canonical path in the global `relocatedSessions` map, detaches the Session from every other Workspace, and prepends it to the target. The header cwd stays immutable; membership validation, and `relocatedPath(sessionId)` for a fork's starting directory, read the relocated path. `undoMoveSession(sessionId)` forgets a relocation after a caller's own follow-up work failed, and returns the Session to the Workspace accounting its header cwd. The Session Controller's `session.moveToWorkspace` composes this move with a logged working-directory change inside one Agent maintenance task ([reference](../../packages/api/session-controller/README.md)).
 
 ## Archive admission
 
@@ -653,6 +653,17 @@ pinSession(sessionId: SessionId): Promise<void>
  * @returns resolution after durability.
  */
 unpinSession(sessionId: SessionId): Promise<void>
+
+/**
+ * Undo one {@link moveSession} that was not followed by the directory
+ * change it announced: forget the relocated path and return the session to
+ * the Workspace that carried its header cwd. A session without a recorded
+ * relocation, or whose header cwd no longer has a Workspace, only forgets
+ * the relocation.
+ * @param sessionId - The session to return.
+ * @returns resolution after durability.
+ */
+undoMoveSession(sessionId: SessionId): Promise<void>
 
 /**
  * The Workspace path a session was moved to with {@link moveSession}.

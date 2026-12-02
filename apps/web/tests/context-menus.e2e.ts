@@ -76,7 +76,7 @@ describe.each(['MacIntel', 'Win32', 'Linux x86_64'])('web context menus on %s', 
     await menu.getByRole('menuitem', { name: /Copy.*[Ii][Dd]/ }).waitFor()
     const names = await menuLabels(menu)
     expect(names.slice(0, 7)).toEqual([
-      'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Move to section', 'Move to project', 'Copy Session ID',
+      'Pin session', 'Rename', 'Mark as unread', 'Fork session', 'Move to project', 'Move to section', 'Copy Session ID',
     ])
     expect(names).not.toContain('Open in')
     expect(names.at(-1)).toBe('Archive session')

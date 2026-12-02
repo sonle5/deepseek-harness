@@ -253,7 +253,18 @@ export class SessionCommandController {
     try {
       moved = agent.runMaintenance(async (signal) => {
         await this.ctx.workspaceRegistry.moveSession(sessionId, workspaceId)
-        return await workingDirectory.set(agent, workspace.path, signal)
+        try {
+          return await workingDirectory.set(agent, workspace.path, signal)
+        } catch (error: unknown) {
+          // A failed directory change returns the grouping it already wrote, so a refusal leaves no durable move.
+          try {
+            await this.ctx.workspaceRegistry.undoMoveSession(sessionId)
+          } catch (undo: unknown) {
+            // The directory failure is the reported outcome; the grouping left behind is logged rather than hidden.
+            this.ctx.logger.warn(`session "${sessionId}" stayed grouped after its working directory change failed: ${String(undo)}`)
+          }
+          throw error
+        }
       })
     } catch (error: unknown) {
       // Turn-driving or another maintenance task owns the Agent.

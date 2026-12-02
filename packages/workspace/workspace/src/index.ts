@@ -510,6 +510,32 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * Undo one {@link moveSession} that was not followed by the directory
+   * change it announced: forget the relocated path and return the session to
+   * the Workspace that carried its header cwd. A session without a recorded
+   * relocation, or whose header cwd no longer has a Workspace, only forgets
+   * the relocation.
+   * @param sessionId - The session to return.
+   * @returns resolution after durability.
+   */
+  undoMoveSession(sessionId: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      const state = this.requireState()
+      if (!(sessionId in state.relocatedSessions)) return
+      const { [sessionId]: _moved, ...relocatedSessions } = state.relocatedSessions
+      await this.setState({ ...state, relocatedSessions })
+      const cwd = (await this.readSessionHeader(sessionId)).cwd
+      if (cwd === undefined) return
+      this.host.rememberSessionPath(sessionId, cwd)
+      const origin = await this.resolveByPath(cwd)
+      for (const entity of this.entities.values()) {
+        if (entity !== origin) await entity.detachSession(sessionId)
+      }
+      if (origin !== undefined) await origin.attachSession(sessionId)
+    })
+  }
+
+  /**
    * The Workspace path a session was moved to with {@link moveSession}.
    * @param sessionId - The session to look up.
    * @returns the recorded canonical directory, or undefined when the session never moved.

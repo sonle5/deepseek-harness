@@ -203,4 +203,5 @@ it('lists the other Workspaces as move targets and explains why a running Sessio
   b.access('session/moveToWorkspace').set(true)
   b.list.set({ ...b.list.getSnapshot(), archivedSessionIds: [b.target.value.sessionId] })
   expect(move()).toBeUndefined()
+})
 

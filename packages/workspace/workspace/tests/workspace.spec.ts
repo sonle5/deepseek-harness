@@ -1681,4 +1681,25 @@ describe('session move between Workspaces', () => {
     expect(target.sessionIds).toEqual([])
     expect(storedState(result.pool).relocatedSessions).toEqual({})
   })
+
+  it('returns a moved session to its header cwd Workspace, and forgets the relocation', async () => {
+    const from = await makeDir('undo-from')
+    const to = await makeDir('undo-to')
+    const result = await harness({ sessions: [header('s1', from, 100)] })
+    const source = result.registry.list()[0]!
+    const target = await result.registry.create(to)
+    const s1 = brandString<SessionId>('s1')
+    result.changes.length = 0
+
+    await result.registry.undoMoveSession(s1)
+    expect(result.registry.get(source.id)!.sessionIds).toEqual(['s1'])
+    expect(result.changes).toEqual([])
+
+    await result.registry.moveSession(s1, target.id)
+    await result.registry.undoMoveSession(s1)
+    expect(target.sessionIds).toEqual([])
+    expect(result.registry.get(source.id)!.sessionIds).toEqual(['s1'])
+    expect(result.registry.relocatedPath(s1)).toBeUndefined()
+    expect(storedState(result.pool).relocatedSessions).toEqual({})
+  })
 })

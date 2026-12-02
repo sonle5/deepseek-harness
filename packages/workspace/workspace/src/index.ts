@@ -41,33 +41,34 @@ export function WorkspaceId(id: string): WorkspaceId {
 }
 
 /**
- * An archiveSession or pinSession request named a session neither live nor in
- * session persistence — a definite miss only; storage faults propagate as
- * themselves.
+ * An archiveSession, pinSession, or moveSession request named a session
+ * neither live nor in session persistence — a definite miss only; storage
+ * faults propagate as themselves.
  */
 export class WorkspaceUnknownSessionError extends Error {
   /**
    * @param sessionId - The unknown session id.
    * @param verb - The registry operation that named the session.
    */
-  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin') {
+  constructor(readonly sessionId: SessionId, verb: 'archive' | 'pin' | 'move') {
     super(`cannot ${verb} session '${sessionId}': live sessions and session persistence hold no such session`)
     this.name = 'WorkspaceUnknownSessionError'
   }
 }
 
 /**
- * An archiveSession request named a session that at least one
+ * An archiveSession or moveSession request named a session that at least one
  * `workspace/session-activity` listener reported active. Nothing was written;
- * `activity` names what must stop before the session can be archived.
+ * `activity` names what must stop before the session can be archived or moved.
  */
 export class WorkspaceActiveSessionError extends Error {
   /**
    * @param sessionId - The active session id.
    * @param activity - The reported activity, in listener order.
+   * @param verb - The registry operation that was refused.
    */
-  constructor(readonly sessionId: SessionId, readonly activity: readonly SessionActivity[]) {
-    super(`cannot archive session '${sessionId}': the session is active (${activity.map(entry => entry.kind).join(', ')})`)
+  constructor(readonly sessionId: SessionId, readonly activity: readonly SessionActivity[], verb: 'archive' | 'move' = 'archive') {
+    super(`cannot ${verb} session '${sessionId}': the session is active (${activity.map(entry => entry.kind).join(', ')})`)
     this.name = 'WorkspaceActiveSessionError'
   }
 }
@@ -80,6 +81,17 @@ export class WorkspaceArchivedSessionPinError extends Error {
   constructor(readonly sessionId: SessionId) {
     super(`cannot pin session '${sessionId}': the session is archived`)
     this.name = 'WorkspaceArchivedSessionPinError'
+  }
+}
+
+/** A moveSession request named a Workspace absent from the registry. */
+export class WorkspaceUnknownError extends Error {
+  /**
+   * @param workspaceId - The unknown target Workspace id.
+   */
+  constructor(readonly workspaceId: WorkspaceId) {
+    super(`cannot move a session to unknown workspace '${workspaceId}'`)
+    this.name = 'WorkspaceUnknownError'
   }
 }
 
@@ -201,6 +213,7 @@ export class WorkspaceRegistry extends Service {
     table: () => this.requireTable(),
     candidateMatches: (id, path) => this.sessionPaths.get(id) === path || this.missingSessionPaths.has(id),
     readSessionHeader: id => this.readSessionHeader(id),
+    sessionDirectory: header => this.sessionDirectory(header),
     sessionHeader: (id) => {
       const header = this.headers.get(id)
       /* v8 ignore next 3 -- every path that admits a candidate indexes its header first. */
@@ -497,6 +510,54 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * The Workspace path a session was moved to with {@link moveSession}.
+   * @param sessionId - The session to look up.
+   * @returns the recorded canonical directory, or undefined when the session never moved.
+   */
+  relocatedPath(sessionId: SessionId): string | undefined {
+    return this.requireState().relocatedSessions[sessionId]
+  }
+
+  /**
+   * Move one session's membership to another Workspace and record that
+   * Workspace's path as the session's directory, which membership validates
+   * from then on in place of the immutable header cwd. Like
+   * {@link archiveSession}, the `workspace/session-activity` waterfall is
+   * asked once after the existence check, and any reported activity rejects
+   * with {@link WorkspaceActiveSessionError} before anything is written. The
+   * session leaves the Workspace that accounts it before the target prepends
+   * it, so an interrupted move leaves the session ungrouped rather than
+   * accounted twice. Moving a session to the Workspace that already accounts
+   * it resolves without writing. The caller owns the session's working
+   * directory; this method changes only grouping.
+   * @param sessionId - The session to move.
+   * @param workspaceId - The Workspace that receives the session.
+   * @returns resolution after the relocation and both account writes are durable.
+   */
+  moveSession(sessionId: SessionId, workspaceId: WorkspaceId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      const target = this.entities.get(workspaceId)
+      if (target === undefined) throw new WorkspaceUnknownError(workspaceId)
+      if (target.sessionIds.includes(sessionId)) return
+      if (!(await this.sessionKnown(sessionId))) {
+        throw new WorkspaceUnknownSessionError(sessionId, 'move')
+      }
+      const activity = await this.ctx.waterfall('workspace/session-activity', { sessionId }, () => Promise.resolve([]))
+      if (activity.length > 0) throw new WorkspaceActiveSessionError(sessionId, activity, 'move')
+      const state = this.requireState()
+      await this.setState({
+        ...state,
+        relocatedSessions: { ...state.relocatedSessions, [sessionId]: target.path },
+      })
+      this.host.rememberSessionPath(sessionId, target.path)
+      for (const entity of this.entities.values()) {
+        if (entity !== target) await entity.detachSession(sessionId)
+      }
+      await target.attachSession(sessionId)
+    })
+  }
+
+  /**
    * Whether a session is live, header-indexed, or present in a fresh
    * persistence listing. Only a definite miss returns false — a failing
    * `sessionPersistence.list()` propagates so storage faults never
@@ -762,6 +823,7 @@ export class WorkspaceRegistry extends Service {
         workspaceIds,
         archivedSessionIds: state.archivedSessionIds,
         pinnedSessionIds: state.pinnedSessionIds,
+        relocatedSessions: state.relocatedSessions,
       })
     }
     await this.setState({
@@ -769,6 +831,7 @@ export class WorkspaceRegistry extends Service {
       workspaceIds,
       archivedSessionIds: state.archivedSessionIds,
       pinnedSessionIds: state.pinnedSessionIds,
+      relocatedSessions: state.relocatedSessions,
     })
   }
 
@@ -839,25 +902,31 @@ export class WorkspaceRegistry extends Service {
     this.headers.set(header.id, header)
     this.sessionPaths.delete(header.id)
     this.missingSessionPaths.delete(header.id)
-    if (header.cwd === undefined) {
+    const cwd = this.sessionDirectory(header)
+    if (cwd === undefined) {
       this.invalidSessionPaths.set(header.id, 'header has no cwd')
       return
     }
     try {
-      const path = await realpathNormalize(header.cwd)
+      const path = await realpathNormalize(cwd)
       if (!(await stat(path)).isDirectory()) {
-        this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' is not a directory`)
+        this.invalidSessionPaths.set(header.id, `cwd '${cwd}' is not a directory`)
         return
       }
       this.sessionPaths.set(header.id, path)
       this.invalidSessionPaths.delete(header.id)
     } catch (error) {
-      if (fullyQualifiedWorkspacePath(header.cwd)
+      if (fullyQualifiedWorkspacePath(cwd)
         && error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         this.missingSessionPaths.add(header.id)
       }
-      this.invalidSessionPaths.set(header.id, `cwd '${header.cwd}' does not resolve`)
+      this.invalidSessionPaths.set(header.id, `cwd '${cwd}' does not resolve`)
     }
+  }
+
+  /** The directory membership validates: the recorded relocation, else the header cwd. */
+  private sessionDirectory(header: SessionHeader): string | undefined {
+    return this.state?.relocatedSessions[header.id] ?? header.cwd
   }
 
   /** Every stored session's header, projected from the persistence snapshot listing. */

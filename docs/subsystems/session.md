@@ -979,6 +979,13 @@ workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 
 @Remote('rename') rename(request: SessionRenameRequest): Promise<SessionRenameValue>
 
 /**
+ * Move one idle Session to another Workspace; its later turns use that Workspace's directory.
+ * @param request - Session identity and the receiving Workspace.
+ * @returns the receiving Workspace and the Session's resulting working directory.
+ */
+@Remote('moveToWorkspace') moveToWorkspace(request: SessionMoveToWorkspaceRequest): Promise<SessionMoveToWorkspaceValue>
+
+/**
  * Fork one cold-readable exact event prefix into a new Session. An omitted
  * boundary selects the latest completed-turn prefix; an open cut receives
  * synthetic fork closers.

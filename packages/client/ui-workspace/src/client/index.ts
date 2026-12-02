@@ -1,4 +1,4 @@
-import { IconEditOutlineRegular, IconTrashOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconUnarchiveOutlineRegular, IconArchiveOutlineRegular, IconBranchOutlineRegular, IconCopyOutlineRegular, IconLinkOutlineRegular, IconMailReadOutlineRegular, IconMailUnreadOutlineRegular, IconLayersOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconEditOutlineRegular, IconTrashOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconUnarchiveOutlineRegular, IconArchiveOutlineRegular, IconBranchOutlineRegular, IconCopyOutlineRegular, IconLinkOutlineRegular, IconMailReadOutlineRegular, IconMailUnreadOutlineRegular, IconLayersOutlineRegular, IconPlusOutlineRegular, IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SessionMenu } from './session-actions/SessionMenu.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -46,7 +46,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // Type-only: pulls the useSessionStatus root standard-hook merge.
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import {
-  type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type PinSessionInjected,
+  type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type MoveSessionInjected,
+  type PinSessionInjected,
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SectionActionRequest, type SessionIdInjected, type SessionSearchActionInjected,
@@ -151,7 +152,7 @@ const SETTINGS_NAMESPACE = 'ui-workspace'
  * and reloads with it.
  */
 export const inject = ['contextMenus',
-  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
+  'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'remote.session', 'layout', 'shortcuts', 'remoteAccess',
   'uiSession', 'uiSession.sessionStatus',
 ]
 
@@ -305,6 +306,17 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   })
   const threadLinks = desktopThreadLinks()
   if (threadLinks !== undefined) openThreadLinks(ctx, threadLinks, sessions, workspaces, openSession, notify)
+  const moveInjected = (): MoveSessionInjected => ({
+    moveSession: (sessionId, workspaceId) => {
+      uiWorkspace.moveSession(sessionId, workspaceId).then((failure) => {
+        if (failure === undefined) return
+        notify({
+          kind: 'moveFailed',
+          reason: failure.code === 'session/move-unavailable' ? failure.details.reason : 'failed',
+        })
+      }, () => { notify({ kind: 'moveFailed', reason: 'failed' }) })
+    },
+  })
   const sessionIdInjected = (): SessionIdInjected => ({
     copySessionId: async (sessionId) => {
       const copied = await writeClipboard(sessionId)
@@ -356,6 +368,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       'workspace.pin': IconPinOutlineRegular, 'workspace.unpin': IconPinFillRegular,
       'workspace.archive': IconArchiveOutlineRegular, 'workspace.unarchive': IconUnarchiveOutlineRegular,
       'workspace.fork': IconBranchOutlineRegular, 'workspace.copy': IconCopyOutlineRegular, 'workspace.link': IconLinkOutlineRegular,
+      'workspace.move': IconFolderOpenOutlineRegular,
       'workspace.markRead': IconMailReadOutlineRegular, 'workspace.markUnread': IconMailUnreadOutlineRegular,
       'workspace.section': IconLayersOutlineRegular, 'workspace.newSection': IconPlusOutlineRegular,
     })) yield ctx.slots.register({ name: 'contextMenu.icon', key }, Icon)
@@ -477,6 +490,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
       await failure
     },
     createWorkspace: input => workspaces.create(input),
+    ...moveInjected(),
     requestSearch: shortcutControls.search,
     requestAddWorkspace: shortcutControls.add,
     closeAddWorkspace: shortcutControls.closeAdd,
@@ -523,7 +537,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   }, SessionMenu))
   registerSessionMenus(ctx, {
     ...pinInjected(), ...archiveInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
-    markSession,
+    ...moveInjected(), markSession,
   })
   ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)

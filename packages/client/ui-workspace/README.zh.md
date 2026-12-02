@@ -50,6 +50,7 @@ kind: "package-reference"
 **创建时间**在各分区内按 Session 创建时间降序排列；没有创建时间的摘要使用其更新时间。与最近更新一样，它不读取保存的位置，拖拽会选择手动排序。
 
 视图选项中的**新建分组**，或 Session、Workspace 菜单中的**移至分组** › **新建分组**，会创建自定义分组。分组按创建顺序排在列表最前，各有一个标题，其菜单可以重命名或删除分组。在 Session 或 Workspace 菜单中选择**移至分组**，或把拖拽的行放到分组上，即可把该项移入分组；Workspace 连同其树形后代一起移动。仅当页面可以调整该行顺序时，才显示**移至分组**，这与拖拽该行所需的授权相同。分组内的行遵循所选时间顺序，手动排序时按最近更新排列。把某项移出分组或删除分组后，该项回到其 Workspace、Ungrouped 或单列表中的原位置。
+把空闲的 Session 行放到另一个 Workspace 的标题行上会把该 Session 移到那里；拖拽经过时该标题行高亮。Session 行菜单中的**移动到工作区**子菜单列出其他 Workspace，执行同样的移动。运行中的 Session 不能移动：其菜单项禁用并说明需先停止会话，其拖拽也不提供标题行目标。Host 让之后的轮次在目标 Workspace 的目录中运行，该目录不存在时拒绝移动；每次拒绝都会显示一条 Toast 提示。
 
 ### 工作区层级
 
@@ -106,7 +107,7 @@ Session 行渲染运行时的实时 `pendingInteraction` 分类：审批显示**
 
 工作区菜单还提供**置顶工作区**、**全部标为已读**和**归档对话**。置顶的工作区排在未置顶的工作区之前，两组各自保持 Host 顺序；置顶的行在静止时显示置顶标记，拖动只在置顶状态相同的工作区之间调整顺序。置顶保存在本浏览器的视图状态中，删除工作区时随之移除；只有工作区授予调整顺序权限时菜单才提供置顶，因此不能调整列表顺序的页面也不能置顶。**全部标为已读**把工作区中列出的每个未读对话标为已读。**归档对话**会打开确认框，说明捕获的空闲且未归档的对话数量；正在运行的对话不计入，确认前开始运行的对话会被跳过。归档逐个进行，并发出一条通知，其撤销会恢复所有已归档的对话。两项批量操作只计入工作区自身的非空白、非子代理对话中授予该操作的对话；没有列出的对话授予该操作时隐藏，没有符合条件的对话时禁用。
 
-会话行通过 [ui-context-menu](../ui-context-menu/README.zh.md) 在右键与省略号按钮间共享现有操作贡献。操作对象固定为被点击的会话，不改变选中状态；`sidebar.workspaces.session.menu.item` 仍是组件扩展位置。内置分组依次为置顶、重命名、分叉；复制 Session ID 和可选的本机目录显示；归档，复制 Session ID 与归档之前各有一条分割线。
+会话行通过 [ui-context-menu](../ui-context-menu/README.zh.md) 在右键与省略号按钮间共享现有操作贡献。操作对象固定为被点击的会话，不改变选中状态；`sidebar.workspaces.session.menu.item` 仍是组件扩展位置。内置分组依次为置顶、重命名、分叉、移动到工作区；复制 Session ID、Desktop 中的复制链接和可选的本机目录显示；归档，复制 Session ID 与归档之前各有一条分割线。
 
 -----
 
@@ -114,7 +115,7 @@ Session 行渲染运行时的实时 `pendingInteraction` 分类：审批显示**
 
 `mainView` 引用保留 `conversation` 子要素。主视图离开一个非空白、未归档的 Session 时，导航先以不带子要素的 `recentViews` 引用保留它，因此其历史仍已加载，切回时无需再请求历史，而 Conversation 组装在重新显示前停止。运行中、等待用户或完成未读的最近访问会话始终保留且不计数；其余最近访问会话最多保留 `recentViewLimit` 个（默认 10），不含主视图 Session。`recentViewLimit` 是插件 Host `Config` 的 volatile 字段，在其 `cordis.yml` 行中设置，并经 [Client Modules](../modules/README.zh.md#synced-plugin-configuration) 同步到浏览器；修改后无需刷新页面即生效，按新上限释放或保留最近访问会话，已释放的 Session 不会回来。浏览器收到值之前，所有计数的最近访问会话都会保留。超出时先释放最早离开的未置顶会话，再释放最早离开的置顶会话；被释放的最近访问会话只有在主视图再次离开该 Session 时才会回来。Session 回到主视图、被移除或归档，或插件卸载时，会释放其最近访问引用。
 
-Session 行与 Workspace 行的可用操作来自浏览器根的访问 Hook：`useWorkspaceAccess` 门控 Workspace 的新建、重命名、删除与排序动作，`useSessionAccess` 门控 Session 行的重命名、分叉、重排拖拽、置顶、归档与取消归档动作，以及搜索结果的恢复控件。被拒绝的动作不渲染，但每个发往 Host 的请求仍以其授权为准。Ungrouped 标题行不提供新建会话，因为它没有可在其中新建会话的后备 Workspace。启动恢复会 retain 主 reference，不改变已选面板，也不取消后续导航。归档主 Session 会释放其 reference 并清除主选择。选择失败时保留当前全局面板。Session 行读取 `usePanelInfo`，在全局面板活跃时不显示 Session 选中样式；仅把焦点移到搜索框或目录选择器不会离开该面板。
+Session 行与 Workspace 行的可用操作来自浏览器根的访问 Hook：`useWorkspaceAccess` 门控 Workspace 的新建、重命名、删除与排序动作，`useSessionAccess` 门控 Session 行的重命名、分叉、移动、重排拖拽、置顶、归档与取消归档动作，以及搜索结果的恢复控件。被拒绝的动作不渲染，但每个发往 Host 的请求仍以其授权为准。Ungrouped 标题行不提供新建会话，因为它没有可在其中新建会话的后备 Workspace。启动恢复会 retain 主 reference，不改变已选面板，也不取消后续导航。归档主 Session 会释放其 reference 并清除主选择。选择失败时保留当前全局面板。Session 行读取 `usePanelInfo`，在全局面板活跃时不显示 Session 选中样式；仅把焦点移到搜索框或目录选择器不会离开该面板。
 
 导航和启动恢复通过所选 Session 的 `follow` 获取投影，不会另行刷新该 Session 或其父会话的投影；例外是恢复已保存的空白会话时先重新加载该 Session 的投影，因为列表中的值是缓存提示，Host 非正常退出后可能落后于其日志。
 

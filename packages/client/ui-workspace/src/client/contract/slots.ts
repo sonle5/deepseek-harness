@@ -361,7 +361,7 @@ export type WorkspaceBrowserInjected = {
   archiveSessions: (sessionIds: readonly SessionId[]) => Promise<void>
   /** Adopt a picked host directory as a real Workspace before targeting a Session. */
   createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
-}
+} & MoveSessionInjected
 
 /** The browser's declared viewing store handle, shared with the row actions that write view state. */
 export type WorkspaceViewStoreHandle = ReturnType<typeof createWorkspaceViewStore>
@@ -393,6 +393,8 @@ export type RowToast =
   | { kind: 'archivedNotOpenable' }
   | { kind: 'defaultWorkspaceFailed' }
   | { kind: 'forkRequiresOpen'; sessionId: SessionId }
+  /** A Session move the Host refused: it is running, or the project's directory is missing; `failed` covers the rest. */
+  | { kind: 'moveFailed'; reason: 'running' | 'missing-directory' | 'failed' }
   | { kind: 'shortcutForkFailed'; reason: 'unavailable' | 'failed' }
   /**
    * An explicit New Session request that failed. `message` is untranslated:
@@ -482,6 +484,12 @@ export interface SessionArchiveConfirmInjected {
 export interface ForkSessionInjected {
   /** Fork a Session at its last completed turn; the child arrives through the Host list. */
   forkSession: (sessionId: SessionId) => void
+}
+
+/** Move action share: a Session dropped on a project header or picked from the menu moves there. */
+export interface MoveSessionInjected {
+  /** Move an idle Session to another Workspace; its later turns use that Workspace's directory. A refusal shows a notice. */
+  moveSession: (sessionId: SessionId, workspaceId: WorkspaceId) => void
 }
 
 /** Rename action share: the row only raises the request; the dialog entry answers it. */

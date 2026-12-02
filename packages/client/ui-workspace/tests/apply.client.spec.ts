@@ -161,8 +161,13 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   } as never)
   const pickDirectory = vi.fn(() => Promise.resolve({ ok: true as const, value: '/projects/picked' }))
   const directoryPicker = { pick: pickDirectory }
-  Object.assign(new TestRemote(ctx), { directoryPicker })
+  const moveToWorkspace = vi.fn<Context['remote']['session']['moveToWorkspace']>(
+    () => Promise.resolve({ ok: true, value: { workspaceId: 'beta' as WorkspaceId, cwd: '/beta' } }),
+  )
+  const sessionRemote = { moveToWorkspace }
+  Object.assign(new TestRemote(ctx), { directoryPicker, session: sessionRemote })
   ctx.provide('remote.directoryPicker', directoryPicker as never)
+  ctx.provide('remote.session', sessionRemote as never)
   const locale = new LocaleRuntime(ctx)
   // These specs assert the shipped Chinese copy. There is no jsdom `window`
   // in this lane, so browser-language detection never runs and the locale
@@ -172,7 +177,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   return {
     ctx, slots: ctx.get('slots') as SlotRegistry, locale, create, rename, commands, accessSource,
     whenResourceAccess, stopGuard, status,
-    retain, using, selectPanel, search, renameSession, binding, fork, pickDirectory, pinSession, unpinSession,
+    retain, using, selectPanel, search, renameSession, binding, fork, pickDirectory, pinSession, unpinSession, moveToWorkspace,
     workspacesSubscribe, initializeDefault, history, scope, sessionOf,
     setWorkspaces: (snapshot: WorkspaceSnapshot): void => { workspaceSnapshot = snapshot },
     setSessions: (snapshot: SessionListState): void => { sessionSnapshot = snapshot },
@@ -241,7 +246,7 @@ const settled = (): Promise<void> => new Promise((resolve) => { setTimeout(resol
 describe('ui-workspace apply', () => {
   it('declares the services it drives', () => {
     expect(inject).toEqual(['contextMenus',
-      'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
+      'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'remote.session', 'layout', 'shortcuts', 'remoteAccess',
       'uiSession', 'uiSession.sessionStatus',
     ])
   })
@@ -382,7 +387,8 @@ describe('ui-workspace apply', () => {
     expect(rowToastEntry.store).toBeUndefined()
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'readingFailed',
-      'sessionIdCopied', 'sessionIdCopyFailed', 'threadLinkCopied', 'threadLinkNotFound', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
+      'sessionIdCopied', 'sessionIdCopyFailed', 'threadLinkCopied', 'threadLinkNotFound', 'pinFailed', 'unpinFailed', 'moveFailed',
+      'archivedNotOpenable',
       'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived', 'archivedMany',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {
@@ -654,6 +660,31 @@ describe('ui-workspace apply', () => {
     const face = faceOf(entry(b.slots, 'settings.general.item', 'auto-archive')) as AutoArchiveRowInjected
     expect(face.hooks.autoArchiveDays.getSnapshot()).toBe(0)
     expect(face.hooks.autoArchiveDays.subscribe(() => {})).toBeTypeOf('function')
+  })
+
+  it('moves through the Session Remote and explains each refusal', async () => {
+    const b = await bench()
+    declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+    await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    const { moveToWorkspace } = b
+    const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+    const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
+    const target = 'beta' as WorkspaceId
+
+    browser.moveSession(sid('one'), target)
+    await vi.waitFor(() => { expect(moveToWorkspace).toHaveBeenCalledWith({ sessionId: 'one', workspaceId: 'beta' }) })
+    await settled()
+    expect(toast.hooks.toast.getSnapshot()).toBeNull()
+
+    moveToWorkspace.mockResolvedValueOnce({ ok: false, error: new RemoteError('session/move-unavailable', 'running', { sessionId: sid('one'), reason: 'running' }) })
+    browser.moveSession(sid('one'), target)
+    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'moveFailed', reason: 'running', seq: 1 }) })
+    moveToWorkspace.mockResolvedValueOnce({ ok: false, error: new RemoteError('workspace/not-found', 'gone', { workspaceId: target }) })
+    browser.moveSession(sid('one'), target)
+    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'moveFailed', reason: 'failed', seq: 2 }) })
+    moveToWorkspace.mockRejectedValueOnce(new Error('wire down'))
+    browser.moveSession(sid('one'), target)
+    await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'moveFailed', reason: 'failed', seq: 3 }) })
   })
 
   it('archives through the navigation service and raises the archived notice; Host rejections are console diagnostics', async () => {

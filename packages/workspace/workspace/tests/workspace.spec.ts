@@ -173,6 +173,11 @@ function storedRecord(pool: MemoryMediaPool, id: string): WorkspaceRecord {
   return pool.media.get('workspace')!.tables.get('workspaces')!.get(id) as WorkspaceRecord
 }
 
+/** The persisted global state of a registry holding nothing. */
+const EMPTY_STATE: WorkspaceDomainState = {
+  initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [], relocatedSessions: {},
+}
+
 function storedState(pool: MemoryMediaPool): WorkspaceDomainState {
   return pool.media.get('workspace')!.global as WorkspaceDomainState
 }
@@ -206,7 +211,7 @@ describe('WorkspaceRegistry lifecycle and bootstrap', () => {
     await fiber.await()
     expect(ctx.workspaceRegistry.list()).toEqual([])
     expect(list).toHaveBeenCalledTimes(1)
-    expect(storedState(pool)).toEqual({ initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] })
+    expect(storedState(pool)).toEqual(EMPTY_STATE)
   })
 
   it('bootstraps once from list headers only, in workspace/session createdAt order', async () => {
@@ -241,6 +246,7 @@ describe('WorkspaceRegistry lifecycle and bootstrap', () => {
       workspaceIds: result.registry.list().map(workspace => workspace.id),
       archivedSessionIds: [],
       pinnedSessionIds: [],
+      relocatedSessions: {},
     })
   })
 
@@ -269,7 +275,7 @@ describe('WorkspaceRegistry lifecycle and bootstrap', () => {
     const second = await harness({ pool, sessions: [header('late', late, 100)] })
     expect(second.list).not.toHaveBeenCalled()
     expect(second.registry.list()).toEqual([])
-    expect(storedState(pool)).toEqual({ initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] })
+    expect(storedState(pool)).toEqual(EMPTY_STATE)
   })
 
   it('reuses partial records after a bootstrap record write fails', async () => {
@@ -523,7 +529,7 @@ describe('WorkspaceRegistry create and lookup', () => {
     await expect(result.registry.delete(workspace.id)).resolves.toBe(false)
     expect(result.registry.get(workspace.id)).toBeUndefined()
     expect(result.registry.list()).toEqual([])
-    expect(storedState(result.pool)).toEqual({ initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] })
+    expect(storedState(result.pool)).toEqual(EMPTY_STATE)
     expect(result.pool.media.get('workspace')!.tables.get('workspaces')!.has(workspace.id)).toBe(false)
     await expect(realpath(dir)).resolves.toBe(dir)
     expect(result.list).toHaveBeenCalledTimes(1)
@@ -568,6 +574,7 @@ describe('WorkspaceRegistry create and lookup', () => {
       workspaceIds: [],
       archivedSessionIds: [],
       pinnedSessionIds: [],
+      relocatedSessions: {},
       pendingMutation: { operation: 'delete', workspaceId: workspace.id },
     })
     const reregistered = await first.registry.create(dir)
@@ -577,6 +584,7 @@ describe('WorkspaceRegistry create and lookup', () => {
       workspaceIds: [reregistered.id],
       archivedSessionIds: [],
       pinnedSessionIds: [],
+      relocatedSessions: {},
     })
     await first.fiber.dispose()
 
@@ -1017,7 +1025,7 @@ describe('header-validated membership projection', () => {
     const createRecovery = await harness({ pool: interruptedCreate })
     expect(createRecovery.registry.list()).toEqual([])
     expect(interruptedCreate.media.get('workspace')!.tables.get('workspaces')!.has(createId)).toBe(false)
-    expect(storedState(interruptedCreate)).toEqual({ initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] })
+    expect(storedState(interruptedCreate)).toEqual(EMPTY_STATE)
 
     const interruptedDelete = storedPool(
       [[deleteId, record(deleteDir, [])]],
@@ -1030,7 +1038,7 @@ describe('header-validated membership projection', () => {
     const deleteRecovery = await harness({ pool: interruptedDelete })
     expect(deleteRecovery.registry.list()).toEqual([])
     expect(interruptedDelete.media.get('workspace')!.tables.get('workspaces')!.has(deleteId)).toBe(false)
-    expect(storedState(interruptedDelete)).toEqual({ initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] })
+    expect(storedState(interruptedDelete)).toEqual(EMPTY_STATE)
 
     const corruptPending = storedPool(
       [[deleteId, record(deleteDir, [])]],
@@ -1600,5 +1608,77 @@ describe('archive follow-up lifecycle', () => {
       expect(storedState(result.pool).archivedSessionIds).toEqual(['cleanup-error'])
       expect(warning).toHaveBeenCalled()
     } finally { await result.ctx.fiber.dispose() }
+  })
+})
+
+describe('session move between Workspaces', () => {
+  it('regroups a session under the target and keeps it there across restart', async () => {
+    const from = await makeDir('move-from')
+    const to = await makeDir('move-to')
+    const pool = new MemoryMediaPool()
+    const sessions = [header('s1', from, 100), header('s2', from, 200)]
+    const first = await harness({ pool, sessions })
+    // Bootstrap grouped both headers under their cwd.
+    const source = first.registry.list()[0]!
+    const target = await first.registry.create(to)
+    expect(source.sessionIds).toEqual(['s2', 's1'])
+
+    await first.registry.moveSession(brandString<SessionId>('s1'), target.id)
+    expect(source.sessionIds).toEqual(['s2'])
+    expect(target.sessionIds).toEqual(['s1'])
+    expect(first.registry.relocatedPath(brandString<SessionId>('s1'))).toBe(to)
+    expect(first.registry.relocatedPath(brandString<SessionId>('s2'))).toBeUndefined()
+    expect(storedState(pool).relocatedSessions).toEqual({ s1: to })
+    expect(storedRecord(pool, target.id).sessionIds).toEqual(['s1'])
+    expect(storedRecord(pool, source.id).sessionIds).toEqual(['s2'])
+    // The relocated directory, not the header cwd, validates later attaches.
+    await target.attachSession(brandString<SessionId>('s1'))
+    expect(target.sessionIds).toEqual(['s1'])
+    await first.fiber.dispose()
+
+    const second = await harness({ pool, sessions })
+    const reloaded = second.registry.get(target.id)!
+    expect(reloaded.sessionIds).toEqual(['s1'])
+    expect(second.registry.get(source.id)!.sessionIds).toEqual(['s2'])
+  })
+
+  it('writes nothing for the accounting Workspace and rejects unknown targets and sessions', async () => {
+    const dir = await makeDir('move-same')
+    const other = await makeDir('move-other')
+    const result = await harness({ sessions: [header('s1', dir, 100)] })
+    const home = await result.registry.create(dir)
+    await home.attachSession(brandString<SessionId>('s1'))
+    const target = await result.registry.create(other)
+    result.changes.length = 0
+
+    await result.registry.moveSession(brandString<SessionId>('s1'), home.id)
+    expect(result.changes).toEqual([])
+
+    const ghostWorkspace = brandString<WorkspaceId>('00000000-0000-4000-8000-0000000000ff')
+    await expect(result.registry.moveSession(brandString<SessionId>('s1'), ghostWorkspace))
+      .rejects.toMatchObject({ name: 'WorkspaceUnknownError', workspaceId: ghostWorkspace })
+    await expect(result.registry.moveSession(brandString<SessionId>('ghost'), target.id))
+      .rejects.toThrow(/cannot move session 'ghost'/)
+    expect(result.changes).toEqual([])
+    expect(storedState(result.pool).relocatedSessions).toEqual({})
+  })
+
+  it('refuses a session the activity waterfall reports active and writes nothing', async () => {
+    const dir = await makeDir('move-active-from')
+    const other = await makeDir('move-active-to')
+    const result = await harness({ sessions: [header('busy', dir, 100)] })
+    const home = await result.registry.create(dir)
+    await home.attachSession(brandString<SessionId>('busy'))
+    const target = await result.registry.create(other)
+    result.ctx.on('workspace/session-activity', async (_input, next) => [{ kind: 'turn' }, ...(await next())])
+
+    await expect(result.registry.moveSession(brandString<SessionId>('busy'), target.id)).rejects.toMatchObject({
+      name: 'WorkspaceActiveSessionError',
+      message: expect.stringMatching(/^cannot move session 'busy'/) as string,
+      activity: [{ kind: 'turn' }],
+    })
+    expect(home.sessionIds).toEqual(['busy'])
+    expect(target.sessionIds).toEqual([])
+    expect(storedState(result.pool).relocatedSessions).toEqual({})
   })
 })

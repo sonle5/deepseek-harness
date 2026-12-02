@@ -7,11 +7,11 @@ import type { MenuContribution, ContextMenuTargetMap } from '@deepseek-ai/dsh-cl
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {
-  ArchiveSessionInjected, ForkSessionInjected, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
+  ArchiveSessionInjected, ForkSessionInjected, MoveSessionInjected, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
 } from '../contract/slots.ts'
 
 type Actions = Omit<PinSessionInjected & ArchiveSessionInjected, 'hooks'>
-  & ForkSessionInjected & RenameSessionInjected & SessionIdInjected
+  & ForkSessionInjected & MoveSessionInjected & RenameSessionInjected & SessionIdInjected
   & { readonly markSession: (sessionId: SessionId, unread: boolean) => void }
 
 /**
@@ -69,6 +69,25 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'fork', label: t('menu.fork'), icon: { key: 'workspace.fork' }, commandId: 'session.fork' as ShortcutCommandId,
     run: () => { actions.forkSession(target.sessionId) },
   }] : [])
+  register('move', 350, ['session/moveToWorkspace'], (target) => {
+    const { items } = ctx.workspaces.list.getSnapshot()
+    if (archived(target) || !allowed(target, 'session/moveToWorkspace')) return []
+    const others = items.filter(workspace => !workspace.sessionIds.includes(target.sessionId))
+    if (others.length === 0) return []
+    // A running Session keeps its directory until the turn ends; the disabled label says why.
+    const running = ctx.uiSession.sessionStatus.getSnapshot().get(target.sessionId)?.running === true
+    return [{
+      id: 'move', label: t(running ? 'menu.moveSession.running' : 'menu.moveSession'), icon: { key: 'workspace.move' },
+      ...running
+        ? { disabled: true }
+        : {
+          children: others.map(workspace => ({
+            id: workspace.workspaceId, label: workspace.title,
+            run: () => { actions.moveSession(target.sessionId, workspace.workspaceId) },
+          })),
+        },
+    }]
+  }, [ctx.uiSession.sessionStatus])
   register('id', 450, [], target => [{
     id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore: true,
     run: () => actions.copySessionId(target.sessionId),

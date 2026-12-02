@@ -682,6 +682,16 @@ describe('RowActionToast', () => {
     }
   })
 
+  it.each([
+    ['running', '会话运行中，无法移动。请等它结束后再试。'],
+    ['missing-directory', '工作区目录不存在，无法移动会话。'],
+    ['failed', '无法移动会话'],
+  ] as const)('explains a %s move refusal as a warning', async (reason, text) => {
+    const { notify } = await toastSurface()
+    notify({ kind: 'moveFailed', reason })
+    expect(screen.getByRole('alert').textContent).toBe(text)
+  })
+
   it('shows a refused creation with the Host reason and holds it as long as the archived notice', async () => {
     const { dismissToast, notify } = await toastSurface()
     vi.useFakeTimers()

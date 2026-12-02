@@ -222,6 +222,10 @@ interface DragState {
   sessionId: SessionNode['id']
   /** Row the marker sits on and which half (insert above/below it). */
   over: { id: SessionNode['id']; half: 'before' | 'after' } | null
+  /** The Session is idle and movable, so the headers of other Workspaces accept it. */
+  movable?: boolean
+  /** Workspace header under the pointer that the Session would move into; excludes `over`. */
+  into?: WorkspaceId | undefined
 }
 
 /** Apply a visible drop to the complete account without removing hidden members. */
@@ -445,7 +449,7 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
 type SessionTreeProps = Pick<
   WorkspaceBrowserProps,
   'useSessionStatus' | 'startSession' | 'open' | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
-  | 'insertWorkspaceBefore' | 't' | 'usePanelInfo'
+  | 'insertWorkspaceBefore' | 'moveSession' | 't' | 'usePanelInfo'
   | 'useSessionAccess' | 'useWorkspaceAccess'
 > & PropsRenderSlots<
   | 'sidebar.workspaces.session.row.action'
@@ -517,7 +521,7 @@ function SessionTree({
   workspaceReady, animationResetKey, usePanelInfo, useSessionAccess, useWorkspaceAccess,
   onSessionRenameRequest,
   renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu,
-  insertWorkspaceBefore, pinnedWorkspaceIds,
+  insertWorkspaceBefore, pinnedWorkspaceIds, moveSession,
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
   revealSessionId, onSessionRevealed, shortcuts, sections, hiddenSessionIds, moveToSection,
@@ -633,6 +637,12 @@ function SessionTree({
     const nextOrder = sessionDragOrder(accountSessionIds, renderedSessions, activeDrag, over)
     if (nextOrder !== undefined) setSessionOrder(activeDrag.accountKey, nextOrder)
   }
+  const commitSessionMove = (activeDrag: DragState, workspaceId: WorkspaceId): void => {
+    if (sessionDropCommitted.current) return
+    sessionDropCommitted.current = true
+    setDrag(null)
+    moveSession(activeDrag.sessionId, workspaceId)
+  }
   const commitWorkspaceDrag = (
     activeDrag: WorkspaceDragState,
     over: NonNullable<WorkspaceDragState['over']>,
@@ -725,6 +735,19 @@ function SessionTree({
       : (half: 'before' | 'after') => {
         commitWorkspaceDrag(workspaceDrag, { id: workspaceId, half })
       }
+    // A movable Session from another account moves into this Workspace on a header drop.
+    const sessionDrop = workspaceId === undefined || drag === null || drag.movable !== true || drag.accountKey === group.key
+      ? undefined
+      : {
+        over: drag.into === workspaceId,
+        hover: () => {
+          setDrag(active => active === null || active.into === workspaceId ? active : { ...active, over: null, into: workspaceId })
+        },
+        leave: () => {
+          setDrag(active => active?.into !== workspaceId ? active : { ...active, into: undefined })
+        },
+        drop: () => { commitSessionMove(drag, workspaceId) },
+      }
     return (
     // Group section: header, descendant Workspaces, and own Session rows. The
     // inter-group breathing room is the section's own margin
@@ -783,6 +806,7 @@ function SessionTree({
             startSession(workspaceId)
           }}
           drag={workspaceDragProps}
+          sessionDrop={sessionDrop}
         />
         {childRows.length > 0 && (
           <div role="group">
@@ -795,17 +819,17 @@ function SessionTree({
           const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' =>
             node.blank ? 'after' : half
           const dragProps = {
-            start: () => {
+            start: (movable: boolean) => {
               sessionDropCommitted.current = false
               setSectionOver(null)
-              setDrag({ accountKey: group.key, sessionId: node.id, over: null })
+              setDrag({ accountKey: group.key, sessionId: node.id, over: null, movable })
             },
             active: sameGroupDrag,
             marker: sameGroupDrag && drag.over?.id === node.id ? drag.over.half : null,
             hover: (half: 'before' | 'after') => {
             /* v8 ignore next -- narrowing guard: Rows gates hover on `active`, which is false while the drag state is null. */
               setDrag(d => (d === null ? d : {
-                ...d, over: { id: node.id, half: normalizeHalf(half) },
+                ...d, over: { id: node.id, half: normalizeHalf(half) }, into: undefined,
               }))
             },
             drop: (half: 'before' | 'after') => {
@@ -814,7 +838,8 @@ function SessionTree({
               commitSessionDrag(drag, { id: node.id, half: normalizeHalf(half) })
             },
             end: (claimed: boolean) => {
-              if (!claimed && drag?.over !== null && drag?.over !== undefined) commitSessionDrag(drag, drag.over)
+              if (!claimed && drag?.into !== undefined) commitSessionMove(drag, drag.into)
+              else if (!claimed && drag?.over !== null && drag?.over !== undefined) commitSessionDrag(drag, drag.over)
               else setDrag(null)
               sessionDropCommitted.current = false
             },
@@ -1284,6 +1309,7 @@ export function WorkspaceBrowser({
   deleteWorkspace,
   archiveSessions,
   insertWorkspaceBefore,
+  moveSession,
   unarchiveSession,
   createWorkspace,
   searchSessions,
@@ -1881,6 +1907,7 @@ export function WorkspaceBrowser({
                 open={guardedOpen}
                 insertWorkspaceBefore={insertWorkspaceBefore}
                 pinnedWorkspaceIds={pinnedWorkspaceIds}
+                moveSession={moveSession}
                 revealSessionId={listRevealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
                 sections={sectionViews}

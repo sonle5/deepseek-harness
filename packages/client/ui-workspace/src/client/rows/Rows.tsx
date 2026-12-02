@@ -103,8 +103,11 @@ function WorkspaceHoverContent({ label, cwd, createdAt, t }: {
  * row where the pointer released so the owner can resolve an insert anchor.
  */
 export interface RowDragProps {
-  /** Start dragging this row. */
-  start: () => void
+  /**
+   * Start dragging this row.
+   * @param movable - the Session is idle and may move to another Workspace, so project headers accept it.
+   */
+  start: (movable: boolean) => void
   /** A compatible row drag is in flight. */
   active: boolean
   /** Current marker on this row: insert line above, below, or none. */
@@ -125,6 +128,16 @@ interface WorkspaceRowDragProps {
   end: () => void
 }
 
+/** A Workspace header accepting a dragged Session from another Workspace. */
+interface SessionIntoDropProps {
+  /** The pointer is over this header while a movable Session drag is in flight. */
+  over: boolean
+  hover: () => void
+  /** The pointer left this header without dropping. */
+  leave: () => void
+  drop: () => void
+}
+
 /** Pointer-position half of a row (insert line above or below). */
 function rowHalf(e: { clientY: number; currentTarget: HTMLElement }): 'before' | 'after' {
   const rect = e.currentTarget.getBoundingClientRect()
@@ -142,6 +155,8 @@ type ProjectRowItemProps = {
   onCreate: (workspaceId: WorkspaceId) => void
   /** Present only for real Workspace rows in the grouped view. */
   drag?: WorkspaceRowDragProps | undefined
+  /** Present while a Session from another Workspace can be dropped on this header to move there. */
+  sessionDrop?: SessionIntoDropProps | undefined
   /** Host account home; POSIX home-rooted hover paths display as `~`. */
   home?: string | undefined
   t: RowTranslate
@@ -167,6 +182,7 @@ interface ProjectRowActions {
  * @param props.onToggle - expand/collapse the group.
  * @param props.onCreate - start a frontend Session inside the given Workspace.
  * @param props.drag - optional workspace-row drag wiring.
+ * @param props.sessionDrop - optional target for moving a dragged Session into this Workspace.
  * @param props.home - host account home for POSIX hover-path abbreviation.
  * @param props.t - the browser root's locale seat.
  * @returns the row element.
@@ -195,7 +211,7 @@ function WorkspaceProjectRow({ workspaceId, ...props }: ProjectRowItemProps & { 
 }
 
 function ProjectRow({
-  group, pinned = false, containsCurrentDescendant = false, onToggle, drag: offeredDrag, home, newShortcut, t, actions,
+  group, pinned = false, containsCurrentDescendant = false, onToggle, drag: offeredDrag, sessionDrop, home, newShortcut, t, actions,
   renderFactorySlot, useContextMenuTarget, useContextMenu,
 }: Omit<ProjectRowItemProps, 'onCreate'> & { actions: ProjectRowActions }) {
   const { getTriggerProps } = useContextMenu()
@@ -211,7 +227,7 @@ function ProjectRow({
     ? { workspaceId: row.workspaceId, path: row.cwd } : undefined
   const ownRow = (
     <div
-      className={clsx(css.projectRow, menuOpen && css.menuOpen)}
+      className={clsx(css.projectRow, menuOpen && css.menuOpen, sessionDrop?.over === true && css.dropInto)}
       data-row-key={`workspace:${group.key}`}
       role="treeitem"
       aria-expanded={row.expanded}
@@ -227,6 +243,28 @@ function ProjectRow({
           dragPreview.start(e)
         }}
       onDragEnd={() => { if (dragPreview.clear()) drag?.end() }}
+      onDragOver={sessionDrop === undefined
+        ? undefined
+        : (e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          e.dataTransfer.dropEffect = 'move'
+          sessionDrop.hover()
+        }}
+      onDragLeave={sessionDrop === undefined
+        ? undefined
+        : (e) => {
+          // Entering the row's own icon or title is not leaving it.
+          if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
+          sessionDrop.leave()
+        }}
+      onDrop={sessionDrop === undefined
+        ? undefined
+        : (e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          sessionDrop.drop()
+        }}
     >
       <span className={clsx(css.slot, css.folder, active && css.folderActive)}>
         {row.expanded ? <IconFolderOpenRegular /> : <IconFolderCloseRegular />}
@@ -591,6 +629,7 @@ export function SessionNodeItem({
   // their drop targets to fellow pinned rows.
   const renamable = useSessionAccess(node.id, 'session/rename')
   const reorderable = useSessionAccess(node.id, 'workspace/insertSessionBefore')
+  const movable = useSessionAccess(node.id, 'session/moveToWorkspace') && !row.running
   const draggable = !row.blank && !row.archived
   const reorderDraggable = draggable && drag !== undefined && reorderable
   const menuOpen = useContextMenuTarget(target => target?.kind === 'session' && target.value.sessionId === node.id)
@@ -639,7 +678,7 @@ export function SessionNodeItem({
           e.dataTransfer.setData(SESSION_DRAG_TYPE, node.id)
           if (reorderDraggable) {
             e.dataTransfer.setData('text/plain', node.id)
-            drag.start()
+            drag.start(movable)
           }
           dragPreview.start(e)
         }}

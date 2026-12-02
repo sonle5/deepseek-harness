@@ -55,6 +55,8 @@ import type {
   SessionProjectionFrame, SessionStateRequest, SessionState, SessionWaitRequest, SessionWaitValue,
   SessionPromptRequest,
   SessionPromptValue,
+  SessionMoveToWorkspaceRequest,
+  SessionMoveToWorkspaceValue,
   SessionRenameRequest,
   SessionRenameValue,
   SessionSearchRequest,
@@ -410,6 +412,16 @@ export class SessionController extends TypertRemoteService {
   @Remote('rename')
   rename(request: SessionRenameRequest): Promise<SessionRenameValue> {
     return this.commands.rename(request)
+  }
+
+  /**
+   * Move one idle Session to another Workspace; its later turns use that Workspace's directory.
+   * @param request - Session identity and the receiving Workspace.
+   * @returns the receiving Workspace and the Session's resulting working directory.
+   */
+  @Remote('moveToWorkspace')
+  moveToWorkspace(request: SessionMoveToWorkspaceRequest): Promise<SessionMoveToWorkspaceValue> {
+    return this.commands.moveToWorkspace(request)
   }
 
   /**

@@ -543,3 +543,10 @@
     transition: none;
   }
 }
+
+/* A project header accepting a dragged Session: the hover fill plus a primary
+   ring drawn inside the row, so the layout does not move. */
+.projectRow.dropInto {
+  background-color: var(--dsw-alias-interactive-bg-hover);
+  box-shadow: inset 0 0 0 2px var(--dsw-alias-state-business-primary);
+}

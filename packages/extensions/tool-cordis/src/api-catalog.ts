@@ -3462,6 +3462,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the accepted title and durable event sequence.',
       },
       {
+        signature: '@Remote(\'moveToWorkspace\') moveToWorkspace(request: SessionMoveToWorkspaceRequest): Promise<SessionMoveToWorkspaceValue>',
+        description: 'Move one idle Session to another Workspace; its later turns use that Workspace\'s directory.',
+        parameters: [{ name: 'request', description: 'Session identity and the receiving Workspace.' }],
+        returns: 'the receiving Workspace and the Session\'s resulting working directory.',
+      },
+      {
         signature: '@Remote(\'fork\') async fork(request: SessionForkRequest): Promise<SessionForkValue>',
         description: 'Fork one cold-readable exact event prefix into a new Session. An omitted boundary selects the latest completed-turn prefix; an open cut receives synthetic fork closers.',
         parameters: [{ name: 'request', description: 'source Session, optional exact inclusive event boundary, and migration preflight choice.' }],
@@ -5509,6 +5515,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Unpin one session durably by dropping it from the registry-global pin set. Unpinning runs no session-existence check because removing an id cannot introduce an unknown one, so an entry whose session is gone still resolves. An id that is not pinned resolves without writing.',
         parameters: [{ name: 'sessionId', description: 'The session to unpin.' }],
         returns: 'resolution after durability.',
+      },
+      {
+        signature: 'relocatedPath(sessionId: SessionId): string | undefined',
+        description: 'The Workspace path a session was moved to with moveSession.',
+        parameters: [{ name: 'sessionId', description: 'The session to look up.' }],
+        returns: 'the recorded canonical directory, or undefined when the session never moved.',
+      },
+      {
+        signature: 'moveSession(sessionId: SessionId, workspaceId: WorkspaceId): Promise<void>',
+        description: 'Move one session\'s membership to another Workspace and record that Workspace\'s path as the session\'s directory, which membership validates from then on in place of the immutable header cwd. Like archiveSession, the `workspace/session-activity` waterfall is asked once after the existence check, and any reported activity rejects with WorkspaceActiveSessionError before anything is written. The session leaves the Workspace that accounts it before the target prepends it, so an interrupted move leaves the session ungrouped rather than accounted twice. Moving a session to the Workspace that already accounts it resolves without writing. The caller owns the session\'s working directory; this method changes only grouping.',
+        parameters: [{ name: 'sessionId', description: 'The session to move.' }, { name: 'workspaceId', description: 'The Workspace that receives the session.' }],
+        returns: 'resolution after the relocation and both account writes are durable.',
       },
       {
         signature: 'async resolveByPath(path: string): Promise<Workspace | undefined>',
@@ -10153,6 +10171,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionMessageProjectionContext',
     declaration: 'export interface SessionMessageProjectionContext {\n    nodes: readonly SessionSeq[];\n    events: readonly SessionEvent[];\n    baseSeq: SessionLogOffset;\n    messages: ReadonlyMap<SessionSeq, Message>;\n}',
+  },
+  {
+    name: 'SessionMoveToWorkspaceRequest',
+    declaration: 'export interface SessionMoveToWorkspaceRequest {\n    readonly sessionId: SessionId;\n    readonly workspaceId: WorkspaceId;\n}',
+  },
+  {
+    name: 'SessionMoveToWorkspaceValue',
+    declaration: 'export interface SessionMoveToWorkspaceValue {\n    readonly workspaceId: WorkspaceId;\n    readonly cwd: string;\n}',
   },
   {
     name: 'SessionObservation',

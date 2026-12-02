@@ -73,6 +73,8 @@ The style installer publishes `--dsh-hairline-width` on the document root and up
 
 In pointer modality, `html[data-input-modality='pointer'] body :focus-visible:not(:read-write)` makes the ring colour transparent. Descendants and pseudo-elements inherit that value; the rule does not clear `box-shadow`, so elevation and selected-state borders remain independent of ring visibility. Editable text controls matching `:read-write` retain their own focus feedback on click. [Input modality](../ui-primitives/README.md#input-modality) determines when keyboard focus styling resumes; it does not move DOM focus.
 
+The dark palette uses the neutral OneNexus greys: `#131316` for the ground and main pane, `#17181c` for the sidebar, and `#1b1c21` and `#212229` for raised surfaces. Dark text has four steps: `label-primary` `#f4f4f6` for headings and selected rows, `label-body` `#b6b7c0` for navigation rows and Markdown body text, `label-tertiary` `#9a9ca6`, and `label-caption` `#8a8b94`; `label-secondary` equals `label-body`. In the light palette `label-body` equals `label-primary`. Dark `border-l2` and `border-l3` are white at 8% and 14% alpha; `border-l4` is white at 36% alpha so control outlines keep 3:1 contrast.
+
 Menu icons use `--dsw-alias-menu-icon`: neutral-bluish 800 in light mode and `label-primary-dimmed` in dark mode.
 
 The `--dsw-alias-illustration-*` tokens separate layered decorative artwork backgrounds, foreground surfaces, backing layers, shadows, inset fills, and details. Clock faces use the inset fill. The dark palette keeps foreground surfaces brighter than backing layers and backgrounds; inset fills and shadows share the backing tone.

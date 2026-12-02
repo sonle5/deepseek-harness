@@ -6,11 +6,16 @@
   min-width: 0;
   overflow-wrap: anywhere;
   font: var(--dsw-font-markdown-base);
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-body);
 }
 
 .markdown strong {
   font-weight: 600;
+}
+
+/* Body text uses the body tier; headings and strong text keep the primary ink. */
+.markdown:not(.compact) :where(h1, h2, h3, h4, h5, h6, strong:not(a *)) {
+  color: var(--dsw-alias-label-primary);
 }
 
 .markdown h1 {

@@ -1,7 +1,10 @@
 - complementary "会话面板":
   - region "环境":
     - heading "环境" [level=2]
-    - text: dsh-{{worktree}} {{cwd}}/workspace/.agents/worktrees dsh-{{worktree}} 工作树 · 基于 release
+    - text: dsh-{{worktree}} {{cwd}}/workspace/.agents/worktrees
+    - button "工作目录操作"
+    - text: dsh-{{worktree}} 工作树 · 基于 release
+    - button "工作树目录操作"
   - region "变更请求":
     - heading "变更请求" [level=2]
     - text: "1"

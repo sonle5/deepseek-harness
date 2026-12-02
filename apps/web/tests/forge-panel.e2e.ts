@@ -724,9 +724,9 @@ it.skipIf(MODE === 'record')('reads local Git with full access when the sandbox 
   // The panel lays the row out by its marks: one 28px line with the icon and the More button on the panel columns.
   // The body is the row's button, so a press at the row's edge reaches it, while the diff size stays above it.
   expect(await panelRowLayout(local)).toEqual({ marked: true, height: 28, iconCenter: 14, menuCenter: 14, startPress: 'body', trailingPress: 'trailing' })
-  // This composition registers no directory menu entries: the checkout row's menu takes no room, and its body is not a button.
+  // The forge panel registers a directory menu entry, so the checkout row has a More button on the panel column; its body is not a button.
   expect(await panelRowLayout(panel.locator('[data-forge-checkout]')))
-    .toEqual({ marked: true, height: 28, iconCenter: 14, menuCenter: null, startPress: null, trailingPress: 'trailing' })
+    .toEqual({ marked: true, height: 28, iconCenter: 14, menuCenter: 14, startPress: null, trailingPress: 'trailing' })
   await local.getByRole('button', { name: '本地变更 · 1 个文件，新增 1 行，删除 0 行', exact: true }).click()
   await page.locator('[data-forge-diff-file="README.md"]').getByText('changed', { exact: true }).waitFor()
 

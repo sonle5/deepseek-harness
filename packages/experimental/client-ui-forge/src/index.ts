@@ -1295,10 +1295,7 @@ export class ForgePanelController extends TypertRemoteService {
   async restoreWorktree(session: Session, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     const created = this.createdWorktree(session)
-    const worktrees = this.home.get('worktrees')
-    if (worktrees === undefined) throw new RemoteError('forgePanel/worktrees-unavailable', 'No worktree service is mounted', {})
-    await this.maintain(session, async (agent, work) => {
-      const operation = AbortSignal.any([signal, work])
+    await this.maintainWorktree(session, signal, async (agent, worktrees, operation) => {
       try {
         await this.creations.restore(agent, worktrees, created, operation,
           () => { this.panels.get(session)?.restored() },
@@ -1348,10 +1345,7 @@ export class ForgePanelController extends TypertRemoteService {
   async removeWorktree(session: Session, force: boolean, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     this.createdWorktree(session)
-    const worktrees = this.home.get('worktrees')
-    if (worktrees === undefined) throw new RemoteError('forgePanel/worktrees-unavailable', 'No worktree service is mounted', {})
-    await this.maintain(session, async (agent, work) => {
-      const operation = AbortSignal.any([signal, work])
+    await this.maintainWorktree(session, signal, async (agent, worktrees, operation) => {
       try {
         await worktrees.remove(agent, { force }, operation)
       } catch (error) {
@@ -1660,6 +1654,21 @@ export class ForgePanelController extends TypertRemoteService {
    * message that waits for the removed worktree, else as a task of its own,
    * which the Agent refuses while it has other work.
    */
+  /**
+   * Run `body` as Agent maintenance of `session` with the worktree service, under request cancellation and the
+   * maintenance's own signal combined.
+   * @throws `forgePanel/worktrees-unavailable` without a worktree service; {@link maintain}'s failures.
+   */
+  private async maintainWorktree(
+    session: Session,
+    signal: AbortSignal,
+    body: (agent: Agent, worktrees: Context['worktrees'], operation: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    const worktrees = this.home.get('worktrees')
+    if (worktrees === undefined) throw new RemoteError('forgePanel/worktrees-unavailable', 'No worktree service is mounted', {})
+    await this.maintain(session, async (agent, work) => { await body(agent, worktrees, AbortSignal.any([signal, work])) })
+  }
+
   private async maintain(session: Session, work: HeldWork): Promise<void> {
     const held = this.creations.within(session, work)
     if (held !== undefined) {

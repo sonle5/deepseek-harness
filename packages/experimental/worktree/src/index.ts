@@ -37,7 +37,6 @@ export type {
   CreatedWorktree, CreateWorktreePhase, CreateWorktreeRequest, EnteredWorktree, EnterWorktreeRequest, RemoveWorktreeRequest,
   RestoredWorktree, RestoreWorktreeRequest, WorktreeCleanup, WorktreeCreation,
 } from './types.ts'
-export { WORKTREE_INCLUDE_FILE } from './include.ts'
 export { generatedWorktreeName } from './name.ts'
 export { CREATED_RECORD, createdWorktreeSchema, worktreeProjection } from './projection.ts'
 export type { WorktreeProjectionState } from './projection.ts'

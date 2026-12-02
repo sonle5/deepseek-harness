@@ -3,6 +3,7 @@ name: Worktree threads evidence (Issue 140, temporary)
 on:
   pull_request:
     branches: [agent/worktree-threads-67622b603e26]
+  workflow_dispatch:
 
 permissions:
   contents: read

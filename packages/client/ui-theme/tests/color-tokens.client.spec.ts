@@ -157,7 +157,7 @@ it('keeps warning text at AA contrast on the composer input and its hover fill',
   expect(contrast([158, 74, 10], lightInput)).toBeGreaterThanOrEqual(4.5)
   expect(contrast([158, 74, 10], over([38, 49, 72], 0.1, lightInput))).toBeGreaterThanOrEqual(4.5)
   // Dark: amber-400 on the raised composer input and under the 0.14 interactive tint.
-  const darkInput: Rgb = [34, 38, 44]
+  const darkInput: Rgb = [27, 28, 33]
   expect(contrast([247, 173, 49], darkInput)).toBeGreaterThanOrEqual(4.5)
   expect(contrast([247, 173, 49], over([255, 255, 255], 0.14, darkInput))).toBeGreaterThanOrEqual(4.5)
 })

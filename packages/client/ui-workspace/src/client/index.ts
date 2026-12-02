@@ -286,12 +286,19 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     else if (only !== undefined) await archiveNotice(only, kind)
   }
   // Settle one Host archive per Session, each paired with its own Session id.
-  const archiveEach = (sessionIds: readonly SessionId[], stopActivity: boolean) => Promise.all(sessionIds.map(
-    sessionId => (stopActivity ? uiWorkspace.archiveSession(sessionId, { stopActivity }) : uiWorkspace.archiveSession(sessionId)).then(
-      () => ({ sessionId, ok: true as const }),
-      (reason: unknown) => ({ sessionId, ok: false as const, reason }),
-    ),
-  ))
+  // Requests run in sequence: the Workspace model applies a reply's local pin
+  // drop only while no later archive request is pending.
+  const archiveEach = async (sessionIds: readonly SessionId[], stopActivity: boolean) => {
+    const results: ({ sessionId: SessionId; ok: true } | { sessionId: SessionId; ok: false; reason: unknown })[] = []
+    for (const sessionId of sessionIds) {
+      const request = stopActivity ? uiWorkspace.archiveSession(sessionId, { stopActivity }) : uiWorkspace.archiveSession(sessionId)
+      results.push(await request.then(
+        () => ({ sessionId, ok: true as const }),
+        (reason: unknown) => ({ sessionId, ok: false as const, reason }),
+      ))
+    }
+    return results
+  }
   // Archive preserves the log and the account position, so quiet Sessions
   // need no confirmation; the notice offers undo and the archived filter.
   // The Host's refusal for running work is the one case that asks first:

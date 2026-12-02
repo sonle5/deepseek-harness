@@ -1122,6 +1122,7 @@ describe('WorkspaceBrowser', () => {
       b.store.actions.setGroupExpanded('alpha', true)
     })
     const row = (title: string) => screen.getByText(title).closest<HTMLElement>('[role="treeitem"]')!
+    expect(row('one').closest('[role="tree"]')?.getAttribute('aria-multiselectable')).toBe('true')
     fireEvent.click(row('one'), { metaKey: true })
     fireEvent.click(row('three'), { shiftKey: true })
     expect(b.selection.getSnapshot()).toEqual({ ids: ['one', 'two', 'three'], anchor: 'one' })

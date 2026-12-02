@@ -1325,8 +1325,14 @@ describe('multi-selection archive', () => {
 
   it('archives every selected row from one row, raises one count notice, and asks once for running ones', async () => {
     const b = await selectionBench()
+    let pending = 0
+    let overlapped = false
     const archiveSession = vi.spyOn(b.ctx.uiWorkspace, 'archiveSession')
       .mockImplementation(async (sessionId, options) => {
+        overlapped ||= pending > 0
+        pending += 1
+        await Promise.resolve()
+        pending -= 1
         if (sessionId === 'busy' && options?.stopActivity !== true) throw refusal('busy', [{ kind: 'turn' }])
       })
     const unarchiveSession = vi.spyOn(b.ctx.uiWorkspace, 'unarchiveSession').mockResolvedValue(undefined)
@@ -1341,7 +1347,9 @@ describe('multi-selection archive', () => {
 
     b.archive.archiveSession(sid('two'))
     expect(b.browser.hooks.sessionSelection.getSnapshot().ids).toEqual([])
-    expect(archiveSession.mock.calls.map(call => call[0])).toEqual(['two', 'one', 'three', 'busy'])
+    // One request at a time, so each archive reply applies its pin drop.
+    await vi.waitFor(() => { expect(archiveSession.mock.calls.map(call => call[0])).toEqual(['two', 'one', 'three', 'busy']) })
+    expect(overlapped).toBe(false)
     await vi.waitFor(() => {
       expect(b.confirm.hooks.archiveRequest.getSnapshot()).toEqual({
         sessions: [{ sessionId: 'busy', displayTitle: 'Busy session', activity: [{ kind: 'turn' }] }],
@@ -1437,7 +1445,7 @@ it('offers Archive chats for a project with archivable sessions and archives the
   ])
   expect(menu.source.getSnapshot()[1]).toMatchObject({ label: '归档对话' })
   menu.select('workspace.archive-sessions/archive-sessions')
-  expect(archiveSession.mock.calls.map(call => call[0])).toEqual(['one', 'two'])
+  await vi.waitFor(() => { expect(archiveSession.mock.calls.map(call => call[0])).toEqual(['one', 'two']) })
   await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedMany', sessionIds: ['one', 'two'], seq: 1 }) })
 
   // Nothing left to archive, or an unknown project, withdraws the entry.

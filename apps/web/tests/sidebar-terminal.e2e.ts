@@ -134,7 +134,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await command(page, "printf '\\033]4;1;#009900;255;#990099\\007\\033[31mANSI_CUSTOM\\033[38;5;255mEXTENDED_CUSTOM\\033[0m\\n'")
     const customLight = { ansi: await colorOf('ANSI_CUSTOM'), extended: await colorOf('EXTENDED_CUSTOM') }
     await selectTerminalTheme(page, 'Dark')
-    await expect.poll(() => screen.evaluate(element => getComputedStyle(element).color)).toBe('rgb(249, 250, 251)')
+    await expect.poll(() => screen.evaluate(element => getComputedStyle(element).color)).toBe('rgb(244, 244, 246)')
     await selectTerminalTheme(page, 'Light')
     await expect.poll(() => screen.evaluate(element => getComputedStyle(element).color)).toBe('rgb(21, 23, 28)')
     expect({ ansi: await colorOf('ANSI_CUSTOM'), extended: await colorOf('EXTENDED_CUSTOM') }).toEqual(customLight)
@@ -151,10 +151,10 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await expect.poll(defaults).toEqual(applicationDefaults)
     await selectTerminalTheme(page, 'Dark')
     await expect.poll(() => terminal.evaluate(root => getComputedStyle(root.querySelector('.xterm')!.parentElement!).backgroundColor))
-      .toBe('rgb(18, 20, 24)')
+      .toBe('rgb(19, 19, 22)')
     expect(await defaults()).toEqual(applicationDefaults)
     await command(page, "printf '\\033]110\\007\\033]111\\007\\033]112\\007'")
-    await expect.poll(defaults).toEqual({ foreground: 'rgb(249, 250, 251)', background: 'rgb(18, 20, 24)' })
+    await expect.poll(defaults).toEqual({ foreground: 'rgb(244, 244, 246)', background: 'rgb(19, 19, 22)' })
     await selectTerminalTheme(page, 'Light')
     await expect.poll(defaults).toEqual({ foreground: 'rgb(21, 23, 28)', background: 'rgb(237, 239, 243)' })
 
@@ -177,7 +177,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await terminal.screenshot({ path: `${shots}/ron-light.png`, animations: 'disabled' })
     await selectTerminalTheme(page, 'Dark')
     await page.locator('.xterm-helper-textarea:visible').click()
-    await expect.poll(async () => (await cursorColors()).background).toBe('rgb(249, 250, 251)')
+    await expect.poll(async () => (await cursorColors()).background).toBe('rgb(244, 244, 246)')
     await paintCursor('38;2;0;0;0;48;2;255;255;255')
     await expect.poll(async () => (await cursorColors()).background).toBe('rgb(0, 0, 0)')
     const whiteInDark = await cursorColors()
@@ -185,7 +185,7 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await expect.poll(async () => (await cursorColors()).background).toBe('rgb(0, 0, 0)')
     for (const shape of [4, 6]) {
       await paintCursor('38;5;51;48;5;16', shape)
-      await expect.poll(async () => shape === 4 ? (await cursorColors()).border : (await cursorColors()).shadow).toContain('rgb(249, 250, 251)')
+      await expect.poll(async () => shape === 4 ? (await cursorColors()).border : (await cursorColors()).shadow).toContain('rgb(244, 244, 246)')
     }
     await paintCursor('38;2;0;0;0;48;2;255;255;255', 1)
     await page.addStyleTag({ content: '.xterm-cursor { animation-delay: -0.1s !important; animation-play-state: paused !important; }' })

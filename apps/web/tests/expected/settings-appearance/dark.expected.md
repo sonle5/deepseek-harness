@@ -2,20 +2,20 @@
   "card": {
     "radius": "16px",
     "border": "1px",
-    "stroke": "color(srgb 0.412706 0.434118 0.464706)",
-    "fill": "rgb(34, 38, 44)"
+    "stroke": "rgba(255, 255, 255, 0.36)",
+    "fill": "rgb(27, 28, 33)"
   },
   "selector": {
     "radius": "12px",
     "border": "0px",
-    "stroke": "rgb(249, 250, 251)",
+    "stroke": "rgb(244, 244, 246)",
     "fill": "rgb(53, 54, 56)",
     "height": 36
   },
   "usage": {
     "radius": "12px",
     "border": "1px",
-    "stroke": "rgb(63, 70, 80)",
+    "stroke": "rgba(255, 255, 255, 0.14)",
     "fill": "rgba(0, 0, 0, 0)",
     "height": 36
   },

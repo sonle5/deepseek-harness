@@ -73,6 +73,8 @@ Desktop 的固定快捷键 `Cmd`/`Ctrl` + `+`（或 `=`）和 `Cmd`/`Ctrl` + `-`
 
 指针模态下，`html[data-input-modality='pointer'] body :focus-visible:not(:read-write)` 将焦点环颜色设为透明。后代与伪元素继承该值；规则不清除 `box-shadow`，因此 elevation 阴影与选中态边框独立于焦点环可见性。匹配 `:read-write` 的可编辑文本控件在点击时保留自身焦点反馈。[输入模态](../ui-primitives/README.zh.md#input-modality)决定何时恢复键盘焦点样式；它不移动 DOM 焦点。
 
+深色调色板使用 OneNexus 中性灰：底色和主区域为 `#131316`，侧栏为 `#17181c`，抬升表面为 `#1b1c21` 和 `#212229`。深色文字分四级：`label-primary` `#f4f4f6` 用于标题和选中行，`label-body` `#b6b7c0` 用于导航行和 Markdown 正文，`label-tertiary` `#9a9ca6`，`label-caption` `#8a8b94`；`label-secondary` 与 `label-body` 相同。浅色调色板中 `label-body` 与 `label-primary` 相同。深色 `border-l2` 和 `border-l3` 为 8% 和 14% 透明度的白色；`border-l4` 为 36% 透明度的白色，使控件轮廓保持 3:1 对比度。
+
 菜单图标使用 `--dsw-alias-menu-icon`：浅色模式为 neutral-bluish 800，深色模式为 `label-primary-dimmed`。
 
 `--dsw-alias-illustration-*` token 分别定义分层装饰插画的背景、前层表面、后层、投影、内嵌填充与细节配色。表盘使用内嵌填充。深色配色让前层表面比后层和背景更亮；内嵌填充与投影沿用后层色调。

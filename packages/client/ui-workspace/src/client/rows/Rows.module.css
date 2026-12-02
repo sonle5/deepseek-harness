@@ -12,7 +12,7 @@
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-body);
 }
 
 @media (hover: hover) {
@@ -23,6 +23,7 @@
 
 .sessionRow.selected {
   background-color: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dragPreview {
@@ -44,7 +45,7 @@
   background-clip: padding-box;
   cursor: pointer;
   text-align: left;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-body);
 }
 
 @media (hover: hover) {
@@ -55,6 +56,7 @@
 
 .searchResultRow.selected {
   background-color: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .searchResultHeading {
@@ -121,7 +123,7 @@
   padding: 0 8px 0 calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
   background: transparent;
   background-clip: padding-box;
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-body);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -135,6 +137,7 @@
 
 .recentRow.selected {
   background-color: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .recentRow:focus-visible {

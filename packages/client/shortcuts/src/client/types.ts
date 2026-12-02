@@ -139,4 +139,11 @@ export interface Shortcuts {
    * @returns disposer removing the binding and catalog entry.
    */
   register(command: ShortcutCommand): () => void
+  /**
+   * Run a registered command as a menu selection, independently of its key binding. The context is read from the
+   * document's current focus and top modal; an unknown command, a modal outside its scopes, or a pass or blocked
+   * resolution runs nothing.
+   * @param id - registered command.
+   */
+  invoke(id: ShortcutCommandId): void
 }

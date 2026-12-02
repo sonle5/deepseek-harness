@@ -10,6 +10,9 @@
         - button "Edit shortcut for Open keyboard shortcuts"
         - text: Open keyboard shortcuts ⌘ /
       - listitem:
+        - button "Edit shortcut for Open command palette"
+        - text: Open command palette ⇧ ⌘ P
+      - listitem:
         - button "Edit shortcut for New thread"
         - text: New thread ⌥ ⌘ N
       - listitem:

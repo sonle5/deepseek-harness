@@ -1,4 +1,4 @@
-/** Shortcut reference plugin; commands and entry points share one declared store. */
+/** Shortcut reference and command palette plugin; each overlay's commands and entry points share one declared store. */
 import type { Context } from '@deepseek-ai/cordis'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { closeTopModal } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -6,14 +6,19 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+// Type-only: pulls the useSessions/useWorkspaces seats and the optional ctx.uiWorkspace merge.
+import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { createShortcutsStore } from './store.ts'
+import { createPaletteStore } from './palette-store.ts'
 import { ShortcutReference, ShortcutsRow } from './Reference.tsx'
+import { CommandPalette } from './Palette.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 import { fixedCommands } from './fixed.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
-    /** Shortcut reference and settings entry copy. */
+    /** Shortcut reference, command palette, and settings entry copy. */
     shortcuts: keyof typeof zh
   }
 }
@@ -22,7 +27,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 export const inject = ['shortcuts', 'locale', 'slots']
 
 /**
- * Register the reference command, settings row, and single shell overlay.
+ * Register the reference and palette commands, the settings row, and one shell overlay for each.
  * @param ctx - plugin-owned client context.
  */
 export function apply(ctx: Context): void {
@@ -67,6 +72,31 @@ export function apply(ctx: Context): void {
       name: 'shell.overlay', id: 'shortcuts', locale: 'shortcuts', store,
       inject: injected,
     }, ShortcutReference)
+    return () => { disposeCommand(); disposeSlot() }
+  })
+  const paletteHandle = createPaletteStore()
+  const palette = paletteHandle.create()
+  const paletteStore: typeof paletteHandle = { ...paletteHandle, create: () => palette }
+  const binding = { code: 'KeyP', modifiers: ['primary', 'shift'] } as const
+  ctx.slots.inject('shell.overlay', () => {
+    const disposeCommand = ctx.shortcuts.register({
+      id: 'commandPalette.open' as ShortcutCommandId, label: () => t('palette-open'),
+      aliases: ['command palette', 'commands', 'actions'],
+      defaults: { 'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding, 'web:macos': binding, 'web:windows': binding },
+      regions: ['page', 'editable', 'terminal'], modals: ['command-palette'],
+      resolve: ({ modal }) => ({ status: 'handled', run: () => {
+        if (modal === 'command-palette') closeTopModal(document)
+        else palette.actions.open()
+      } }),
+    })
+    const disposeSlot = ctx.slots.register({
+      name: 'shell.overlay', id: 'command-palette', locale: 'shortcuts', store: paletteStore,
+      inject: () => ({
+        invoke: (id: ShortcutCommandId) => { ctx.shortcuts.invoke(id) },
+        openSession: (id: Parameters<UiWorkspace['openSession']>[0]) => { ctx.get('uiWorkspace')?.openSession(id) },
+        hooks: { catalog: ctx.shortcuts.catalog },
+      }),
+    }, CommandPalette)
     return () => { disposeCommand(); disposeSlot() }
   })
 }

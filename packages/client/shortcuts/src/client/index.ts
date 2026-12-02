@@ -11,7 +11,7 @@ import type { DesktopKeyboardApi, DesktopShortcutsApi, ShortcutSaveResult } from
 import { desktopShortcutStorage, webShortcutStorage } from './storage.ts'
 import type { Shortcuts } from './types.ts'
 import type { ShortcutFixedInput } from './types.ts'
-import { installNativeKeyboard } from './native.ts'
+import { focusedContext, installNativeKeyboard } from './native.ts'
 
 export type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, Shortcuts } from './types.ts'
 export type { ShortcutFixedInput, ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
@@ -89,6 +89,10 @@ export default class ShortcutsService extends Service implements Shortcuts {
     const off = this.registry.register(command)
     this.syncDefinitions()
     return () => { off(); this.syncDefinitions() }
+  }
+
+  invoke(id: Parameters<Shortcuts['invoke']>[0]): void {
+    this.registry.invoke(id, focusedContext(window))
   }
 
   registerFixed(command: Parameters<Shortcuts['registerFixed']>[0]): () => void {

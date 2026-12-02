@@ -10,6 +10,9 @@
         - button "修改快捷键速查快捷键"
         - text: 快捷键速查 ⌘ /
       - listitem:
+        - button "修改打开命令面板快捷键"
+        - text: 打开命令面板 ⇧ ⌘ P
+      - listitem:
         - button "修改新会话快捷键"
         - text: 新会话 ⌥ ⌘ N
       - listitem:

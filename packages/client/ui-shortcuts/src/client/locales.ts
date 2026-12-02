@@ -32,6 +32,14 @@ export const zh = {
   application: '应用操作', input: '消息输入', menus: '菜单与弹层', approval: '审批区域', unbound: '暂无快捷键',
   empty: '没有匹配的快捷键',
   move: '移动菜单选择', select: '选择菜单项', dismiss: '关闭菜单或顶层弹窗',
+  'palette-title': '命令面板',
+  'palette-open': '打开命令面板',
+  'palette-search': '搜索命令和会话',
+  'palette-commands': '命令',
+  'palette-recent': '最近会话',
+  'palette-sessions': '会话',
+  'palette-empty': '没有匹配的命令或会话',
+  'palette-untitled': '未命名',
 }
 /** Typed English counterpart. */
 export const en: Record<keyof typeof zh, string> = {
@@ -67,6 +75,14 @@ export const en: Record<keyof typeof zh, string> = {
   application: 'Application', input: 'Message input', menus: 'Menus and dialogs', approval: 'Approval area', unbound: 'No shortcut',
   empty: 'No matching shortcuts',
   move: 'Move menu selection', select: 'Select menu item', dismiss: 'Close menu or top dialog',
+  'palette-title': 'Command palette',
+  'palette-open': 'Open command palette',
+  'palette-search': 'Search commands and sessions',
+  'palette-commands': 'Commands',
+  'palette-recent': 'Recent sessions',
+  'palette-sessions': 'Sessions',
+  'palette-empty': 'No matching commands or sessions',
+  'palette-untitled': 'Untitled',
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -127,6 +143,14 @@ export const ja = {
   'move': 'メニュー選択を移動',
   'select': 'メニュー項目を選択',
   'dismiss': 'メニューまたは最上位ダイアログを閉じる',
+  'palette-title': 'コマンドパレット',
+  'palette-open': 'コマンドパレットを開く',
+  'palette-search': 'コマンドとセッションを検索',
+  'palette-commands': 'コマンド',
+  'palette-recent': '最近のセッション',
+  'palette-sessions': 'セッション',
+  'palette-empty': '一致するコマンドまたはセッションがありません',
+  'palette-untitled': '無題',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -163,6 +187,14 @@ export const es = {
   application: 'Solicitud', input: 'Entrada de mensaje', menus: 'Menús y cuadros de diálogo', approval: 'Área de aprobación', unbound: 'Sin atajos',
   empty: 'No hay atajos coincidentes',
   move: 'Mover selección de menú', select: 'Seleccionar elemento del menú', dismiss: 'Cerrar menú o cuadro de diálogo superior',
+  'palette-title': 'Paleta de comandos',
+  'palette-open': 'Abrir paleta de comandos',
+  'palette-search': 'Buscar comandos y sesiones',
+  'palette-commands': 'Comandos',
+  'palette-recent': 'Sesiones recientes',
+  'palette-sessions': 'Sesiones',
+  'palette-empty': 'No hay comandos ni sesiones que coincidan',
+  'palette-untitled': 'Sin título',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -199,6 +231,14 @@ export const fr = {
   application: 'Demande', input: 'Saisie des messages', menus: 'Menus et boîtes de dialogue', approval: "Zone d'approbation", unbound: 'Pas de raccourci',
   empty: 'Aucun raccourci correspondant',
   move: 'Déplacer la sélection du menu', select: 'Sélectionner un élément de menu', dismiss: 'Fermer le menu ou la boîte de dialogue supérieure',
+  'palette-title': 'Palette de commandes',
+  'palette-open': 'Ouvrir la palette de commandes',
+  'palette-search': 'Rechercher des commandes et des sessions',
+  'palette-commands': 'Commandes',
+  'palette-recent': 'Sessions récentes',
+  'palette-sessions': 'Sessions',
+  'palette-empty': 'Aucune commande ni session correspondante',
+  'palette-untitled': 'Sans titre',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -235,6 +275,14 @@ export const de = {
   application: 'Anwendung', input: 'Nachrichteneingabe', menus: 'Menüs und Dialoge', approval: 'Genehmigungsbereich', unbound: 'Keine Abkürzung',
   empty: 'Keine passenden Verknüpfungen',
   move: 'Menüauswahl verschieben', select: 'Menüpunkt auswählen', dismiss: 'Menü oder oberen Dialog schließen',
+  'palette-title': 'Befehlspalette',
+  'palette-open': 'Befehlspalette öffnen',
+  'palette-search': 'Befehle und Sitzungen suchen',
+  'palette-commands': 'Befehle',
+  'palette-recent': 'Letzte Sitzungen',
+  'palette-sessions': 'Sitzungen',
+  'palette-empty': 'Keine passenden Befehle oder Sitzungen',
+  'palette-untitled': 'Ohne Titel',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -271,6 +319,14 @@ export const ru = {
   application: 'Приложение', input: 'Ввод сообщения', menus: 'Меню и диалоги', approval: 'Область утверждения', unbound: 'Нет ярлыка',
   empty: 'Нет подходящих ярлыков',
   move: 'Переместить выбор меню', select: 'Выберите пункт меню', dismiss: 'Закрыть меню или верхний диалог',
+  'palette-title': 'Палитра команд',
+  'palette-open': 'Открыть палитру команд',
+  'palette-search': 'Поиск команд и сеансов',
+  'palette-commands': 'Команды',
+  'palette-recent': 'Недавние сеансы',
+  'palette-sessions': 'Сеансы',
+  'palette-empty': 'Нет подходящих команд или сеансов',
+  'palette-untitled': 'Без названия',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -307,4 +363,12 @@ export const pt = {
   application: 'Aplicação', input: 'Entrada de mensagem', menus: 'Menus e caixas de diálogo', approval: 'Área de aprovação', unbound: 'Sem atalho',
   empty: 'Nenhum atalho correspondente',
   move: 'Mover seleção de menu', select: 'Selecione o item do menu', dismiss: 'Fechar menu ou caixa de diálogo superior',
+  'palette-title': 'Paleta de comandos',
+  'palette-open': 'Abrir paleta de comandos',
+  'palette-search': 'Buscar comandos e sessões',
+  'palette-commands': 'Comandos',
+  'palette-recent': 'Sessões recentes',
+  'palette-sessions': 'Sessões',
+  'palette-empty': 'Nenhum comando ou sessão correspondente',
+  'palette-untitled': 'Sem título',
 } satisfies Record<keyof typeof en, string>

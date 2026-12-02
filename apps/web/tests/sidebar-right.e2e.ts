@@ -418,12 +418,17 @@ describe('web e2e: shipped right Sidebar', () => {
         const appearance = await action.evaluate((node) => {
           const style = getComputedStyle(node)
           const box = node.getBoundingClientRect()
-          return { width: box.width, height: box.height, radius: style.borderRadius, fill: style.backgroundColor }
+          return { width: box.width, height: box.height, radius: style.borderRadius }
         })
         expect(appearance).toMatchObject({ width: 28, height: 28, radius: '8px' })
-        expect(appearance.fill).not.toBe('rgba(0, 0, 0, 0)')
-        if (hoverFill === undefined) hoverFill = appearance.fill
-        else expect(appearance.fill).toBe(hoverFill)
+        // The shared Button animates its fill, so wait for that transition before comparing the two controls.
+        await action.evaluate(async node => await Promise.all(node.getAnimations()
+          .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+          .map(animation => animation.finished.catch(() => undefined))))
+        const settled = await action.evaluate(node => getComputedStyle(node).backgroundColor)
+        expect(settled).not.toBe('rgba(0, 0, 0, 0)')
+        hoverFill ??= settled
+        expect(settled).toBe(hoverFill)
       }
       // Its own corner seat, past the utilities' right edge — not a utility.
       expect(expandBox.x).toBeGreaterThan(rowBox.x + rowBox.width)
@@ -1449,7 +1454,9 @@ describe('web e2e: shipped right Sidebar', () => {
         for (const [index, action] of terminalButtons.entries()) {
           expect(await action.evaluate(node => getComputedStyle(node).borderRadius)).toBe(index === 0 ? '0px' : '4px')
           await action.hover()
-          expect(await action.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+          // The shared Button animates its fill; read it once the transition has landed.
+          await expect.poll(async () => await action.evaluate(node => getComputedStyle(node).backgroundColor))
+            .not.toBe('rgba(0, 0, 0, 0)')
         }
         await terminalActions.first().hover()
         await shot(zhPage, '05-guide-copy-zh')

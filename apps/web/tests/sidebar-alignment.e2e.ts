@@ -252,7 +252,8 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
             property: animation instanceof CSSTransition ? animation.transitionProperty : '',
             duration: animation.effect?.getTiming().duration,
           }))
-          const frames = [0, 0.25, 0.5, 0.75, 1].map((progress) => {
+          // Sample densely enough that the fast start of the default curve still lands between the endpoints.
+          const frames = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((progress) => {
             for (const animation of animations) { animation.pause(); animation.currentTime = duration * progress }
             const style = getComputedStyle(element)
             return {
@@ -280,7 +281,12 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
       expect(last).toMatchObject(expand
         ? { marginRight: 0, paddingLeft: 4, paddingRight: 4, gap: 0 }
         : { marginRight: -4, paddingLeft: 12, paddingRight: 1, gap: 4 })
-      for (const frame of samples.frames.slice(1, -1)) {
+      // The search easing is front-loaded, so early frames can sit on an endpoint; the samples between the endpoints
+      // are the ones that prove intermediate spacing.
+      const between = samples.frames.filter(frame => frame.width > Math.min(first.width, last.width)
+        && frame.width < Math.max(first.width, last.width))
+      expect(between.length).toBeGreaterThan(0)
+      for (const frame of between) {
         for (const key of ['marginRight', 'paddingLeft', 'paddingRight', 'gap', 'width'] as const) {
           expect(frame[key]).toBeGreaterThan(Math.min(first[key], last[key]))
           expect(frame[key]).toBeLessThan(Math.max(first[key], last[key]))

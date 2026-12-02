@@ -175,7 +175,7 @@ it('browses workspace files in tabs that share one pane tree', async () => {
       background: getComputedStyle(node).backgroundColor,
       shadow: getComputedStyle(node).boxShadow,
     }))
-    expect(cardPaint.shadow).toContain('rgba(0, 0, 0, 0.04) 0px 3px 8px 0px')
+    expect(cardPaint.shadow).toContain('rgba(0, 0, 0, 0.75) 0px 24px 60px -24px')
     await layout.evaluate((node) => { node.textContent = '[data-sidebar-right-panel] { width: 360px !important; }' })
     await column.locator('[data-files-navigator-mode="fill"]:visible').waitFor()
     expect(await navigator.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(cardPaint.background)

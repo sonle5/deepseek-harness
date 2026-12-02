@@ -7,11 +7,11 @@ export default clientBundle(
     lib: {
       copy: [
         {
-          from: 'src/styles/{brand-font.css,Space-Grotesk-OFL.txt,IBM-Plex-Serif-OFL.txt}',
+          from: 'src/styles/{brand-font.css,Plus-Jakarta-Sans-OFL.txt,Space-Grotesk-OFL.txt,Inter-OFL.txt,IBM-Plex-Serif-OFL.txt}',
           to: 'lib/styles',
         },
         {
-          from: 'src/styles/{space-grotesk-*.woff2,ibm-plex-serif-*.woff2}',
+          from: 'src/styles/{plus-jakarta-sans-*.woff2,space-grotesk-*.woff2,inter-*.woff2,ibm-plex-serif-*.woff2}',
           to: 'lib/styles',
         },
       ],

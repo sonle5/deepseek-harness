@@ -35,7 +35,7 @@ function brandFontLicense(): Plugin {
   return {
     name: 'dsh-brand-font-license',
     async generateBundle() {
-      for (const filename of ['Space-Grotesk-OFL.txt', 'IBM-Plex-Serif-OFL.txt']) {
+      for (const filename of ['Plus-Jakarta-Sans-OFL.txt', 'Space-Grotesk-OFL.txt', 'Inter-OFL.txt', 'IBM-Plex-Serif-OFL.txt']) {
         this.emitFile({
           type: 'asset',
           fileName: `assets/fonts/${filename}`,

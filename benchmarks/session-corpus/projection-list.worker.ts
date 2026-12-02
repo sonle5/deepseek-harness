@@ -205,7 +205,7 @@ async function mountHost(ctx: Context, root: string, workload: typeof WORKLOADS[
   } as never)
   ctx.provide('fileUploads', { registerAgentResolver: () => dispose } as never)
   ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'synthetic', model: 'generated-model' }) } as never)
-  ctx.provide('workspaceRegistry', { list: () => [], archivedSessionIds: [] } as never)
+  ctx.provide('workspaceRegistry', { relocatedPath: () => undefined, list: () => [], archivedSessionIds: [] } as never)
   new RemoteAccessService(ctx)
   return createBenchmarkSessionController(ctx, { nativeOpen: false, ...(listWorkSliceMs === undefined ? {} : { listWorkSliceMs }) })
 }

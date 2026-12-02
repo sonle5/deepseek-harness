@@ -41,6 +41,18 @@ export function registerToasts(
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'sessionIdCopyFailed'>>)
     yield ctx.slots.register({
+      name: 'workspace.toast', key: 'threadLinkCopied', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'threadLinkCopied'> => ({
+        display: (_notice, t) => ({ text: t('toast.threadLinkCopied'), tone: 'success' }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'threadLinkCopied'>>)
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'threadLinkNotFound', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'threadLinkNotFound'> => ({
+        display: (_notice, t) => ({ text: t('toast.threadLinkNotFound'), tone: 'warning' }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'threadLinkNotFound'>>)
+    yield ctx.slots.register({
       name: 'workspace.toast', key: 'pinFailed', locale: 'workspace',
       inject: (): ToastDisplayInjected<'pinFailed'> => ({
         display: (_notice, t) => ({ text: t('toast.pinFailed'), tone: 'warning' }),

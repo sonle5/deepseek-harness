@@ -374,6 +374,8 @@ export type RowToast =
   | { kind: 'readingFailed' }
   | { kind: 'sessionIdCopied' }
   | { kind: 'sessionIdCopyFailed' }
+  | { kind: 'threadLinkCopied' }
+  | { kind: 'threadLinkNotFound' }
   | { kind: 'pinFailed' }
   | { kind: 'unpinFailed' }
   | { kind: 'archivedNotOpenable' }
@@ -480,6 +482,11 @@ export interface RenameSessionInjected {
 export interface SessionIdInjected {
   /** Copy the complete id and report acceptance or failure through the global toast. */
   copySessionId: (sessionId: SessionId) => Promise<void>
+  /**
+   * Copy the Desktop application link that opens the Session and report the result through the global toast;
+   * absent outside the Desktop application.
+   */
+  copyThreadLink?: (sessionId: SessionId) => Promise<void>
 }
 
 /** A Session rename the rename action asked for; the dialog entry opens on it. */

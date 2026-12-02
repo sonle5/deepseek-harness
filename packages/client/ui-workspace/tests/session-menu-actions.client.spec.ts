@@ -10,7 +10,7 @@ import { en, zh } from '../src/client/locales.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { provideSessionStatus } from './session-status.client.ts'
 
-function bench() {
+function bench(extra: { copyThreadLink?: (sessionId: SessionId) => Promise<void> } = {}) {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   const registry = new MenuRegistry(vi.fn())
@@ -32,7 +32,7 @@ function bench() {
   }
   ctx.provide('remoteAccess', { source: (_kind: string, _id: string, action: string) => access(action) } as never)
   const actions = { pinSession: vi.fn(), unpinSession: vi.fn(), archiveSession: vi.fn(), unarchiveSession: vi.fn(),
-    forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}), markSession: vi.fn() }
+    forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}), markSession: vi.fn(), ...extra }
   const fiber = ctx.plugin({ apply: (plugin: Context) => { registerSessionMenus(plugin, actions) } })
   const target = { kind: 'session' as const, value: { sessionId: brandString<SessionId>('background'), displayTitle: 'Background' } }
   const open = () => registry.resolve(target)
@@ -133,4 +133,22 @@ it('updates reading labels and availability while retaining the captured Session
   restricted.select('session.read-state/mark')
   expect(b.actions.markSession).toHaveBeenCalledOnce()
   restricted.dispose()
+})
+
+it('offers Copy link after Copy Session ID only when Desktop supplies thread links', async () => {
+  const copyThreadLink = vi.fn(async (_sessionId: SessionId) => {})
+  const b = bench({ copyThreadLink })
+  await b.fiber.await()
+  const menu = b.open()
+  const views = menu.source.getSnapshot()
+  const index = views.findIndex(item => item.id === 'session.link/copy')
+  expect(views[index - 1]?.id).toBe('session.id/copy')
+  expect(views[index]).toMatchObject({ label: 'Copy link', icon: { key: 'workspace.link' }, commandId: 'session.copyLink' })
+  expect(views[index]?.separatorBefore).toBeUndefined()
+  menu.select('session.link/copy')
+  expect(copyThreadLink).toHaveBeenCalledExactlyOnceWith('background')
+  const localized = b.open()
+  b.locale.setLocale('zh')
+  expect(localized.source.getSnapshot().find(item => item.id === 'session.link/copy')?.label).toBe('复制链接')
+  localized.dispose()
 })

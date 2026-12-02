@@ -73,6 +73,13 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore: true,
     run: () => actions.copySessionId(target.sessionId),
   }])
+  const { copyThreadLink } = actions
+  if (copyThreadLink !== undefined) {
+    register('link', 460, [], target => [{
+      id: 'copy', label: t('menu.copyLink'), icon: { key: 'workspace.link' }, commandId: 'session.copyLink' as ShortcutCommandId,
+      run: () => copyThreadLink(target.sessionId),
+    }])
+  }
   register('archive', 600, ['workspace/archiveSession', 'workspace/unarchiveSession'], (target) => {
     const restoring = archived(target)
     if (!allowed(target, restoring ? 'workspace/unarchiveSession' : 'workspace/archiveSession')) return []

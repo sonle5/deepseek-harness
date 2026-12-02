@@ -72,6 +72,16 @@ function createProductApi(): DshDesktopProductApi {
         return () => { ipcRenderer.off(DESKTOP_IPC.shortcutsChanged, handle) }
       },
     },
+    threadLinks: {
+      copy: sessionId => ipcRenderer.invoke(DESKTOP_IPC.threadLinkCopy, sessionId) as Promise<boolean>,
+      subscribe(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, sessionId: string): void => { listener(sessionId) }
+        ipcRenderer.on(DESKTOP_IPC.threadLinkOpen, handle)
+        // Readiness releases the link main queued before this document could receive it.
+        ipcRenderer.send(DESKTOP_IPC.threadLinkReady)
+        return () => { ipcRenderer.off(DESKTOP_IPC.threadLinkOpen, handle) }
+      },
+    },
     updates: {
       ...facts.updateChannels ? { channels: {
         get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,

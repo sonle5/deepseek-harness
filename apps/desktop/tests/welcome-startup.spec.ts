@@ -207,7 +207,7 @@ it.each([false, true])('starts welcome onboarding without carrying update focus 
     await loading.promise
   })
   const activate = () => {
-    state.appListeners.get('second-instance')!()
+    state.appListeners.get('second-instance')!({}, ['desktop'])
     state.appListeners.get('open-url')!({ preventDefault: vi.fn() }, 'dsh://open')
   }
   await import('../src/main.ts')

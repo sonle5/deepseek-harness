@@ -40,6 +40,7 @@ import { readDeviceInfo } from './device-info.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
+import { desktopThreadLink, findDesktopLink, parseDesktopLink, type DesktopLink } from './deep-link.ts'
 import { desktopUpdateChannel } from './update-channel.ts'
 import { desktopBuild, formatDesktopBuild } from './build-identity.ts'
 import { appWindowArguments } from './app-window-arguments.ts'
@@ -84,6 +85,11 @@ import { installComposerSwitcher } from './composer-switcher.ts'
 import { PRODUCT_IDENTITY } from '../product-identity.mjs'
 
 let focusPrimaryWindow = (): void => {}
+/** Schemes of application links: the product scheme, and `dsh` for existing sign-in and launch links. */
+const LINK_SCHEMES = [PRODUCT_IDENTITY.protocol, 'dsh'] as const
+/** Latest link delivered before the workspace lifecycle installs its handler; Windows and Linux cold starts pass it in argv. */
+let earlyLink: DesktopLink | undefined = findDesktopLink(process.argv, LINK_SCHEMES)
+let openDesktopLink = (link: DesktopLink): void => { earlyLink = link }
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
 let shuttingDown = false
 /**
@@ -427,6 +433,8 @@ async function main(): Promise<void> {
   let startup: Promise<void> | undefined
   let workspaceRecovery: Promise<void> | undefined
   let mainWindow: BrowserWindow | undefined
+  /** Application document that subscribed to thread links; cleared when its main frame navigates. */
+  let threadReceiver: Electron.WebContents | undefined
   let welcomeWindow: BrowserWindow | undefined
   const installFileDrag = (): (() => Promise<void>) => installDesktopFileDrag(
     event => assertProductSender(event),
@@ -1601,6 +1609,9 @@ async function main(): Promise<void> {
       composer?.view.release(window)
       notifyComposerSwitcher()
     })
+    window.webContents.on('did-navigate', () => {
+      if (threadReceiver === window.webContents) threadReceiver = undefined
+    })
     window.webContents.on('console-message', (details) => {
       if (details.level !== 'error') return
       rendererConsole.push(`${details.sourceId}:${String(details.lineNumber)} ${details.message}`)
@@ -1748,14 +1759,37 @@ async function main(): Promise<void> {
     // Existing sign-in and launch links still use dsh://open.
     app.setAsDefaultProtocolClient('dsh')
   }
-  app.on('open-url', (event, url) => {
-    event.preventDefault()
-    const parsed = URL.parse(url)
-    if (parsed !== null
-      && (parsed.protocol === `${PRODUCT_IDENTITY.protocol}:` || parsed.protocol === 'dsh:')
-      && parsed.hostname === 'open'
-      && (parsed.pathname === '' || parsed.pathname === '/')) focusPrimaryWindow()
+  // One thread link waits until the application document subscribes; a later link replaces it.
+  let pendingThread = earlyLink?.kind === 'thread' ? earlyLink.sessionId : undefined
+  earlyLink = undefined
+  const deliverThread = (): void => {
+    const window = mainWindow
+    if (pendingThread === undefined || window === undefined || window.isDestroyed() || threadReceiver !== window.webContents) return
+    window.webContents.send(DESKTOP_IPC.threadLinkOpen, pendingThread)
+    pendingThread = undefined
+  }
+  ipcMain.on(DESKTOP_IPC.threadLinkReady, (event) => {
+    const window = mainWindow
+    if (window === undefined || window.isDestroyed() || event.sender !== window.webContents
+      || event.senderFrame !== window.webContents.mainFrame || !event.senderFrame.url.startsWith(applicationUrl)) return
+    threadReceiver = window.webContents
+    deliverThread()
   })
+  ipcMain.handle(DESKTOP_IPC.threadLinkCopy, async (event, sessionId: unknown) => {
+    assertProductSender(event)
+    if (typeof sessionId !== 'string') return false
+    const link = desktopThreadLink(PRODUCT_IDENTITY.protocol, sessionId)
+    if (parseDesktopLink(link, LINK_SCHEMES)?.kind !== 'thread') return false
+    await clipboard.writeText(link)
+    return true
+  })
+  openDesktopLink = (link) => {
+    if (link.kind === 'thread') {
+      pendingThread = link.sessionId
+      deliverThread()
+    }
+    focusPrimaryWindow()
+  }
 
   app.on('activate', (_event, hasVisibleWindows) => {
     if (!hasVisibleWindows) focusPrimaryWindow()
@@ -1880,7 +1914,19 @@ async function main(): Promise<void> {
   publishUpdate(updateState)
 }
 
-const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
+const ownsDesktopInstance = claimDesktopSingleInstance(app, (argv) => {
+  const link = findDesktopLink(argv, LINK_SCHEMES)
+  if (link === undefined) focusPrimaryWindow()
+  else openDesktopLink(link)
+})
+// macOS delivers the link of a cold launch before the application is ready.
+if (ownsDesktopInstance) {
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    const link = parseDesktopLink(url, LINK_SCHEMES)
+    if (link !== undefined) openDesktopLink(link)
+  })
+}
 
 if (ownsDesktopInstance) void app.whenReady().then(main).catch(async (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)

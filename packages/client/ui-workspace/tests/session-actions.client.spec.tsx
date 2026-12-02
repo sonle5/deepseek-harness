@@ -550,6 +550,14 @@ describe('RowActionToast', () => {
     expect(screen.getByRole('alert').textContent).toBe(translate('toast.sessionIdCopyFailed'))
   })
 
+  it.each([t, tEn])('reports a copied thread link and a link to an unknown Session', async (translate) => {
+    const { notify } = await toastSurface(undefined, translate)
+    notify({ kind: 'threadLinkCopied' })
+    expect(screen.getByRole('alert').textContent).toBe(translate('toast.threadLinkCopied'))
+    notify({ kind: 'threadLinkNotFound' })
+    expect(screen.getByRole('alert').textContent).toBe(translate('toast.threadLinkNotFound'))
+  })
+
   it.each([t, tEn])('replaces other notices with plain shortcut fork failures and only keeps the latest', async (translate) => {
     const { dismissToast, notify } = await toastSurface(undefined, translate)
     vi.useFakeTimers()

@@ -87,7 +87,7 @@ describe('snapshots and diffs', () => {
     const { git: runnerGit } = await runner()
     const store = objectsIn(await scratchDir('dsh-git-store-', cleanups))
     expect(await locateGitWorkspace(runnerGit, cwd, store, signal)).toBeNull()
-    const broken = { root: cwd, gitDir: join(cwd, 'missing'), scratch: cwd, env: {}, excludes: [] }
+    const broken = { root: cwd, gitDir: join(cwd, 'missing'), alternate: join(cwd, 'missing', 'objects'), scratch: cwd, env: {}, excludes: [] }
     await expect(snapshotTree(runnerGit, broken, signal)).rejects.toThrow('git add in')
     await expect(ignoredPaths(runnerGit, broken, ['x'], signal)).rejects.toThrow('git check-ignore failed')
     expect(await ignoredPaths(runnerGit, broken, [], signal)).toEqual(new Set())
@@ -177,8 +177,11 @@ describe('TurnRecorder', () => {
     const warnings: string[] = []
     let release!: (runner: GitRunner | null) => void
     const gate = new Promise<GitRunner | null>((resolve) => { release = resolve })
-    const tempRoot = await scratchDir('dsh-git-store-', cleanups)
-    const env = { git: gate, tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100, warn: (m: string) => { warnings.push(m) } }
+    const root = await scratchDir('dsh-git-store-', cleanups)
+    const env = {
+      git: gate, root, swept: Promise.resolve(), maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
+      warn: (m: string) => { warnings.push(m) },
+    }
     const disposed = new TurnRecorder(session, cwd, env)
     disposed.start(1)
     await new Promise(resolve => setTimeout(resolve, 5))
@@ -188,7 +191,7 @@ describe('TurnRecorder', () => {
     disposed.start(2)
     await disposed.settled()
     expect(warnings).toEqual([])
-    expect(disposed.summary(1)).toBeUndefined()
+    expect(disposed.record(1)).toBeUndefined()
 
     const { git: missing } = await runner(undefined, '/nonexistent/git-binary')
     const failing = new TurnRecorder(session, cwd, { ...env, git: Promise.resolve(missing) })
@@ -198,40 +201,41 @@ describe('TurnRecorder', () => {
     expect(warnings[0]).toContain('workspace-changes:')
   })
 
-  it('removes its snapshot objects on disposal and never creates them outside a repository', async () => {
-    const tempRoot = await scratchDir('dsh-git-store-', cleanups)
+  it('keeps its snapshot objects after disposal and never creates them outside a repository', async () => {
+    const root = await scratchDir('dsh-git-store-', cleanups)
     const { ctx, git: runnerGit } = await runner()
     const env = {
-      git: Promise.resolve(runnerGit), tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
+      git: Promise.resolve(runnerGit), root, swept: Promise.resolve(), maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
       warn: (m: string) => { throw new Error(m) },
     }
-    const plain = new TurnRecorder(ctx.sessions.create(brandString<SessionId>('plain'), { meta: { cwd: tempRoot } }), tempRoot, env)
+    const plain = new TurnRecorder(ctx.sessions.create(brandString<SessionId>('plain'), { meta: { cwd: root } }), root, env)
     plain.start(1)
     await plain.settled()
     await plain.dispose()
+    expect(await readdir(root)).toEqual([])
     const cwd = await scratchDir('dsh-recorder-repo-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     const repo = new TurnRecorder(ctx.sessions.create(brandString<SessionId>('repo'), { meta: { cwd } }), cwd, env)
     repo.start(1)
     await repo.settled()
-    const [objects, ...others] = (await readdir(tempRoot)).filter(entry => entry.startsWith('dsh-workspace-changes-'))
+    const [directory, ...others] = await readdir(root)
     expect(others).toEqual([])
-    expect(objects).toBeDefined()
+    expect(await readdir(join(root, directory!))).toEqual(['objects'])
     await repo.dispose()
-    expect(await readdir(tempRoot)).toEqual([])
+    expect(await readdir(root)).toEqual([directory])
   })
 
-  it('keeps its own directory out of the snapshots when the temporary root lies inside the work tree', async () => {
+  it('keeps its own directory out of the snapshots when its root lies inside the work tree', async () => {
     const cwd = await scratchDir('dsh-recorder-tmp-in-tree-', cleanups)
     git(cwd, 'init', '-q', '-b', 'main')
     await writeFile(join(cwd, 'tracked.txt'), 'one\n')
     git(cwd, 'add', '-A'); git(cwd, 'commit', '-q', '-m', 'init')
-    const tempRoot = join(cwd, 'tmp')
-    await mkdir(tempRoot)
+    const root = join(cwd, 'tmp')
+    await mkdir(root)
     const { ctx, git: runnerGit } = await runner()
     const session = ctx.sessions.create(brandString<SessionId>('tmp-in-tree'), { meta: { cwd } })
     const env = {
-      git: Promise.resolve(runnerGit), tempRoot, maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
+      git: Promise.resolve(runnerGit), root, swept: Promise.resolve(), maxFiles: 10, maxFileBytes: 1024, diffTimeoutMs: 100,
       warn: (m: string) => { throw new Error(m) },
     }
     const recorder = new TurnRecorder(session, cwd, env)
@@ -242,7 +246,7 @@ describe('TurnRecorder', () => {
     recorder.observe(toolCall(session, 1, 'bash', { command: 'x' }))
     await recorder.stopping(1)
     const announced = session.snapshotEvents().find(event => event.type === 'workspace/changes')
-    expect(recorder.summary(announced!.seq)?.files.map(file => file.display)).toEqual(['tracked.txt'])
+    expect(recorder.record(announced!.seq)?.summary.files.map(file => file.display)).toEqual(['tracked.txt'])
     await recorder.dispose()
   })
 })

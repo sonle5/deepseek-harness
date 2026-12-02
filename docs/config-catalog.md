@@ -5562,11 +5562,15 @@ export interface Config {
 ## `@deepseek-ai/dsh-workspace-changes`
 
 - `inject`: `subprocess` · `fs`
-- `source`: [`packages/deliverables/workspace-changes/src/index.ts:36`](../packages/deliverables/workspace-changes/src/index.ts)
+- `source`: [`packages/deliverables/workspace-changes/src/index.ts:40`](../packages/deliverables/workspace-changes/src/index.ts)
 
 ```ts config-catalog
-/** Snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
+/** Storage location, retention, and snapshot, capture, and comparison bounds. Invalid values fail plugin load. */
 export interface Config {
+  /** Explicit harness home; omitted follows `DSH_HOME`, then `~/.dsh`. Records live under its `state/workspace-changes`. */
+  dshHome?: string
+  /** Days a Session's records are kept after its last recorded turn; older ones are removed when the plugin loads. */
+  retentionDays: number
   /**
    * Milliseconds one git command may run. A snapshot command over the limit abandons the turn's record; a review action
    * over it fails, which bounds a commit together with the repository's hooks.

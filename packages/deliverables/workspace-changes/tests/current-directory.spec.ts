@@ -34,7 +34,7 @@ it.each(['write', 'edit', 'str_replace_editor'] as const)('captures the resolved
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(ToolFs)
   await ctx.plugin(StrReplaceEditor)
-  await ctx.plugin(WorkspaceChanges)
+  await ctx.plugin(WorkspaceChanges, { dshHome: join(origin, '.dsh') } as WorkspaceChanges.Config)
   const args = name === 'write'
     ? { file_path: 'witness.txt', content: 'after\n' }
     : name === 'edit'
@@ -62,7 +62,7 @@ it.each(['write', 'edit', 'str_replace_editor'] as const)('captures the resolved
   if (name !== 'str_replace_editor') expect(result).toMatchObject({ data: { meta: { path: join(current, 'witness.txt') } } })
   const announcement = events.findLast(event => event.type === 'workspace/changes')
   expect(announcement).toBeDefined()
-  const summary = ctx.workspaceChanges.summary(agent.id, announcement!.seq)
+  const summary = await ctx.workspaceChanges.summary(agent.id, announcement!.seq)
   // The turn started in `current`; its summary keeps that directory after the move back.
   expect(summary).toMatchObject({ cwd: current, total: 1, files: [{ path: 'witness.txt', added: 1, deleted: 1 }] })
   expect(summary!.snapshot).toBeUndefined()
@@ -74,7 +74,9 @@ it('delegates filesystem intents without a recorded tool actor and preserves a r
   cleanups.push(() => ctx.fiber.dispose())
   await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
   await ctx.plugin(LocalSubprocessRuntime)
-  await ctx.plugin(WorkspaceChanges)
+  const dshHome = await realpath(await mkdtemp(join(tmpdir(), 'dsh-workspace-directory-home-')))
+  cleanups.push(() => rm(dshHome, { recursive: true, force: true }))
+  await ctx.plugin(WorkspaceChanges, { dshHome } as WorkspaceChanges.Config)
   const target = await ctx.fs.resolve('witness.txt')
   const bare = vi.fn(() => undefined)
   await ctx.waterfall('fs/write-intent', target, undefined, bare)

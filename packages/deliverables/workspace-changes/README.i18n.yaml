@@ -3,26 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/deliverables/workspace-changes/README.md
 /:
-  en: 961e566f4c0c9b31
-  zh: 368dabdd8c4d53ec
+  en: 7f072b5135d6f94c
+  zh: a295c3e4f95cbbb5
 /deepseek-ai-dsh-workspace-changes:
   en: d328861923e51a10
   zh: 7725513f609601a0
 /deepseek-ai-dsh-workspace-changes/summary:
-  en: 61639e7f0185b4d9
-  zh: 7c559b2863f073f9
+  en: bf3050d4acf5443e
+  zh: bbf92a2790e208cc
 /deepseek-ai-dsh-workspace-changes/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-workspace-changes/use-this-package:
-  en: 75a84e743b27e2dd
-  zh: dae5b34cac84cae4
+  en: 9c7ee6302c5dfddd
+  zh: c7dacda84a00e439
 /deepseek-ai-dsh-workspace-changes/use-this-package/review-actions:
-  en: c0b249ffaefcbe9a
-  zh: b4125c41cc53d7aa
+  en: 19c95013d20fa6cc
+  zh: de73f3cca226c53b
 /deepseek-ai-dsh-workspace-changes/understand-the-implementation:
-  en: 9bfc66bea548bda2
-  zh: 7023c42cdb44569b
+  en: adeb01d01f7fd527
+  zh: 6ac8d861f01f2752
 /deepseek-ai-dsh-workspace-changes/further-exploration:
   en: 240df7d8b2e80059
   zh: 214cebb4d18ca4d8
@@ -33,8 +33,8 @@
   en: e7ba08477bf22c4e
   zh: f365439c69beb722
 /deepseek-ai-dsh-workspace-changes/known-limitations-and-deferred-work:
-  en: 56bc94d028c87323
-  zh: 0210c75e01eceb94
+  en: 69f2f89f3b126d3a
+  zh: f73e7ed9a265818b
 /deepseek-ai-dsh-workspace-changes/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

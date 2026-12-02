@@ -63,7 +63,7 @@ async function fixture() {
     throw new SessionQueryError('missing', 'SESSION_QUERY_EVENT_NOT_FOUND')
   })
   ctx.provide('sessionQuery', { readEvent } as never)
-  const summary = vi.fn((sessionId: SessionId, seq: number) => sessionId === 'owner' && seq === 9 ? data : undefined)
+  const summary = vi.fn(async (sessionId: SessionId, seq: number) => sessionId === 'owner' && seq === 9 ? data : undefined)
   const comparison: WorkspaceFileDiff = {
     kind: 'text', path: 'src/lib/a.ts', display: 'src/lib/a.ts', before: true, after: true, coarse: false,
     hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-a', '+b'] }],

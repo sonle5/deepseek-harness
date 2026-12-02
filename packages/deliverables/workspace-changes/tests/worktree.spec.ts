@@ -52,7 +52,7 @@ it('snapshots the worktree the Session entered, lists paths relative to it, and 
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(LocalFileSystem, { cwd: main })
   await ctx.plugin(WorkingDirectoryService, {})
-  await ctx.plugin(WorkspaceChanges, {} as WorkspaceChanges.Config)
+  await ctx.plugin(WorkspaceChanges, { dshHome: await scratchDir('dsh-workspace-changes-worktree-home-', cleanups) } as WorkspaceChanges.Config)
   const session = ctx.sessions.create(brandString<SessionId>('worktree-turns'), { meta: { cwd: main } })
   const agent = agentFor(ctx, session)
   await ctx.workingDirectory.set(agent, worktree)
@@ -84,7 +84,7 @@ it('snapshots the worktree the Session entered, lists paths relative to it, and 
   await settle(ctx, session)
 
   const snapshot = { before: expect.stringMatching(/^[0-9a-f]+$/) as string, after: expect.stringMatching(/^[0-9a-f]+$/) as string }
-  expect(changes(ctx, session)).toEqual([
+  expect(await changes(ctx, session)).toEqual([
     { turn: 1, cwd: worktree, total: 1, added: 1, deleted: 1, files: [{ path: 'a.txt', display: 'a.txt', added: 1, deleted: 1 }], snapshot },
     { turn: 2, cwd: worktree, total: 1, added: 1, deleted: 0, files: [{ path: 'b.txt', display: 'b.txt', added: 1, deleted: 0 }], snapshot },
     { turn: 3, cwd: main, total: 1, added: 1, deleted: 1, files: [{ path: 'a.txt', display: 'a.txt', added: 1, deleted: 1 }], snapshot },

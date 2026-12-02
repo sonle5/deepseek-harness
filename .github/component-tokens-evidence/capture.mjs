@@ -7,6 +7,9 @@ import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 
 const [label, out] = process.argv.slice(2)
+// The packaged app follows the runner's English locale.
+const PRIMARY_LABEL = /^(Rename|Save|Create|Apply|Update|Install|Confirm|Sign in|OK)\b/
+const SECONDARY_LABEL = /^(Cancel|Close)\b/
 const require = createRequire(join(process.cwd(), 'apps/web/package.json'))
 const { chromium } = require('playwright')
 const log = (line) => { console.log(`[${label}] ${line}`) }
@@ -73,6 +76,12 @@ try {
   await page.evaluate(() => { document.body.setAttribute('data-ds-dark-theme', '') })
   await sleep(4000)
   report.dark = await page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))
+  // Every interactive control, so a failed selector can be corrected from the artifact.
+  report.controls = await page.evaluate(() => [...document.querySelectorAll('button, [role="button"], [role="menuitem"]')]
+    .slice(0, 120).map(node => ({ text: (node.innerText || '').trim().slice(0, 40), aria: node.getAttribute('aria-label'), role: node.getAttribute('role') })))
+  report.attrs = await page.evaluate(() => [...document.querySelectorAll('[data-workspace-row], [data-session-row], [data-sidebar]')]
+    .slice(0, 20).map(node => node.getAttributeNames().join(',')))
+  report.locale = await page.evaluate(() => document.documentElement.lang)
 
   await step('composer', async () => {
     await styles(page.getByRole('button', { name: 'Send' }), 'send-disabled')
@@ -92,8 +101,13 @@ try {
     await styles(page.locator('[data-evidence-card]'), 'composer-card')
   })
 
+  await step('dump', async () => {
+    await capture(page, 'surface')
+  })
+
   await step('menu', async () => {
-    const trigger = page.getByRole('button', { name: /^Project actions for / }).first()
+    // The project row's action button: the row that is not the new-project control.
+    const trigger = page.getByRole('button', { name: /actions for/i }).last()
     await trigger.hover({ force: true })
     await trigger.click({ force: true })
     const menu = page.getByRole('menu').last()
@@ -101,21 +115,27 @@ try {
     await styles(menu, 'menu')
     await styles(menu.getByRole('menuitem').first(), 'menu-item')
     await capture(page, 'project-menu')
-    await page.getByRole('menuitem', { name: /^Rename/ }).first().click()
+    await menu.getByRole('menuitem').filter({ hasNotText: /^(Open|打开)/ }).first().click()
   })
 
   await step('dialog', async () => {
     const dialog = page.getByRole('dialog').last()
     await dialog.waitFor({ timeout: 10_000 })
+    report.dialogText = (await dialog.innerText()).slice(0, 300)
     await styles(dialog, 'dialog')
-    const primary = dialog.getByRole('button', { name: 'Rename', exact: true })
+    const buttons = dialog.getByRole('button')
+    const texts = await buttons.allInnerTexts()
+    const primaryIndex = texts.findIndex(text => PRIMARY_LABEL.test(text.trim()))
+    const secondaryIndex = texts.findIndex(text => SECONDARY_LABEL.test(text.trim()))
+    report.dialogButtons = texts
+    const primary = buttons.nth(primaryIndex)
     await styles(primary, 'dialog-primary')
-    await styles(dialog.getByRole('button', { name: 'Cancel', exact: true }), 'dialog-secondary')
-    await capture(page, 'rename-dialog')
+    await styles(buttons.nth(secondaryIndex), 'dialog-secondary')
+    await capture(page, 'dialog')
     await primary.hover()
     await sleep(500)
     await styles(primary, 'dialog-primary-hover')
-    await capture(page, 'rename-dialog-primary-hover')
+    await capture(page, 'dialog-primary-hover')
     await page.mouse.down()
     await sleep(300)
     await styles(primary, 'dialog-primary-pressed')

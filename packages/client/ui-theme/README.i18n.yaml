@@ -15,11 +15,14 @@
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-client-ui-theme/use-this-package:
-  en: 5a279269e31713c1
-  zh: dcd5c31fbdfd63e2
+  en: 431da0a6bfc87260
+  zh: aacbe6124a1beb09
 /deepseek-ai-dsh-client-ui-theme/use-this-package/appearance-and-font-size:
-  en: 7dff01929847efd1
-  zh: ec04b4c4485aba96
+  en: 414e37ee93596e46
+  zh: 30d92e86222380c4
+/deepseek-ai-dsh-client-ui-theme/use-this-package/reduce-motion:
+  en: 387070642ad0c114
+  zh: a508bd77f518ba7f
 /deepseek-ai-dsh-client-ui-theme/use-this-package/fonts:
   en: b45d5b48ca799c3a
   zh: af65514b3759204f
@@ -27,8 +30,8 @@
   en: 5244fc168d0a03f8
   zh: c7ab12fdf8c6c55b
 /deepseek-ai-dsh-client-ui-theme/use-this-package/pre-plugin-palette:
-  en: 18f62cd5e6d32570
-  zh: 728ddd17d7610470
+  en: db23176ceb94950b
+  zh: bbb6ba3bf68fe821
 /deepseek-ai-dsh-client-ui-theme/understand-the-implementation:
   en: 875bd262240187c1
   zh: 32ffb98f502ed042
@@ -39,8 +42,8 @@
   en: 3448f0857e398018
   zh: 0b5078286134b8e9
 /deepseek-ai-dsh-client-ui-theme/understand-the-implementation/preference-persistence:
-  en: b1f0b0bce5e53bae
-  zh: 26ded298f85834ae
+  en: e534fc2cf5fa5a91
+  zh: 66ccd6a20c2db2bd
 /deepseek-ai-dsh-client-ui-theme/further-exploration:
   en: 7d5b953aaeeaf591
   zh: ff4bccb0f196f2b9

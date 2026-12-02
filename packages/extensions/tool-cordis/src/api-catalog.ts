@@ -5518,7 +5518,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'undoMoveSession(sessionId: SessionId): Promise<void>',
-        description: 'Undo one moveSession that was not followed by the directory change it announced: forget the relocated path and return the session to the Workspace that carried its header cwd. A session without a recorded relocation, or whose header cwd no longer has a Workspace, only forgets the relocation.',
+        description: 'Undo one moveSession that was not followed by the directory change it announced: forget the relocated path and return the session to the Workspace that carried its header cwd. A session without a recorded relocation, or whose header cwd no longer resolves to a Workspace, only forgets the relocation.',
         parameters: [{ name: 'sessionId', description: 'The session to return.' }],
         returns: 'resolution after durability.',
       },

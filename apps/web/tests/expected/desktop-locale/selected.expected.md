@@ -20,6 +20,14 @@
   - button "Decrease font size"
   - text: px
   - button "More font settings"
+  - text: Code font size Used for code blocks, inline code, diffs, and terminal output 11
+  - button "Increase code font size"
+  - button "Decrease code font size"
+  - text: px Terminal font size Used for the sidebar terminal 13
+  - button "Increase terminal font size"
+  - button "Decrease terminal font size"
+  - text: px Reduce motion Turn off non-essential animations and transitions. When off, follows the system setting
+  - switch "Reduce motion"
   - text: Work details Choose how much detail to show for tool calls
   - button "Standard"
   - text: When to Collapse Work Details Choose when to automatically collapse work details
@@ -31,6 +39,8 @@
   - text: Keyboard shortcuts
   - paragraph: View and edit available shortcuts and input actions
   - button "Edit shortcuts"
+  - text: Automatically archive inactive sessions Archive sessions that are not pinned after this many days without activity
+  - button "Off"
   - text: Send behavior while busy What Enter and the Send button do while the agent is running; Cmd/Ctrl+Enter uses the other behavior
   - button "Queue"
   - text: Performance & usage Choose how much performance and usage information to show

@@ -1,8 +1,8 @@
 /**
  * Font settings registered into the General section item slot: the text
  * font-size row, whose disclosure button expands a region holding the font
- * row for each role and the code and terminal size rows. The region starts
- * collapsed on every mount.
+ * row for each role, followed by the code and terminal font-size rows. The
+ * region starts collapsed on every mount.
  */
 import { useId, useState } from 'react'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
@@ -27,9 +27,9 @@ export type FontSettingsGroupProps =
   & PropsLocale<'settings.theme'> & FontSettingsInjected
 
 /**
- * Render the text font-size row and its expandable font settings.
+ * Render the text font-size row, its expandable font rows, and the code and terminal font-size rows.
  * @param props - composed slot props.
- * @returns the text size row and, when expanded, the font rows.
+ * @returns the size rows and, when expanded, the font rows.
  */
 export function FontSettingsGroup({ setFontFamily, setFontSize, ...shared }: FontSettingsGroupProps) {
   const [open, setOpen] = useState(false)
@@ -47,11 +47,11 @@ export function FontSettingsGroup({ setFontFamily, setFontSize, ...shared }: Fon
         <div id={regionId}>
           {family('text')}
           {family('code')}
-          {size('code')}
           {family('terminal')}
-          {size('terminal')}
         </div>
       )}
+      {size('code')}
+      {size('terminal')}
     </div>
   )
 }

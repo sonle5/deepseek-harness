@@ -2,7 +2,9 @@
 import {
   useCallback, useEffect, useId, useMemo, useRef, useState, type AnimationEvent, type DragEvent, type FocusEvent, type ReactNode,
 } from 'react'
-import { IconDragHandleOutlineRegular, isBehindModal, observeComposition, useRowDragPreview } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  IconDragHandleOutlineRegular, isBehindModal, observeComposition, prefersReducedMotion, useRowDragPreview,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import { panelElementId, toggleElementId } from './element-ids.ts'
 import { ENVIRONMENT_SECTION_ID } from './sections.ts'
 import type { SessionPanelPresentation, SessionPanelProps, SessionPanelSectionOwnerProps } from './slots.ts'
@@ -134,7 +136,7 @@ interface PanelMotion {
 function motionAfter(motion: PanelMotion, presentation: SessionPanelPresentation | 'hidden', fits: boolean): PanelMotion {
   const before = motion.presentation
   if ((before === 'hidden') === (presentation === 'hidden')) return { ...motion, presentation, fits }
-  if (motion.fits !== fits || matchMedia('(prefers-reduced-motion: reduce)').matches) return { presentation, fits }
+  if (motion.fits !== fits || prefersReducedMotion()) return { presentation, fits }
   return before === 'hidden' ? { presentation, fits, phase: 'enter' } : { presentation, fits, phase: 'exit', leaving: before }
 }
 

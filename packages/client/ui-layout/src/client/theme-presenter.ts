@@ -6,7 +6,8 @@
  * font-size axis (`--dsh-content-font-size`), the code and terminal sizes
  * (`--dsh-code-font-size`, `--dsh-terminal-font-size`), the user font lists
  * (`--dsh-font-family-<role>`), `html[data-ds-theme-source]`
- * for native-chrome mirroring, and one presenter-owned
+ * for native-chrome mirroring, `html[data-dsh-reduced-motion]` while the
+ * user reduces motion regardless of the OS, and one presenter-owned
  * `meta[name="theme-color"]` for surrounding browser UI. Pure DOM writes, no
  * React involvement; the presenter only ever retracts what it wrote itself,
  * so foreign attributes, metadata, and inline styles survive.
@@ -26,6 +27,12 @@ export const DARK_ATTRIBUTE = 'data-ds-dark-theme'
  * scheme.
  */
 export const THEME_SOURCE_ATTRIBUTE = 'data-ds-theme-source'
+
+/**
+ * Root attribute present while the motion preference is `on`; the theme
+ * stylesheet and the ui-primitives `prefersReducedMotion()` check read it.
+ */
+export const REDUCED_MOTION_ATTRIBUTE = 'data-dsh-reduced-motion'
 
 /** Body variable carrying the user's content font size in px. */
 export const CONTENT_FONT_SIZE_VARIABLE = '--dsh-content-font-size'
@@ -72,7 +79,7 @@ export class ThemePresenter {
   /**
    * Project a snapshot onto the document: set root `color-scheme` and the body
    * palette attribute from `active.colorScheme` (never the id — `system` is
-   * resolved upstream), publish the font sizes and font lists, then replace the
+   * resolved upstream), publish the motion attribute, the font sizes and font lists, then replace the
    * previously applied token variables with `active.tokens`. Browser
    * theme-color metadata follows the computed body background after those
    * writes, so the rendered palette remains the color authority.
@@ -83,6 +90,7 @@ export class ThemePresenter {
     document.documentElement.style.colorScheme = scheme
     document.documentElement.setAttribute(THEME_SOURCE_ATTRIBUTE,
       snapshot.preference === 'system' ? 'system' : scheme)
+    document.documentElement.toggleAttribute(REDUCED_MOTION_ATTRIBUTE, snapshot.reduceMotion === 'on')
     const body = document.body
     if (scheme === 'dark') body.setAttribute(DARK_ATTRIBUTE, '')
     else body.removeAttribute(DARK_ATTRIBUTE)
@@ -109,14 +117,15 @@ export class ThemePresenter {
   }
 
   /**
-   * Retract root color-scheme, the theme-source attribute, the palette
-   * attribute, token variables, the font sizes, font lists, and the owned metadata node.
+   * Retract root color-scheme, the theme-source and reduced-motion attributes,
+   * the palette attribute, token variables, the font sizes, font lists, and the owned metadata node.
    */
   dispose(): void {
     this.styleObserver?.disconnect()
     this.styleObserver = undefined
     document.documentElement.style.removeProperty('color-scheme')
     document.documentElement.removeAttribute(THEME_SOURCE_ATTRIBUTE)
+    document.documentElement.removeAttribute(REDUCED_MOTION_ATTRIBUTE)
     const body = document.body
     body.removeAttribute(DARK_ATTRIBUTE)
     for (const name of Object.values(FONT_SIZE_VARIABLES)) body.style.removeProperty(name)

@@ -21,6 +21,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   delete document.documentElement.dataset.dsThemeSource
+  document.documentElement.removeAttribute('data-dsh-reduced-motion')
   document.body.removeAttribute(DARK_ATTRIBUTE)
   for (const name of ['--dsh-content-font-size', '--dsh-code-font-size', '--dsh-terminal-font-size']) document.body.style.removeProperty(name)
   for (const kind of ['text', 'code', 'terminal']) document.body.style.removeProperty(`--dsh-font-family-${kind}`)
@@ -86,6 +87,16 @@ describe('theme bootstrap row', () => {
     expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('14px')
     expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('11px')
     expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('13px')
+  })
+
+  it('marks the root for an explicit motion reduction and clears it for the system default', () => {
+    mockSystemDark(false)
+    for (const row of bootThemeInjections('light', undefined, undefined, 'on')) {
+      if (row.kind === 'script') runInNewContext(row.text, { document, matchMedia: globalThis.matchMedia })
+    }
+    expect(document.documentElement.hasAttribute('data-dsh-reduced-motion')).toBe(true)
+    executeBootstrap('light')
+    expect(document.documentElement.hasAttribute('data-dsh-reduced-motion')).toBe(false)
   })
 
   it('writes normalized durable font lists and leaves empty lists unset', () => {

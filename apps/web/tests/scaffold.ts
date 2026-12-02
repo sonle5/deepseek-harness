@@ -315,6 +315,11 @@ export interface LaunchOptions {
   actionCards?: true
   /** Sessions the sidebar's Recents section lists; scenarios omit the section unless they set this. */
   recentSessionLimit?: number
+  /**
+   * Leave the Workspace navigation settings to the user's settings patch, so the General rows can save them;
+   * the Recents section then lists its shipped default number of Sessions.
+   */
+  workspaceSettingsEditable?: true
   /** Compare the replayed root Session; `read-only` also forbids refresh writes to a borrowed fixture. */
   compareReplaySession?: boolean | 'read-only'
   /** Fixed JSON-quoted workspace path length for compaction estimates; omitted values use the ordinary prefix. */
@@ -721,7 +726,9 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
     }],
     { id: 'llm-deepseek', disabled: mode !== 'record' && !maskDeepSeekCredential },
     // Recents repeats Session titles above the tree; scenarios about the tree keep each title once.
-    { id: 'ui-workspace', config: { recentSessionLimit: options.recentSessionLimit ?? 0 } },
+    ...options.workspaceSettingsEditable === true ? [] : [
+      { id: 'ui-workspace', config: { recentSessionLimit: options.recentSessionLimit ?? 0 } },
+    ],
   ]
 
   // Recorded standard sessions pin the optional patch tool in their request headers.

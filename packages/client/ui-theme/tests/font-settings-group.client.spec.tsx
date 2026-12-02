@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
-/** FontSettingsGroup behavior: the text font-size row shows collapsed, its
- * disclosure button toggles the font and size rows, and each row routes its
- * write to its own role. */
+/** FontSettingsGroup behavior: the text, code, and terminal font-size rows show
+ * collapsed, the disclosure button on the text size row toggles the font
+ * rows, and each row routes its write to its own role. */
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -23,6 +23,7 @@ afterEach(cleanup)
 const COPY: Record<string, string> = {
   'fontSize.more': 'More font settings',
   'fontSize.text.title': 'Font size',
+  'fontSize.code.title': 'Code font size',
   'fontFamily.code.title': 'Code font',
   'fontFamily.terminal.title': 'Terminal font',
   'fontSize.code.increase': 'Increase code font size',
@@ -69,11 +70,14 @@ function mount() {
 }
 
 describe('FontSettingsGroup', () => {
-  it('starts collapsed and toggles the font rows from the font-size row', () => {
+  it('starts collapsed with the code and terminal sizes visible and toggles the font rows from the font-size row', () => {
     const g = mount()
     expect(screen.getByText('Font size')).toBeDefined()
+    expect(screen.getByText('Code font size')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Increase code font size' })).toBeDefined()
     expect(g.header.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Decrease terminal font size' })).toBeDefined()
     fireEvent.click(g.header)
     expect(g.header.getAttribute('aria-expanded')).toBe('true')
     expect(document.getElementById(g.header.getAttribute('aria-controls')!)).not.toBeNull()
@@ -85,13 +89,13 @@ describe('FontSettingsGroup', () => {
 
   it('routes each row write to its role', () => {
     const g = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Increase code font size' }))
+    expect(g.setFontSize).toHaveBeenCalledWith('code', 12)
     fireEvent.click(g.header)
     const terminal = screen.getByRole('textbox', { name: 'Terminal font' })
     fireEvent.change(terminal, { target: { value: 'Hack' } })
     fireEvent.blur(terminal)
     expect(g.setFontFamily).toHaveBeenCalledWith('terminal', '"Hack"')
-    fireEvent.click(screen.getByRole('button', { name: 'Increase code font size' }))
-    expect(g.setFontSize).toHaveBeenCalledWith('code', 12)
     fireEvent.click(screen.getByRole('button', { name: 'Decrease terminal font size' }))
     expect(g.setFontSize).toHaveBeenCalledWith('terminal', 12)
   })

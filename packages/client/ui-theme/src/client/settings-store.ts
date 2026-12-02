@@ -1,35 +1,41 @@
 /**
- * Appearance and font row slot stores: mirrors of the theme service
- * snapshot. The plugin's apply-world change listener is the only writer; the
+ * Appearance (theme and motion) and font row slot stores: mirrors of the
+ * theme service snapshot. The plugin's apply-world change listener is the only writer; the
  * row components read via props.useStore.
  */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import { DEFAULT_FONT_SIZES, type FontFamilies, type FontSizes, type ThemePreference } from '../theme-settings.ts'
+import {
+  DEFAULT_FONT_SIZES, DEFAULT_REDUCE_MOTION, type FontFamilies, type FontSizes, type ReduceMotionPreference,
+  type ThemePreference,
+} from '../theme-settings.ts'
 
 /** Store state mirrored from the theme snapshot. */
 export interface AppearanceRowState {
   /** Persisted preference (selection state reads this, never the resolved active theme). */
   preference: ThemePreference
+  /** Persisted motion preference (the Reduce motion switch reads this, never the OS query). */
+  reduceMotion: ReduceMotionPreference
   /** Service revision; -1 until first sync so revision 0 lands as a change. */
   revision: number
 }
 
 /** Declared action shape giving the exported factory a stable return type. */
 type AppearanceRowActions = {
-  sync: (draft: AppearanceRowState, preference: ThemePreference, revision: number) => void
+  sync: (draft: AppearanceRowState, preference: ThemePreference, reduceMotion: ReduceMotionPreference, revision: number) => void
 }
 
 /**
- * Declares the Appearance row state and write surface.
+ * Declares the Appearance and Reduce motion rows' shared state and write surface.
  * @returns the store handle.
  */
 export function createAppearanceRowStore(): EngineStoreHandle<AppearanceRowState, AppearanceRowActions> {
   return defineStore({
-    init: (): AppearanceRowState => ({ preference: 'system', revision: -1 }),
+    init: (): AppearanceRowState => ({ preference: 'system', reduceMotion: DEFAULT_REDUCE_MOTION, revision: -1 }),
     actions: {
-      sync: (d, preference: ThemePreference, revision: number) => {
+      sync: (d, preference: ThemePreference, reduceMotion: ReduceMotionPreference, revision: number) => {
         if (revision <= d.revision) return
         d.preference = preference
+        d.reduceMotion = reduceMotion
         d.revision = revision
       },
     },

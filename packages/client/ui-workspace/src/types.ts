@@ -7,6 +7,11 @@ export interface WorkspaceNavigationConfig {
   recentViewLimit: Volatile<number>
   /** Sessions the sidebar's Recents section lists; zero hides the section. */
   recentSessionLimit: Volatile<number>
+  /**
+   * Days without activity after which a top-level Session that is not pinned,
+   * running, or open in this window is archived; zero turns automatic archive off.
+   */
+  autoArchiveDays: Volatile<number>
 }
 
 /**

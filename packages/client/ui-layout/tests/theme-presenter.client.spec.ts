@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FontFamilies, ThemePreference, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { fontFamilyVariable } from '@deepseek-ai/dsh-client-ui-theme/src/theme-settings.ts'
-import { DARK_ATTRIBUTE, THEME_SOURCE_ATTRIBUTE, ThemePresenter } from '@deepseek-ai/dsh-client-ui-layout/src/client/theme-presenter.ts'
+import { DARK_ATTRIBUTE, REDUCED_MOTION_ATTRIBUTE, THEME_SOURCE_ATTRIBUTE, ThemePresenter } from '@deepseek-ai/dsh-client-ui-layout/src/client/theme-presenter.ts'
 
 const LIGHT_THEME_COLOR = 'rgb(255, 255, 255)'
 const DARK_THEME_COLOR = 'rgb(21, 21, 23)'
@@ -17,7 +17,7 @@ function snapshot(
 ): ThemeSnapshot {
   // The presenter must key off colorScheme, not the id — keep them distinct.
   const active = { id: `${colorScheme}-test`, colorScheme, tokens }
-  return { preference, fontSizes: { text: fontSize, code: 11, terminal: 13 }, fontFamilies, active, themes: [active], revision: 1 }
+  return { preference, fontSizes: { text: fontSize, code: 11, terminal: 13 }, fontFamilies, reduceMotion: 'system', active, themes: [active], revision: 1 }
 }
 
 function clearThemePresentation(): void {
@@ -176,6 +176,17 @@ describe('ThemePresenter', () => {
     presenter.dispose()
     expect(document.body.style.getPropertyValue('--dsh-font-family-code')).toBe('')
     expect(document.body.style.getPropertyValue('--dsh-font-family-terminal')).toBe('')
+  })
+
+  it('marks the root while motion reduction is on and clears the mark on system and dispose', () => {
+    const presenter = new ThemePresenter()
+    presenter.apply({ ...snapshot('light'), reduceMotion: 'on' })
+    expect(document.documentElement.hasAttribute(REDUCED_MOTION_ATTRIBUTE)).toBe(true)
+    presenter.apply(snapshot('light'))
+    expect(document.documentElement.hasAttribute(REDUCED_MOTION_ATTRIBUTE)).toBe(false)
+    presenter.apply({ ...snapshot('light'), reduceMotion: 'on' })
+    presenter.dispose()
+    expect(document.documentElement.hasAttribute(REDUCED_MOTION_ATTRIBUTE)).toBe(false)
   })
 
   it('publishes the theme source: system stays system, fixed preferences publish the resolved scheme', () => {

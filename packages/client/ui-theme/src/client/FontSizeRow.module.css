@@ -138,6 +138,11 @@
   cursor: default;
 }
 
+/* Rows without the disclosure keep its width so every stepper pill lines up. */
+.expanderSpace {
+  width: 24px;
+}
+
 /* Disclosure for the per-role font settings; rotates while open. */
 .expander {
   display: inline-flex;

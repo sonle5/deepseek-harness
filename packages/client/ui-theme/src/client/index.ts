@@ -4,7 +4,7 @@
  * `prefers-color-scheme`, and publishes immutable snapshots; it never touches
  * the DOM — ui-layout's presenter consumes the resolved snapshot. The Host
  * settings scope loads and stores the preference in the user-settings
- * document. The plugin also registers the Appearance and font settings rows
+ * document. The plugin also registers the Appearance, font, and Reduce motion rows
  * into the settings General section — the theme feature owns its own settings
  * surface. Desktop shortcuts adjust text, code, and terminal font sizes together.
  */
@@ -23,23 +23,29 @@ import type { AppearanceRowInjected } from './AppearanceRow.tsx'
 import { AppearanceRow } from './AppearanceRow.tsx'
 import type { FontSettingsInjected } from './FontSettingsGroup.tsx'
 import { FontSettingsGroup } from './FontSettingsGroup.tsx'
+import type { MotionRowInjected } from './MotionRow.tsx'
+import { MotionRow } from './MotionRow.tsx'
 import { createAppearanceRowStore, createFontRowStore } from './settings-store.ts'
 import { ICON_SYMBOLS, type IconSymbolId } from '@deepseek-ai/dsh-client-ui-primitives'
 import { installIconSprite, type IconReplacements } from './icon-sprite.ts'
 import { installThemeStyles } from './styles.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type ThemeKey } from './locales.ts'
 import {
-  DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
-  fontFamilyVariable, isFontSize, isThemePreference, normalizeFontFamily, sectionFontSizes,
-  THEME_PREFERENCE_FIELD, THEME_SETTINGS_NAMESPACE,
-  type FontFamilies, type FontRole, type FontSizes, type ThemePreference, type ThemeSettings,
+  DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, DEFAULT_REDUCE_MOTION, FONT_FAMILY_FIELDS, FONT_ROLES, FONT_SIZE_SPECS,
+  fontFamilyVariable, isFontSize, isReduceMotionPreference, isThemePreference, normalizeFontFamily,
+  REDUCE_MOTION_FIELD, REDUCED_MOTION_ATTRIBUTE, sectionFontSizes, THEME_PREFERENCE_FIELD, THEME_SETTINGS_NAMESPACE,
+  type FontFamilies, type FontRole, type FontSizes, type ReduceMotionPreference, type ThemePreference,
+  type ThemeSettings,
 } from '../theme-settings.ts'
 
 export type { AppearanceRowComponentProps, AppearanceRowInjected } from './AppearanceRow.tsx'
 export type { FontSettingsGroupProps, FontSettingsInjected } from './FontSettingsGroup.tsx'
 export type { AppearanceRowState, FontRowState } from './settings-store.ts'
 export type { ThemeKey } from './locales.ts'
-export type { FontFamilies, FontRole, FontSizes, ThemePreference, ThemeSettings } from '../theme-settings.ts'
+export type { MotionRowInjected } from './MotionRow.tsx'
+export type {
+  FontFamilies, FontRole, FontSizes, ReduceMotionPreference, ThemePreference, ThemeSettings,
+} from '../theme-settings.ts'
 
 /** Namespace owning this feature's settings-row copy. */
 export const SETTINGS_NS = 'settings.theme'
@@ -104,6 +110,8 @@ export interface ThemeSnapshot {
   fontSizes: FontSizes
   /** Normalized user font lists by role; `''` selects the role's built-in stack. */
   fontFamilies: FontFamilies
+  /** Persisted motion preference; `on` reduces non-essential motion regardless of the OS. */
+  reduceMotion: ReduceMotionPreference
   /**
    * The resolved active theme (`system` resolved via prefers-color-scheme)
    * with override layers folded into its tokens (seq order, later layers win
@@ -185,6 +193,7 @@ export class ThemeRuntime {
   private preference: ThemePreference
   private fontSizes: FontSizes = bootstrapFontSizes()
   private fontFamilies: FontFamilies = bootstrapFontFamilies()
+  private reduceMotion: ReduceMotionPreference = bootstrapReduceMotion()
   private revision = 0
   /** Own settings writes not yet settled; adoption waits for zero so a Host echo of an earlier write cannot revert a later local change. */
   private pendingWrites = 0
@@ -317,6 +326,18 @@ export class ThemeRuntime {
     this.publish()
   }
 
+  /**
+   * Change the motion preference. Accepted values are written through the
+   * settings scope and emit `theme/change`.
+   * @param preference - `system` follows `prefers-reduced-motion`; `on` always reduces motion.
+   */
+  setReduceMotion(preference: ReduceMotionPreference): void {
+    if (this.reduceMotion === preference) return
+    this.reduceMotion = preference
+    this.write(() => this.host.set(REDUCE_MOTION_FIELD, preference))
+    this.publish()
+  }
+
   /** Queue one settings write, then adopt the durable section once no own write remains. */
   private write(operation: () => Promise<boolean>): void {
     this.pendingWrites += 1
@@ -333,11 +354,14 @@ export class ThemeRuntime {
     if (section === undefined) return
     const fontFamilies = durableFontFamilies(section)
     const fontSizes = sectionFontSizes(section)
-    if (this.preference === section.preference
+    // Host builds older than the motion field send no value; keep the current one.
+    const reduceMotion = isReduceMotionPreference(section.reduceMotion) ? section.reduceMotion : this.reduceMotion
+    if (this.preference === section.preference && this.reduceMotion === reduceMotion
       && FONT_ROLES.every(role => this.fontSizes[role] === fontSizes[role] && this.fontFamilies[role] === fontFamilies[role])) return
     this.preference = section.preference
     this.fontSizes = fontSizes
     this.fontFamilies = fontFamilies
+    this.reduceMotion = reduceMotion
     this.publish()
   }
 
@@ -409,6 +433,7 @@ export class ThemeRuntime {
       preference: this.preference,
       fontSizes: this.fontSizes,
       fontFamilies: this.fontFamilies,
+      reduceMotion: this.reduceMotion,
       active: this.composeActive(active),
       themes: Object.freeze([...this.themes]),
       revision: this.revision,
@@ -474,6 +499,13 @@ function bootstrapFontFamilies(): FontFamilies {
     code: normalizeFontFamily(style.getPropertyValue(fontFamilyVariable('code'))),
     terminal: normalizeFontFamily(style.getPropertyValue(fontFamilyVariable('terminal'))),
   })
+}
+
+/** Motion preference the Host boot script published on the root element, read for the same first-paint reason. */
+function bootstrapReduceMotion(): ReduceMotionPreference {
+  /* v8 ignore next -- needs a documentless run (node e2e booting the client tree), not constructible under jsdom */
+  if (typeof document === 'undefined') return DEFAULT_REDUCE_MOTION
+  return document.documentElement.hasAttribute(REDUCED_MOTION_ATTRIBUTE) ? 'on' : DEFAULT_REDUCE_MOTION
 }
 
 /** Normalized font lists from one accepted settings section (hand-edited documents may hold raw input). */
@@ -614,7 +646,7 @@ export function apply(ctx: ClientContext): void {
   const fontStore = createFontRowStore()
   let fontBound: BoundActions<typeof fontStore> | undefined
   const sync = (snapshot: ThemeSnapshot): void => {
-    bound?.sync(snapshot.preference, snapshot.revision)
+    bound?.sync(snapshot.preference, snapshot.reduceMotion, snapshot.revision)
     fontBound?.sync(snapshot.fontSizes, snapshot.fontFamilies, snapshot.revision)
   }
   ctx.on('theme/change', sync)
@@ -651,4 +683,18 @@ export function apply(ctx: ClientContext): void {
       }
     },
   }, FontSettingsGroup))
+
+  // Shares the Appearance store; whichever row binds first receives the actions.
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item',
+    id: 'reduce-motion',
+    order: 11.5,
+    store,
+    locale: SETTINGS_NS,
+    inject: (actions: BoundActions<typeof store>): MotionRowInjected => {
+      bound = actions
+      sync(theme.getTheme())
+      return { setReduceMotion: (preference) => { theme.setReduceMotion(preference) } }
+    },
+  }, MotionRow))
 }

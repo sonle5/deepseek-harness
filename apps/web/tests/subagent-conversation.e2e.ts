@@ -193,7 +193,8 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
     await writeComposerDraft(page, liveInput, '')
     oneShotId = brandString<sessionId>('recorded-one-shot')
     const oneShotDurationMs = 192 * 24 * 60 * 60 * 1_000
-    const oneShotAt = Date.now() - oneShotDurationMs
+    // The recorded run ended an hour ago, so the live researcher, active since, ranks above it.
+    const oneShotAt = Date.now() - 60 * 60 * 1_000 - oneShotDurationMs
     const oneShotHeader: SessionHeader = {
       version: SESSION_FORMAT_VERSION,
       id: oneShotId,

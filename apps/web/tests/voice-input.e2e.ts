@@ -249,7 +249,13 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   await mic.hover()
   await page.getByRole('tooltip', { name: 'Dictate', exact: true }).waitFor()
   const controlBackground = await page.getByRole('button', { name: 'Add files or run commands', exact: true })
-    .evaluate(element => getComputedStyle(element).backgroundColor)
+    .evaluate(async (element) => {
+      // The shared Button animates its fill on hover; read it once that transition has landed.
+      await Promise.all(element.getAnimations()
+        .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map(animation => animation.finished.catch(() => undefined)))
+      return getComputedStyle(element).backgroundColor
+    })
   await mic.click()
   const stop = page.getByRole('button', { name: 'Stop and transcribe', exact: true })
   await stop.waitFor()
@@ -261,9 +267,15 @@ it.skipIf(webSnapshotMode() === 'record')('guides voice setup, records from stan
   }
   await input.hover()
   expect(await meter.isVisible()).toBe(false)
-  expect(await stop.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(controlBackground)
-  expect(await page.getByRole('button', { name: 'Cancel', exact: true })
-    .evaluate(element => getComputedStyle(element).backgroundColor)).toBe(controlBackground)
+  // The composer is losing hover here and the shared Button animates its fill, so read the settled colour.
+  const settledBackground = async (locator: typeof stop): Promise<string> => await locator.evaluate(async (element) => {
+    await Promise.all(element.getAnimations()
+      .filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity)
+      .map(animation => animation.finished.catch(() => undefined)))
+    return getComputedStyle(element).backgroundColor
+  })
+  expect(await settledBackground(stop)).toBe(controlBackground)
+  expect(await settledBackground(page.getByRole('button', { name: 'Cancel', exact: true }))).toBe(controlBackground)
   await page.keyboard.press('Escape')
   await mic.waitFor()
   await meter.waitFor()

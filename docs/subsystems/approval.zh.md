@@ -28,6 +28,16 @@ type ApprovalRequestId = Branded<'ApprovalRequestId'>
 type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
 ```
 
+```ts type-equiv
+/**
+ * Answerer decisions: every {@link ApprovalOutcome}, plus `allowed-session`,
+ * which allows this request and grants its `grantKey` for the rest of the
+ * Session. The service reports `allowed-session` to the asker as
+ * `allowed-once`; without a `grantKey` it allows only this request.
+ */
+type ApprovalAnswer = ApprovalOutcome | 'allowed-session'
+```
+
 ## 按会话策略
 
 `ApprovalPolicy` 决定在交互式应答者运行之前发生什么。`ask` 委托给组合的应答者链，链的无应答默认值为 `unavailable`；`never` 确定性地返回 `rejected`，不分发任何应答者。生效值为会话日志中最后一条 `approval/policy` 事件，回退到服务配置。消费方通过 `ctx.approval.effectivePolicy(session)` 读取；`setApprovalPolicy(session, policy)` 是唯一的写入路径，因此回放能重建覆盖值。
@@ -126,13 +136,17 @@ setPolicy(agent: Agent, policy: ApprovalPolicy): void
  * appending anything. The answerer phase always produces an outcome: an
  * aborted signal yields `'cancelled'`, a missing or throwing answerer yields
  * `'unavailable'` (fail closed), and a rogue non-vocabulary return value is
- * normalized to `'unavailable'`. A failure that prevents either audit append
+ * normalized to `'unavailable'`. Under the `ask` policy, a `grantKey` the
+ * Session already granted resolves `'allowed-once'` without dispatching an
+ * answerer. An answerer's `'allowed-session'` resolves `'allowed-once'` and,
+ * when the request has a `grantKey`, grants that key for the rest of the
+ * Session. Both record the key as `grant` on `approval/decided`. A failure that prevents either audit append
  * from committing still rejects because returning an unlogged decision would
  * violate the pair. Session contains post-commit observer failures, so an
  * authoritative append cannot reject the request or suppress its matching
  * audit event.
  * @param req - the pending decision (agent, tool identity, reason, signal).
- * @returns the closed outcome; `'allowed-once'` is the only grant.
+ * @returns the closed outcome; `'allowed-once'` is the only grant to the asker.
  * @throws when no turn is open or either audit event fails before the session
  *   append commit point.
  */
@@ -168,7 +182,7 @@ Ask composed answerers for one decision. Return an outcome to claim the request 
  * @param req - pending approval request.
  * @mode waterfall
  */
-'approval/request'( this: Scoped<Agent>, req: ApprovalRequestEvent, next: () => Promise<ApprovalOutcome>, ): Promise<ApprovalOutcome>
+'approval/request'( this: Scoped<Agent>, req: ApprovalRequestEvent, next: () => Promise<ApprovalAnswer>, ): Promise<ApprovalAnswer>
 ```
 
 Types: [Agent](core.zh.md) · [Scoped](scope.zh.md)

@@ -216,7 +216,7 @@ projection baseline 与 tail page 的日志切点独立产生，Client 总是保
 
 Session added、removed、activity、running status 与无 turn 位置的 Agent error 不进入 stateful control stream；它们是可由列表 baseline 修复或无需重放的 `ctx.remote.$on` 通知。
 
-Session 列表的 `updatedAt` 取 `max(header.createdAt, sessionListMetadata.lastPromptAt)`。`lastPromptAt` 只由用户来源的 `user/message` 更新，可从冷 projection 恢复，不依赖浏览器是否正在跟随该 Session。
+Session 列表的 `updatedAt` 取 `max(header.createdAt, sessionListMetadata.lastPromptAt, sessionListActivity.lastActivityAt)`。任意来源的 `user/message` 与每个 `turn/end` 都会更新 `lastActivityAt`，与 Codex Desktop 一致：自动化运行和结束的 turn 都会让线程上移。两个值都可从冷 projection 恢复，不依赖浏览器是否正在跟随该 Session。
 
 ### Workspace Controller
 
@@ -331,7 +331,7 @@ API Proxy 只承接自身拥有的独立业务 API，不是 Session、Workspace�
 
 **继续保留 API Proxy 的 Host mux。** 这会保留手写 union、schema、响应 envelope 和第二套 stream 生命周期，并使 Session 与 Workspace Controller 不能独立拥有自己的数据协议。
 
-**从聚合 `session/event` 更新 Session 列表时间。** 列表正确性会依赖浏览器正在消费哪些 Session，并把任意插件事件误判为用户活跃；持久 `lastPromptAt` 投影直接表达排序事实。
+**从聚合 `session/event` 更新 Session 列表时间。** 列表正确性会依赖浏览器正在消费哪些 Session，并把任意插件事件误判为用户活跃；持久 `lastPromptAt` 与 `lastActivityAt` 投影直接表达排序事实。
 
 ## 验证
 

@@ -168,6 +168,14 @@ describe('SessionController facade', () => {
     expect(status).toHaveBeenCalledWith(sessionId, true)
     expect(failure).toHaveBeenCalledWith(sessionId, expect.stringContaining('fixture failure'))
     expect(activity).toHaveBeenCalledWith(sessionId, expect.any(Number))
+    activity.mockClear()
+    session.append('turn/start', { turn: 1 })
+    const scheduled = session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'scheduled run' }],
+      source: { kind: 'schedule' },
+    }), { surfaceOp: 'append' })
+    const ended = session.append('turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } })
+    expect(activity.mock.calls).toEqual([[sessionId, scheduled.time], [sessionId, ended.time]])
     session.append('request/header', {
       header: { config: { provider: 'fixture', model: 'fixture-model' } },
       reason: 'initial',
@@ -192,7 +200,7 @@ describe('SessionController facade', () => {
     }, abort.signal)[Symbol.asyncIterator]()
     await expect(iterator.next()).resolves.toMatchObject({
       done: false,
-      value: { type: 'snapshot', cursor: 2 },
+      value: { type: 'snapshot', cursor: 5 },
     })
     abort.abort()
     await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })

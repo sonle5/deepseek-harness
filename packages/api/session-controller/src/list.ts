@@ -1,22 +1,23 @@
 /** Cold-safe Session list and search projection. */
 
 import { performance } from 'node:perf_hooks'
-import { scheduler } from 'node:timers/promises'
+import { scheduler, setImmediate } from 'node:timers/promises'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type { ImageAttachmentLimits } from '@deepseek-ai/dsh-attachment'
 import type { Session, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
-import { SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@deepseek-ai/dsh-session-query'
+import { readColdSessionLog, SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@deepseek-ai/dsh-session-query'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
+import { sessionListUpdatedAt } from './list-activity.ts'
 import {
   SESSION_SEARCH_RESULT_LIMIT,
   SESSION_SEARCH_SNIPPET_MAX_CODE_POINTS,
 } from './types.ts'
 import type {
-  SessionListMetadata, SessionProjectionHints, SessionSearchItem,
+  SessionProjectionHints, SessionSearchItem,
   SessionSearchValue, SessionSummary,
 } from './types.ts'
 
@@ -50,8 +51,15 @@ export function truncateUnicodeCodePoints(value: string, maximum: number): strin
   return value
 }
 
-/** Owns list projection registration, bounded cold summaries, and authorized search. */
+/** Owns list projection registration, bounded cold summaries, cold activity rebuilds, and authorized search. */
 export class ApiSessionList {
+  /** Cold Sessions waiting for an activity rebuild, in listing order. */
+  private readonly activityRebuilds = new Map<SessionId, SessionHeader>()
+  /** Sessions already queued in this process; a failed rebuild is not retried until restart. */
+  private readonly activityRebuildsQueued = new Set<SessionId>()
+  private activityRebuildDrain: Promise<void> | undefined
+  private readonly activityRebuildAbort = new AbortController()
+
   /**
    * @param ctx - Host context carrying Session, query, persistence, and projection services.
    * @param workSliceMs - Resolved positive integral list-work budget in milliseconds.
@@ -63,6 +71,10 @@ export class ApiSessionList {
    * @returns when all required registrations are ready.
    */
   async initialize(): Promise<void> {
+    this.ctx.effect(() => async () => {
+      this.activityRebuildAbort.abort()
+      await this.activityRebuildDrain
+    }, 'session-controller.activity-rebuild')
     await this.ctx.sessionProjections.register<'imageLimits', null>({
       key: 'imageLimits',
       stateSchema: z.null(),
@@ -79,7 +91,8 @@ export class ApiSessionList {
 
   /**
    * Build one current attached-Session summary.
-   * Blankness and recency come from `sessionQuery.getListMetadata`; projection
+   * Blankness comes from `sessionQuery.getListMetadata`, and recency from it
+   * and `sessionQuery.getListActivity`; projection
    * hints carry every summary key computed through `snapshot`. The first call
    * for a Session computes these projections over its whole in-memory log, and
    * later calls advance them incrementally. The metadata read and the hint with
@@ -90,10 +103,14 @@ export class ApiSessionList {
    */
   summaryFor(session: Session): SessionSummary {
     const metadata = this.ctx.sessionQuery.getListMetadata(session)
+    const activity = this.ctx.sessionQuery.getListActivity(session)
     const projections = this.projectionsFor(session.header, session)
     return {
       sessionId: session.id,
-      updatedAt: updatedAt(session.header, metadata),
+      updatedAt: sessionListUpdatedAt(session.header.createdAt, {
+        sessionListMetadata: metadata,
+        sessionListActivity: activity,
+      }),
       createdAt: session.header.createdAt,
       agentAvailable: this.ctx.agents.get(session.id)?.session === session,
       formatStatus: 'current',
@@ -141,15 +158,23 @@ export class ApiSessionList {
     }
     signal?.throwIfAborted()
     items.sort((left, right) => right.updatedAt - left.updatedAt)
+    this.startActivityRebuilds()
     return items
   }
 
   private summarizeCold({ header, formatStatus }: SessionRecord): SessionSummary {
     const projections = this.projectionsFor(header, undefined)
     const metadata = projections?.values.sessionListMetadata
+    // A checkpoint written before `sessionListActivity` existed has no activity
+    // row; the row is rebuilt from the log after this listing returns. A blank
+    // Session has no turn, so its human prompts are its only activity.
+    if (metadata?.blank === false && projections?.values.sessionListActivity === undefined
+      && formatStatus !== 'migration-required') {
+      this.queueActivityRebuild(header)
+    }
     return {
       sessionId: header.id,
-      updatedAt: updatedAt(header, metadata),
+      updatedAt: sessionListUpdatedAt(header.createdAt, projections?.values),
       createdAt: header.createdAt,
       agentAvailable: false,
       ...(formatStatus === undefined ? {} : { formatStatus }),
@@ -269,6 +294,57 @@ export class ApiSessionList {
     }
   }
 
+  private queueActivityRebuild(header: SessionHeader): void {
+    if (this.activityRebuildsQueued.has(header.id)) return
+    this.activityRebuildsQueued.add(header.id)
+    this.activityRebuilds.set(header.id, header)
+  }
+
+  private startActivityRebuilds(): void {
+    if (this.activityRebuilds.size === 0 || this.activityRebuildDrain !== undefined
+      || this.activityRebuildAbort.signal.aborted) return
+    this.activityRebuildDrain = this.drainActivityRebuilds().finally(() => {
+      this.activityRebuildDrain = undefined
+      this.startActivityRebuilds()
+    })
+  }
+
+  /**
+   * Rebuild queued cold activity rows one Session at a time, after the
+   * listing that queued them has returned, and publish each rebuilt time as
+   * Session activity.
+   */
+  private async drainActivityRebuilds(): Promise<void> {
+    const signal = this.activityRebuildAbort.signal
+    await setImmediate()
+    for (const [sessionId, header] of this.activityRebuilds) {
+      this.activityRebuilds.delete(sessionId)
+      try {
+        await this.rebuildActivity(header, signal)
+      } catch (error) {
+        // After disposal the read rejects with the abort; that is not a rebuild failure.
+        if (signal.aborted) return
+        this.ctx.logger.warn(
+          `api-session.list: activity rebuild for "${sessionId}" failed; the row keeps its cached recency: ${String(error)}`,
+        )
+      }
+    }
+  }
+
+  /** Fold one cold Session's stored log through the projection cache, which writes the rebuilt rows back. */
+  private async rebuildActivity(header: SessionHeader, signal: AbortSignal): Promise<void> {
+    const persistence = this.ctx.get('sessionPersistence')
+    const cache = this.ctx.get('sessionProjectionCache')
+    if (persistence === undefined || cache === undefined) return
+    const loaded = await readColdSessionLog(persistence, header.id, signal)
+    // An attached Session folds and checkpoints its own projections.
+    if (signal.aborted || this.ctx.sessions.get(header.id) !== undefined) return
+    // Interrupted-turn closers stay out of the checkpoint until a resume writes them.
+    const stored = loaded.events.slice(0, loaded.persistedEventCount)
+    const snapshot = cache.coldSnapshot(loaded.header, loaded.inheritedEventCount, stored)
+    this.ctx.emit('api-session/activity', header.id, sessionListUpdatedAt(loaded.header.createdAt, snapshot.values))
+  }
+
   private projectionsFor(
     header: SessionHeader,
     session: Session | undefined,
@@ -331,10 +407,6 @@ function normalizeSearchQuery(query: string): string {
     throw new RemoteError('gateway/bad-request', 'session search query must not contain NUL', {})
   }
   return normalized
-}
-
-function updatedAt(header: SessionHeader, metadata: SessionListMetadata | undefined): number {
-  return Math.max(header.createdAt, metadata?.lastPromptAt ?? 0)
 }
 
 function listFields(header: SessionHeader): {

@@ -34,6 +34,7 @@ import type {
   SessionSearchExecContext,
   SessionSearchHit,
   SessionSearchPage,
+  SessionListActivity,
   SessionListMetadata,
   SessionSearchRequest,
   SessionSurfaceSnapshot,
@@ -48,7 +49,7 @@ import {
   type Config,
 } from './config.ts'
 import { SessionCorpus } from './corpus.ts'
-import { sessionListMetadataDefinition } from './list-metadata.ts'
+import { sessionListActivityDefinition, sessionListMetadataDefinition } from './list-metadata.ts'
 import {
   SessionObservationReader,
   type SessionObservation,
@@ -84,6 +85,7 @@ export {
   materializeSessionResultFilters,
 } from './filters.ts'
 export { assertSessionHeadersCompatible } from './sources.ts'
+export { isSessionListActivity } from './list-metadata.ts'
 export type { SessionObservation, SessionObservationOptions } from './observation.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -104,6 +106,7 @@ export abstract class SessionQueryEngine extends Service {
 
   private readonly _readWindowMax: number
   private _listMetadata!: ProjectionHandle<SessionListMetadata>
+  private _listActivity!: ProjectionHandle<SessionListActivity>
   private readonly _corpus: SessionCorpus
   private readonly _observations: SessionObservationReader
 
@@ -136,9 +139,10 @@ export abstract class SessionQueryEngine extends Service {
     this._observations = new SessionObservationReader(ctx, preparedSessionCacheSize)
   }
 
-  /** Register the Session-list metadata projection for this service's lifetime. */
+  /** Register the Session-list metadata and activity projections for this service's lifetime. */
   protected async [Service.init](): Promise<void> {
     this._listMetadata = await this.ctx.sessionProjections.register(sessionListMetadataDefinition)
+    this._listActivity = await this.ctx.sessionProjections.register(sessionListActivityDefinition)
   }
 
   /**
@@ -148,6 +152,15 @@ export abstract class SessionQueryEngine extends Service {
    */
   getListMetadata(session: Session): SessionListMetadata {
     return this._listMetadata.stateOf(session)
+  }
+
+  /**
+   * Read the activity time that orders one live or prepared Session in a Session list.
+   * @param session - live or prepared Session to summarize.
+   * @returns the time of its latest `user/message` from any source or `turn/end`.
+   */
+  getListActivity(session: Session): SessionListActivity {
+    return this._listActivity.stateOf(session)
   }
 
   /**

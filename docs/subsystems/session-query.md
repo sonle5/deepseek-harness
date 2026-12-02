@@ -389,6 +389,13 @@ Exact reads, filters, and traces are backend-independent concrete behavior. A ba
 getListMetadata(session: Session): SessionListMetadata
 
 /**
+ * Read the activity time that orders one live or prepared Session in a Session list.
+ * @param session - live or prepared Session to summarize.
+ * @returns the time of its latest `user/message` from any source or `turn/end`.
+ */
+getListActivity(session: Session): SessionListActivity
+
+/**
  * Observe one exact live or prepared Session without a persistence listing preflight.
  * @param sessionId - logical Session identity.
  * @param options - cancellation and projection selection for this read.

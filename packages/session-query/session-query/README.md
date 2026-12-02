@@ -33,6 +33,7 @@ Use `ctx.sessionQuery` from application code when you need to read or search ses
 |---|---|
 | `listSessions()` | Every logical session, newest first, with `live` and `persisted` availability flags and optional `formatStatus` |
 | `getListMetadata(session)` | Whether a live or prepared Session has no turn, and its latest human-authored prompt time |
+| `getListActivity(session)` | The time of a live or prepared Session's latest message from any source or finished turn |
 | `readSession(id)` | The complete replay-validated raw event log, without making the session live |
 | `filterSessions(filters)` | Sessions matching ANDed metadata and availability predicates |
 | `filterEvents(id, filters)` | Semantic event documents matching metadata and literal-text predicates |
@@ -93,7 +94,7 @@ The decision history lives in the [unified service decision](../../../.agents/no
 | [`src/index.ts`](src/index.ts) | Service definition: the abstract `SessionQueryEngine`, concrete reads, config validation |
 | [`src/corpus.ts`](src/corpus.ts) | Live-preferred corpus resolution, optional persistence binding, batch projections |
 | [`src/observation.ts`](src/observation.ts) | Live-preferred point observations with a bounded revision-keyed prepared-Session cache |
-| [`src/list-metadata.ts`](src/list-metadata.ts) | Session-list blankness and human-prompt recency projection definition |
+| [`src/list-metadata.ts`](src/list-metadata.ts) | Session-list blankness, human-prompt recency, and activity recency projection definitions |
 | [`src/cold-read.ts`](src/cold-read.ts) | Handle-based cold log read with in-memory interrupted-turn closers |
 | [`src/types.ts`](src/types.ts) | Public records, filters, requests, and page types |
 | [`src/config.ts`](src/config.ts) | Inherited config and the closed `SessionQueryError` taxonomy |
@@ -110,7 +111,7 @@ The decision history lives in the [unified service decision](../../../.agents/no
 <a id="session-list-metadata"></a>
 ### Session-list metadata
 
-The service registers the `sessionListMetadata` projection for Session blankness and the latest human-authored prompt time when it starts, and its disposal releases that registration; it therefore requires `sessionProjections`. `getListMetadata(session)` reads the projection synchronously for a live or prepared Session. The Session API and optional [listing tools](../tool-session-list/README.md) read it through `ctx.sessionQuery`.
+The service registers the `sessionListMetadata` projection for Session blankness and the latest human-authored prompt time, and the `sessionListActivity` projection for the latest activity time, when it starts; its disposal releases both registrations, so it requires `sessionProjections`. Activity is the time of the latest `user/message` from any source, including schedule, goal, SDK, and webhook messages, or of the latest `turn/end` for any reason; `isSessionListActivity(event)` exports that rule for live notifications. `getListMetadata(session)` and `getListActivity(session)` read the projections synchronously for a live or prepared Session. The Session API and optional [listing tools](../tool-session-list/README.md) read them through `ctx.sessionQuery`.
 
 ### Observation cache
 

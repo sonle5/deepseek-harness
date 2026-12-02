@@ -249,7 +249,7 @@
     },
     {
       "name": "list_session",
-      "description": "List non-subagent sessions by latest human prompt time, newest first, then by ID. Returns IDs, available titles, and ISO creation and update times. Missing activity metadata uses creation time; unavailable titles are null.",
+      "description": "List non-subagent sessions by latest activity, newest first, then by ID. Returns IDs, available titles, and ISO creation and update times. Missing activity metadata uses creation time; unavailable titles are null.",
       "parameters": {
         "type": "object",
         "properties": {

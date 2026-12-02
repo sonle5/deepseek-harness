@@ -113,7 +113,7 @@ export async function listSessions(
       session_id: header.id,
       title: metadata.title,
       created_at: new Date(header.createdAt).toISOString(),
-      updatedAt: Math.max(header.createdAt, metadata.lastPromptAt ?? 0),
+      updatedAt: Math.max(header.createdAt, metadata.lastPromptAt ?? 0, metadata.lastActivityAt ?? 0),
     })
   }
   items.sort((left, right) => right.updatedAt - left.updatedAt
@@ -127,19 +127,21 @@ export async function listSessions(
 function readListMetadata(
   ctx: Context,
   header: SessionHeader,
-): { title: string | null; lastPromptAt: number | null } {
+): { title: string | null; lastPromptAt: number | null; lastActivityAt: number | null } {
   const live = ctx.sessions.get(header.id)
   if (live !== undefined) {
     return {
       title: ctx.sessionProjections.snapshot(live, ['title']).values.title ?? null,
       lastPromptAt: ctx.sessionQuery.getListMetadata(live).lastPromptAt,
+      lastActivityAt: ctx.sessionQuery.getListActivity(live).lastActivityAt,
     }
   }
   const cache = ctx.get('sessionProjectionCache')
-  const snapshot = cache?.cachedSnapshot(header, ['title', 'sessionListMetadata'])
+  const snapshot = cache?.cachedSnapshot(header, ['title', 'sessionListMetadata', 'sessionListActivity'])
     ?? cache?.cachedPredecessorTitle(header)
   return {
     title: snapshot?.values.title ?? null,
     lastPromptAt: snapshot?.values.sessionListMetadata?.lastPromptAt ?? null,
+    lastActivityAt: snapshot?.values.sessionListActivity?.lastActivityAt ?? null,
   }
 }

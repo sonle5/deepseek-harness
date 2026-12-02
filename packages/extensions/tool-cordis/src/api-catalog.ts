@@ -3747,6 +3747,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'whether the Session has no turn, and its latest human-authored prompt time.',
       },
       {
+        signature: 'getListActivity(session: Session): SessionListActivity',
+        description: 'Read the activity time that orders one live or prepared Session in a Session list.',
+        parameters: [{ name: 'session', description: 'live or prepared Session to summarize.' }],
+        returns: 'the time of its latest `user/message` from any source or `turn/end`.',
+      },
+      {
         signature: 'observeSession( sessionId: SessionId, options: SessionObservationOptions = {}, ): Promise<SessionObservation>',
         description: 'Observe one exact live or prepared Session without a persistence listing preflight.',
         parameters: [{ name: 'sessionId', description: 'logical Session identity.' }, { name: 'options', description: 'cancellation and projection selection for this read.' }],
@@ -5659,9 +5665,9 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'api-session/activity',
     mode: 'emit',
     signature: '\'api-session/activity\'(sessionId: SessionId, updatedAt: number): void',
-    summary: 'One user-authored durable message advanced Session list activity.',
-    description: 'One user-authored durable message advanced Session list activity.',
-    parameters: [{ name: 'sessionId', description: 'addressed Session identity.' }, { name: 'updatedAt', description: 'durable message time used for list ordering.' }],
+    summary: 'Session list activity advanced: one durable `user/message` from any source or one `turn/end` was appended, or a cold Session\'s activity was rebuilt from its stored log.',
+    description: 'Session list activity advanced: one durable `user/message` from any source or one `turn/end` was appended, or a cold Session\'s activity was rebuilt from its stored log.',
+    parameters: [{ name: 'sessionId', description: 'addressed Session identity.' }, { name: 'updatedAt', description: 'durable list time used for ordering and the row\'s time label.' }],
   },
   {
     name: 'api-session/added',
@@ -10062,6 +10068,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionLineageTrace',
     declaration: 'export type SessionLineageTrace = {\n    target: SessionRecord;\n    ancestors: SessionRecord[];\n    descendants: SessionLineageNode[];\n} & ({\n    complete: true;\n    root: SessionRecord;\n} | {\n    complete: false;\n    unresolvedParentId: SessionId;\n});',
+  },
+  {
+    name: 'SessionListActivity',
+    declaration: 'export interface SessionListActivity {\n    readonly lastActivityAt: number | null;\n}',
   },
   {
     name: 'SessionListMetadata',

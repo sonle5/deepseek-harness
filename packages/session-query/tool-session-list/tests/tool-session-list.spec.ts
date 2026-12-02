@@ -77,7 +77,9 @@ function workspace(path: string, sessionIds: string[] = [], title = 'Workspace')
   }
 }
 
-function checkpoint(meta: SessionHeader, title: string | null, lastPromptAt: number | null): CheckpointRecord {
+function checkpoint(
+  meta: SessionHeader, title: string | null, lastPromptAt: number | null, lastActivityAt?: number,
+): CheckpointRecord {
   return {
     identity: {
       formatVersion: meta.version,
@@ -89,6 +91,7 @@ function checkpoint(meta: SessionHeader, title: string | null, lastPromptAt: num
     rows: {
       title: { ver: 1, seq: -1, val: title },
       sessionListMetadata: { ver: 1, seq: -1, val: { blank: false, lastPromptAt } },
+      ...lastActivityAt === undefined ? {} : { sessionListActivity: { ver: 1, seq: -1, val: { lastActivityAt } } },
     },
   }
 }
@@ -208,6 +211,26 @@ describe('read-only Session list tools', () => {
     expect(mounted.ctx.sessions.list()).toEqual([session])
     expect(mounted.read).not.toHaveBeenCalled()
     expect(mounted.titles).not.toHaveBeenCalled()
+    expect(mounted.open).not.toHaveBeenCalled()
+  })
+
+  it('orders by any durable activity, not only human prompts, for live and cached Sessions', async () => {
+    const prompted = header('prompted', 10)
+    const scheduled = header('scheduled', 20)
+    const live = header('live', 5)
+    const mounted = await mount({
+      headers: [prompted, scheduled, live],
+      cached: [['prompted', checkpoint(prompted, null, 300, 300)], ['scheduled', checkpoint(scheduled, null, 100, 400)]],
+    })
+    expect(value(await mounted.call('list_session'))).toEqual([
+      item('scheduled', 20, 400), item('prompted', 10, 300), item('live', 5),
+    ])
+    const session = mounted.ctx.sessions.create(live.id, { meta: { createdAt: live.createdAt } })
+    session.append('turn/start', { turn: 1 })
+    const run = session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'Scheduled run' }], source: { kind: 'schedule' },
+    }), { surfaceOp: 'append' })
+    expect(value(await mounted.call('list_session', { limit: 1 }))).toEqual([item('live', 5, run.time)])
     expect(mounted.open).not.toHaveBeenCalled()
   })
 

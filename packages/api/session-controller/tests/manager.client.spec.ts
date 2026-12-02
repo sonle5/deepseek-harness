@@ -577,6 +577,27 @@ describe('list lifecycle', () => {
     expect(manager.getListSnapshot().items[0]?.updatedAt).toBe(500)
   })
 
+  it('advances list activity from a non-human activity projection as the Host list does', async ({ mock, remote }) => {
+    remote.session.list.mockResolvedValue(ok({ items: [
+      summary(S1, { updatedAt: 300 }),
+      summary(S2, { updatedAt: 200 }),
+    ] as never[] }))
+    const manager = makeManager(mock, remote)
+    try {
+      await manager.refreshList()
+      // A scheduled message: no human prompt, but newer activity than S1.
+      manager.handleControlFrame({ type: 'projection', sessionId: S2, changes: [
+        { key: 'sessionListMetadata', val: { blank: false, lastPromptAt: null } },
+        { key: 'sessionListActivity', val: { lastActivityAt: 900 } },
+      ], seq: 4 })
+      const updatedAt = new Map(manager.getListSnapshot().items.map(item => [item.sessionId, item.updatedAt]))
+      expect(updatedAt.get(S2)).toBe(900)
+      expect(updatedAt.get(S1)).toBe(300)
+    } finally {
+      await manager.dispose()
+    }
+  })
+
   it('keeps the error in the list snapshot on failure', async ({ mock, remote }) => {
     remote.session.list.mockResolvedValue(err(new RemoteError('gateway/internal', 'boom', {})))
     const manager = makeManager(mock, remote)

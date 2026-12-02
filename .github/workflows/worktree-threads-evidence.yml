@@ -26,7 +26,7 @@ jobs:
         run: cp -R .github/worktree-threads-evidence "$RUNNER_TEMP/scripts"
       - name: Select source
         run: |
-          git fetch --no-tags origin pull/154/head
+          git fetch --no-tags origin pull/154/head develop
           if [ "${{ matrix.label }}" = before ]; then
             git checkout --detach "$(git merge-base FETCH_HEAD 58e8dede64336ef0b6978ca4ce9c1f84de9b1c1e)"
           else

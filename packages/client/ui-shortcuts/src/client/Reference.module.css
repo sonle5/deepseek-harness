@@ -43,6 +43,7 @@
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-primary);
   font: inherit;
+  font-family: var(--dsw-font-family-label);
   font-size: 14px;
   line-height: 22px;
   cursor: pointer;

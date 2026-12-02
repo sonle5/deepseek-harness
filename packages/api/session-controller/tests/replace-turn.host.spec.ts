@@ -4,7 +4,7 @@ import AgentLoop from '@deepseek-ai/dsh-agent-loop'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
-import { createUserMessage, type ImageBlock, type Message } from '@deepseek-ai/dsh-llm'
+import { createMessage, createUserMessage, type ImageBlock, type Message } from '@deepseek-ai/dsh-llm'
 import { Session, deriveEventMessage, type SessionEvent, type SessionId } from '@deepseek-ai/dsh-session'
 import { estimateMessage } from '@deepseek-ai/dsh-token-meter/estimate'
 import { expect, it, onTestFinished } from 'vitest'
@@ -125,5 +125,20 @@ it('recovers the replaceable turn from replay and withdraws it only once', () =>
   expect(view()).toBe(0)
   expect(replaceableTurn(reduce())).toMatchObject({ turn: 0, start: 0, end: 2, prompt: { content: [{ type: 'text', text: 'task' }] } })
   session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'late' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+  expect(view()).toBeNull()
+
+  // An empty assistant surface node prices at zero.
+  session.append('turn/start', { turn: 1 })
+  session.append('assistant/message', {
+    turn: 1,
+    step: 1,
+    stream: [],
+    message: createMessage({ role: 'assistant', content: [], source: { kind: 'model', provider: 'mock', model: 'mock' } }),
+  }, { surfaceOp: 'append' })
+  const open = reduce()
+  if (open === null) throw new Error('the open turn must fold a latest-turn state')
+  expect(open.nodes).toEqual([{ seq: session.seq - 1, tokens: 0 }])
+  // A turn/end for another Turn leaves the open one alone.
+  session.append('turn/end', { turn: 7, reason: { kind: 'completed' } })
   expect(view()).toBeNull()
 })

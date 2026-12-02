@@ -58,6 +58,7 @@ function sessionFakeFor() {
     })),
     prompt: vi.fn<ISession['prompt']>(() => Promise.resolve({ ok: true, value: { accepted: true } })),
     cancel: vi.fn<ISession['cancel']>(() => Promise.resolve({ ok: true, value: { accepted: true } })),
+    replaceTurn: vi.fn<ISession['replaceTurn']>(() => Promise.resolve({ ok: true, value: { accepted: true } })),
   } satisfies SessionBehaviorOverrides
 }
 
@@ -281,6 +282,8 @@ describe('Chat inject API', () => {
     const track = vi.fn()
     b.runtime.ctx.provide('productAnalytics', { track } as never)
     const forkCreated = vi.spyOn(b.runtime.sessions, 'fork').mockImplementation(async (input) => { input.onCreated?.(ROOT); return ROOT })
+    injected.replaceTurn(1, { kind: 'retry' })
+    expect(b.session.replaceTurn).toHaveBeenCalledWith(1, { kind: 'retry' })
     injected.forkAt(17)
     expect(track).toHaveBeenCalledWith('branch_session_click', { session_id: ROOT, parent_session_id: ROOT, click_position: 'footer' })
     await b.runtime.sessions.replaceEvents(ROOT, [

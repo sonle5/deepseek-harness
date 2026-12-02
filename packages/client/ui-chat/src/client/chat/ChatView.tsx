@@ -347,7 +347,7 @@ function FileOpenErrorDialog({
       description={message}
       footer={(
         <>
-          <Button variant="outline" className={css.modalAction} onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="secondary" className={css.modalAction} onClick={onClose}>{t('cancel')}</Button>
           <Button variant="primary" className={css.modalAction} disabled={busy} onClick={onRetry}>{t('retry')}</Button>
         </>
       )}

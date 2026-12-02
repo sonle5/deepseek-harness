@@ -1,8 +1,8 @@
 /* Base variables referenced by the token sheets and component CSS but defined
  * upstream (deepsuite theme/global.css) — supplied here so the composite
- * --dsw-font-* variables resolve and motion rides the upstream curve. Code
- * font stack deliberately omits a bare `monospace` tail (Windows CJK falls
- * back to SimSun otherwise). */
+ * --dsw-font-* variables resolve. The default curve and the radius scale
+ * follow the onenexus.cloud component tokens. Code font stack deliberately
+ * omits a bare `monospace` tail (Windows CJK falls back to SimSun otherwise). */
 :root {
   --dsh-font-family-text-default: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
     'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -15,16 +15,16 @@
   --ds-font-family-code: var(--dsh-font-family-code-default);
   /* The OneNexus wordmark face. It names the product, so the user's text font list does not replace it. */
   --dsw-font-family-wordmark: 'Plus Jakarta Sans', var(--dsh-font-family-text-default);
-  --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-ease-in-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ds-transition-duration: 0.2s;
   --ds-transition-duration-fast: 0.1s;
   --ds-transition-duration-slow: 0.3s;
-  --dsw-radius-xs: 4px;
+  --dsw-radius-xs: 6px;
   --dsw-radius-sm: 8px;
-  --dsw-radius-md: 12px;
-  --dsw-radius-lg: 16px;
-  --dsw-radius-xl: 16px;
-  --dsw-radius-panel: 20px;
+  --dsw-radius-md: 10px;
+  --dsw-radius-lg: 14px;
+  --dsw-radius-xl: 18px;
+  --dsw-radius-panel: 24px;
 }
 
 /* User font lists (--dsh-font-family-text/-code, written on body by the theme

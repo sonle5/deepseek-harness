@@ -108,7 +108,7 @@ export function WorkspaceDialogs({
       title={t('rename.workspace.title')}
       footer={(
         <>
-          <Button variant="outline" disabled={renaming} onClick={closeRename}>{t('cancel')}</Button>
+          <Button variant="secondary" disabled={renaming} onClick={closeRename}>{t('cancel')}</Button>
           <Button variant="primary" disabled={renameBlocked} onClick={confirmRename}>{t('rename')}</Button>
         </>
       )}
@@ -146,7 +146,7 @@ export function WorkspaceDialogs({
         : { description: t('delete.desc', { name: deleteTarget.displayTitle }) }}
       footer={(
         <>
-          <Button variant="outline" disabled={deleting} onClick={closeDelete}>{t('cancel')}</Button>
+          <Button variant="secondary" disabled={deleting} onClick={closeDelete}>{t('cancel')}</Button>
           <Button
             variant="outline"
             className={css.deleteAction}

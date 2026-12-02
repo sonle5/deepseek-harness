@@ -392,7 +392,7 @@ function ConfirmDialog({ choice, t, face, onCancel, onConfirm }: {
     <Modal open onClose={onCancel} title={t('confirmTitle', { name: title })} closeLabel={t('close')} className={css.dialog as string}
       footer={(
         <>
-          <Button variant="outline" onClick={onCancel}>{t('cancel')}</Button>
+          <Button variant="secondary" onClick={onCancel}>{t('cancel')}</Button>
           <Button variant="primary" autoFocus onClick={() => { onConfirm(choice) }}>{t('install')}</Button>
         </>
       )}>

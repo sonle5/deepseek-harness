@@ -131,7 +131,7 @@ export function SectionDialog({ request, createSection, renameSection, deleteSec
         description={t('section.delete.desc', { name: request.name })}
         footer={(
           <>
-            <Button variant="outline" onClick={settle}>{t('cancel')}</Button>
+            <Button variant="secondary" onClick={settle}>{t('cancel')}</Button>
             <Button
               variant="outline"
               className={css.deleteAction}
@@ -161,7 +161,7 @@ export function SectionDialog({ request, createSection, renameSection, deleteSec
       title={t(request.action === 'create' ? 'section.create' : 'section.rename')}
       footer={(
         <>
-          <Button variant="outline" onClick={settle}>{t('cancel')}</Button>
+          <Button variant="secondary" onClick={settle}>{t('cancel')}</Button>
           <Button variant="primary" disabled={name === ''} onClick={confirm}>
             {t(request.action === 'create' ? 'section.create.confirm' : 'rename')}
           </Button>

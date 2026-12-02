@@ -156,7 +156,7 @@
 
 /* Member spacing changes share the closing body's timing. */
 :global([data-chat-motion]) .content > [data-chat-flow-key]:not([data-chat-motion]) {
-  transition: margin-top 160ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: margin-top 160ms var(--ds-ease-in-out);
 }
 
 @media (prefers-reduced-motion: reduce) {

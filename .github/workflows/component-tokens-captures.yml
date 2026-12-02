@@ -1,7 +1,6 @@
-name: Component tokens evidence (Issue 150, temporary)
+name: Component tokens captures (Issue 150, temporary)
 
 on:
-  workflow_dispatch:
   pull_request:
     branches: [agent/onenexus-component-tokens-0edd4c94843c]
 
@@ -47,7 +46,7 @@ jobs:
           source=$(cat .github/component-tokens-evidence/baseline.txt | tr -d '[:space:]')
           current=$(git rev-parse HEAD)
           [ "$source" = "$current" ] || exit 0
-          gh run list --repo "$GITHUB_REPOSITORY" --workflow component-tokens-evidence.yml --limit 20 --json databaseId,status,headSha,conclusion \
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow component-tokens-captures.yml --limit 20 --json databaseId,status,headSha,conclusion \
             --jq '.[] | select(.headSha=="'"$current"'" and (.status=="completed")) | .databaseId' | while read -r run; do
             if gh run download "$run" --repo "$GITHUB_REPOSITORY" -n "component-tokens-evidence-${{ matrix.label }}" -D "$RUNNER_TEMP/carried" 2>/dev/null; then
               rm -rf "$RUNNER_TEMP/evidence"; mv "$RUNNER_TEMP/carried" "$RUNNER_TEMP/evidence"
@@ -67,7 +66,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.1
         if: always()
         with:
-          name: component-tokens-evidence-${{ matrix.label }}
+          name: component-tokens-captures-${{ matrix.label }}
           path: ${{ runner.temp }}/evidence
           if-no-files-found: warn
           retention-days: 7

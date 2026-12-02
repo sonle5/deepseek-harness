@@ -411,7 +411,7 @@ export function UpdateDialog({ update, title, t, onRun, onClose, onToggleOutput 
       className={css.updateDialog as string}
       footer={update.phase === 'confirm' ? (
         <>
-          <Button variant="outline" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="secondary" onClick={onClose}>{t('cancel')}</Button>
           <Button variant="primary" onClick={onRun}>{t('update')}</Button>
         </>
       ) : running

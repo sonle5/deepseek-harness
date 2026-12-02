@@ -18,7 +18,7 @@ body {
   --welcome-tint: var(--dsw-desktop-window-tint);
   --ds-transition-duration: 0.2s;
   --ds-transition-duration-slow: 0.3s;
-  --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ds-ease-in-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dsw-font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --dsw-font-family-brand: var(--dsw-font-family);
 }
@@ -28,7 +28,7 @@ body {
     --dsw-alias-label-primary: #f8fafc;
     --dsw-alias-label-secondary: #cbd5e1;
     --dsw-alias-label-tertiary: #94a3b8;
-    --dsw-alias-label-primary-inverted: #082f49;
+    --dsw-alias-label-primary-inverted: #062027;
     --dsw-alias-brand-primary: #22d3ee;
     --dsw-alias-button-primary-fill: #22d3ee;
     --dsw-alias-button-primary-hover: #67e8f9;

@@ -69,7 +69,7 @@ export function FileReference({
       title={t('fileOpen.title')}
       description={t('fileOpen.failed', { path })}
       footer={<>
-        <Button variant="outline" onClick={close}>{t('fileOpen.close')}</Button>
+        <Button variant="secondary" onClick={close}>{t('fileOpen.close')}</Button>
         <Button variant="primary" onClick={open}>{t('fileOpen.retry')}</Button>
       </>}
     />}

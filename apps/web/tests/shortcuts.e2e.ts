@@ -85,7 +85,7 @@ describe('web e2e: shortcut reference', () => {
       const restingColor = await boundRow.evaluate(element => getComputedStyle(element).backgroundColor)
       await badge.hover({ position: { x: 12, y: 12 } })
       expect(await boundRow.evaluate(element => getComputedStyle(element).backgroundColor)).not.toBe(restingColor)
-      expect(await boundRow.evaluate(element => getComputedStyle(element).borderRadius)).toBe('12px')
+      expect(await boundRow.evaluate(element => getComputedStyle(element).borderRadius)).toBe('10px')
       expect(await badge.boundingBox()).toEqual(await boundRow.boundingBox())
       await badge.click()
       await boundRow.getByRole('group').waitFor()

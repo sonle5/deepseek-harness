@@ -238,7 +238,7 @@ export function ReviewTab({
         title={t(pending?.hunk === undefined ? 'review.confirmFileTitle' : 'review.confirmHunkTitle')}
         description={t(pending?.hunk === undefined ? 'review.confirmFile' : 'review.confirmHunk', { name: file.display })}
         footer={<>
-          <Button variant="outline" onClick={() => { setPending(null) }}>{t('review.cancel')}</Button>
+          <Button variant="secondary" onClick={() => { setPending(null) }}>{t('review.cancel')}</Button>
           <Button variant="primary" data-modal-autofocus data-review-confirm onClick={() => { confirmRevert(pending?.hunk) }}>{t('review.confirmRevert')}</Button>
         </>} />}
     </div>

@@ -256,7 +256,7 @@ describe('web e2e: a git workspace turn ends with its changed files', () => {
       }
     })
     expect(geometry).toEqual({
-      radius: '16px',
+      radius: '14px',
       headerHeight: 60,
       headerPadding: '8px 10px',
       tileSize: '40x40',

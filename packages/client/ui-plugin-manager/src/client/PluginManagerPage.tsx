@@ -1115,7 +1115,7 @@ function InstallDialog({
         description={t('installGithubFailedDescription')}
         footer={(
           <>
-            <Button variant="outline" onClick={onClose}>{t('cancel')}</Button>
+            <Button variant="secondary" onClick={onClose}>{t('cancel')}</Button>
             <Button
               variant="primary"
               autoFocus
@@ -1146,7 +1146,7 @@ function InstallDialog({
         className={css.installDialog as string}
         footer={checking ? undefined : (
           <>
-            <Button variant="outline" onClick={onClose}>{t('close')}</Button>
+            <Button variant="secondary" onClick={onClose}>{t('close')}</Button>
             <Button variant="primary" autoFocus onClick={onRun}>{t(problem === null ? 'installRun' : 'retry')}</Button>
           </>
         )}
@@ -1567,7 +1567,7 @@ function ConfirmDialog({ name, t, onConfirm, onCancel }: {
       description={t('confirmUninstallDescription')}
       footer={(
         <>
-          <Button variant="outline" onClick={onCancel}>{t('cancel')}</Button>
+          <Button variant="secondary" onClick={onCancel}>{t('cancel')}</Button>
           <Button variant="primary" className={css.dangerButton} onClick={onConfirm}>
             {t('confirmUninstall')}
           </Button>

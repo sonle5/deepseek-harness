@@ -144,7 +144,7 @@ describe('SessionPanel.module.css section reordering', () => {
   })
 
   it('plays the entrance and the exit only on a panel that carries the mark, and moves the transcript over the same time and curve', () => {
-    const motion = '160ms cubic-bezier(0.4, 0, 0.2, 1)'
+    const motion = '160ms var(--ds-ease-in-out)'
     expect(declarationsOf('.panel')['animation']).toBeUndefined()
     expect(declarationsOf(".panel[data-session-panel-motion='enter']")).toEqual({ animation: `dsh-session-panel-enter ${motion}` })
     // The exit holds its last frame until the panel is removed, and a leaving panel takes no presses.

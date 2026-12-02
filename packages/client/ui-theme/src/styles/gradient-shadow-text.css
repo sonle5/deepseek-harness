@@ -39,6 +39,15 @@ body * {
     var(--dsw-elevation-stroke), 0 4px 16px 0 rgba(0, 0, 0, 0.03), 0 0 24px 0 rgba(0, 0, 0, 0.03);
 }
 
+/* Dark surfaces take the onenexus.cloud e2/e3 drop shadows under the same
+   stroke: panels use e2; menus, dialogs and the composer use e3. */
+body[data-ds-dark-theme],
+body[data-ds-dark-theme] * {
+  --dsw-elevation-panel: var(--dsw-elevation-stroke), 0 16px 40px -22px rgba(0, 0, 0, 0.7);
+  --dsw-elevation-prominent: var(--dsw-elevation-stroke), 0 24px 60px -24px rgba(0, 0, 0, 0.75);
+  --dsw-elevation-soft: var(--dsw-elevation-stroke), 0 24px 60px -24px rgba(0, 0, 0, 0.75);
+}
+
 body[data-ds-dark-theme] {
   --dsw-linear-gradient-think: linear-gradient(180deg, #151517 20.19%, rgba(21, 21, 23, 0) 100%);
   --dsw-linear-think-select: linear-gradient(180deg, #232325 20.19%, rgba(35, 35, 37, 0) 100%);

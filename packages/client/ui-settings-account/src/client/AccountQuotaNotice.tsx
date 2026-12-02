@@ -69,7 +69,7 @@ export function AccountQuotaNotice({ matched, openPlatformPage, useAccount, useP
   return <Modal open title={t('quotaTitle')} closeLabel={t('close')} onClose={dismiss}
     description={t('quotaDescription')}
     footer={<>
-      <Button variant="outline" onClick={dismiss}>{t('cancel')}</Button>
+      <Button variant="secondary" onClick={dismiss}>{t('cancel')}</Button>
       <Button variant="primary" onClick={() => {
         // Retain the notice before its page mounts; a later failure would
         // otherwise republish it and remount this entry.

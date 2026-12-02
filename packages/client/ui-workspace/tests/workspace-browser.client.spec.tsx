@@ -2675,6 +2675,25 @@ describe('WorkspaceBrowser', () => {
       expect(screen.queryByRole('region', { name: '置顶' })).toBeNull()
     })
 
+    it('lists a pinned custom-section member only in Pinned until it is unpinned', () => {
+      const b = pinnedMount()
+      act(() => {
+        b.store.actions.createSection('Focus')
+        b.store.actions.moveToSection('session:one', '1')
+        b.store.actions.moveToSection('session:three', '1')
+      })
+      const focus = (): string[] => [
+        ...(screen.getByText('Focus').closest('[data-row-key^="section:"]')?.parentElement
+          ?.querySelectorAll('[role="group"] [data-row-key]') ?? []),
+      ].map(row => row.getAttribute('data-row-key') as string)
+      expect(titles(pinnedSection())).toEqual(['two', 'loose', 'one'])
+      expect(focus()).toEqual(['session:three'])
+      rerender(b, {
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two', 'three'])], [], [sid('two'), sid('loose')])),
+      })
+      expect(focus()).toEqual(['session:one', 'session:three'])
+    })
+
     it('opens a pinned row in place, and leaves the section out on the rail and while searching', () => {
       const open = vi.fn()
       const b = pinnedMount({

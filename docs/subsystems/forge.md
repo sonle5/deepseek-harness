@@ -2783,6 +2783,21 @@ registerLens(lens: ForgeLens): () => Promise<void>
  * source checkout no longer exists.
  */
 @Remote async continueInProject(session: Session, signal: AbortSignal): Promise<void>
+
+/**
+ * Move a Session from the worktree it created and works in to the source
+ * checkout, then delete the worktree's directory; its branch and commits
+ * remain. Without `force`, a worktree with uncommitted changes or untracked
+ * files is kept and the Session stays in it. Runs as Agent maintenance.
+ * @param session - Session that works in its created worktree.
+ * @param force - discard uncommitted changes and untracked files.
+ * @param signal - request cancellation, which aborts the removal.
+ * @throws `forgePanel/no-worktree` without a created worktree; `forgePanel/worktrees-unavailable` without a
+ * worktree service; `forgePanel/session-busy` while the Session's Agent is not loaded or has other work;
+ * `forgePanel/worktree-dirty` without `force` when the worktree has uncommitted changes;
+ * `forgePanel/remove-failed` when the Session does not work in the worktree or Git fails.
+ */
+@Remote async removeWorktree(session: Session, force: boolean, signal: AbortSignal): Promise<void>
 ```
 
 Types: [Session](session.md) · [SessionId](core.md) · [WorktreeCleanup](worktrees.md)

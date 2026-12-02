@@ -1,6 +1,7 @@
 /**
- * Session row icons after the time label: a branch glyph while the Session
- * works in the worktree the panel created for it, and the state glyph of its
+ * Session row icons after the time label: a branch glyph and the branch name,
+ * clipped to a short width, while the Session works in the worktree the panel
+ * created for it, and the state glyph of its
  * most urgent change request. Glyphs of open change requests stay in the
  * row's subdued color with their checks filling the head branch end; merged and closed ones keep
  * their state color.
@@ -66,8 +67,10 @@ export function SessionRowForge({ sessionId, useSessions, useStates, t }: Sessio
   return (
     <>
       {facts.worktree !== null && (
-        <span className={css.icon} role="img" aria-label={t('list.worktree')} data-forge-row-worktree="">
+        <span className={css.worktree} role="img" aria-label={t('list.worktree', { branch: facts.worktree.branch })}
+          data-forge-row-worktree="">
           <IconBranchOutlineRegular size={13} />
+          <span className={css.branch} aria-hidden="true">{facts.worktree.branch}</span>
         </span>
       )}
       {top !== undefined && (

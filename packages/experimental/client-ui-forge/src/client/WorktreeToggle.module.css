@@ -1,4 +1,4 @@
-/* Worktree option at the right of the New Session row: the compact 28px chip
+/* Branch option at the right of the New Session row: the compact 28px chip
    geometry and secondary ink of the composer mode controls. */
 .root {
   display: inline-flex;
@@ -8,7 +8,6 @@
   min-width: 0;
 }
 
-.toggle,
 .base,
 .current {
   display: inline-flex;
@@ -29,15 +28,9 @@
 }
 
 @media (hover: hover) {
-  .toggle:hover:not([data-disabled]),
   .base:hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
-}
-
-.toggle[data-disabled] {
-  color: var(--dsw-alias-label-dimmed);
-  cursor: default;
 }
 
 .base {
@@ -78,27 +71,13 @@
 }
 
 .base:focus-visible,
-.current:focus-visible,
-.toggle:has(.checkbox:focus-visible) {
+.current:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }
 
 .base:disabled {
   cursor: progress;
-}
-
-.checkbox {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--dsw-alias-brand-primary);
-  cursor: inherit;
-}
-
-.checkbox:focus-visible {
-  outline: none;
 }
 
 .baseLabel {

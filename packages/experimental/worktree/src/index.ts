@@ -20,6 +20,7 @@ import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import { within, WorktreeReclamation } from './archive.ts'
 import { WorktreeError } from './error.ts'
 import { PREPARE_DIRECTORY } from './directory.ts'
+import { COPY_INCLUDED, INCLUDED_CHANGED } from './include.ts'
 import { generatedWorktreeName } from './name.ts'
 import { runCommand, scanCommand } from './process.ts'
 import type { ProcessConfig } from './process.ts'
@@ -28,13 +29,13 @@ import type { WorktreeProjectionState } from './projection.ts'
 import { checkoutIdentity, registration, removeCheckout } from './removal.ts'
 import type { GitScan } from './removal.ts'
 import type {
-  CreatedWorktree, CreateWorktreePhase, CreateWorktreeRequest, EnteredWorktree, EnterWorktreeRequest, RestoredWorktree,
-  RestoreWorktreeRequest, WorktreeCleanup,
+  CreatedWorktree, CreateWorktreePhase, CreateWorktreeRequest, EnteredWorktree, EnterWorktreeRequest, RemoveWorktreeRequest,
+  RestoredWorktree, RestoreWorktreeRequest, WorktreeCleanup,
 } from './types.ts'
 
 export type {
-  CreatedWorktree, CreateWorktreePhase, CreateWorktreeRequest, EnteredWorktree, EnterWorktreeRequest, RestoredWorktree,
-  RestoreWorktreeRequest, WorktreeCleanup, WorktreeCreation,
+  CreatedWorktree, CreateWorktreePhase, CreateWorktreeRequest, EnteredWorktree, EnterWorktreeRequest, RemoveWorktreeRequest,
+  RestoredWorktree, RestoreWorktreeRequest, WorktreeCleanup, WorktreeCreation,
 } from './types.ts'
 export { generatedWorktreeName } from './name.ts'
 export { CREATED_RECORD, createdWorktreeSchema, worktreeProjection } from './projection.ts'
@@ -281,6 +282,45 @@ export class WorktreeService extends Service {
   }
 
   /**
+   * Return the calling Session from the worktree it created and works in to the source checkout, then remove that
+   * checkout and its registration with `git worktree remove`; the branch and its commits remain. Without `force`, a
+   * checkout with tracked changes, untracked files, or an ignored file that `.worktreeinclude` selects and the source
+   * checkout lacks or holds differently is kept and the Session stays in it; with `force`, Git discards them. Commands
+   * run under the Session's policy bounded by the source checkout. Other Sessions working in the checkout are not
+   * consulted.
+   * @param agent - caller whose current directory lies in a worktree its log records as created.
+   * @param request - `force` discards uncommitted changes.
+   * @param signal - cancellation of inspection, the directory change, and removal.
+   * @returns the removed worktree; the Session now works in its `repositoryRoot`.
+   * @throws {WorktreeError} `WORKTREE_NOT_ENTERED` when no created worktree contains the current directory,
+   *   `WORKTREE_DIRTY` without `force` when the checkout has uncommitted changes, `WORKTREE_LOCKED` for a locked
+   *   checkout, a command failure, and `WORKTREE_UNAVAILABLE` after service disposal; or the working-directory
+   *   service's error when the source checkout no longer exists.
+   */
+  async remove(agent: Agent, request: RemoveWorktreeRequest = {}, signal?: AbortSignal): Promise<CreatedWorktree> {
+    const operationSignal = signal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, signal])
+    operationSignal.throwIfAborted()
+    const cwd = await this.ctx.workingDirectory.ensure(agent, operationSignal)
+    const containing = this.projection.stateOf(agent.session).created
+      .map(creation => creation.worktree)
+      .filter(created => within(created.path, cwd))
+    // A worktree created from inside another lies in that worktree's pool, so the innermost (longest) path is the
+    // checkout the Session works in; of equal paths, the latest creation.
+    const worktree = containing.findLast(created => containing.every(other => other.path.length <= created.path.length))
+    if (worktree === undefined) {
+      throw new WorktreeError(`cannot remove a worktree: no created worktree contains the working directory ${JSON.stringify(cwd)}`, 'WORKTREE_NOT_ENTERED')
+    }
+    const force = request.force === true
+    const operation = this.exclusiveCheckout(worktree.path, () => this.removeCreated(agent, worktree, force, operationSignal))
+    this.pending.add(operation)
+    try {
+      return await operation
+    } finally {
+      this.pending.delete(operation)
+    }
+  }
+
+  /**
    * Read the archive cleanup of a Session's created checkout; waiting never
    * starts one. Absent without the Workspace and query providers.
    * @param sessionId - archived Session whose cleanup is read; reading neither loads nor resumes it.
@@ -361,6 +401,8 @@ export class WorktreeService extends Service {
       const overrides = await filterOverrides(run, path)
       onPhase?.('checkout')
       await run(path, ['--work-tree', path, 'reset', '--hard', '--no-recurse-submodules', baseCommit], undefined, overrides)
+      await runCommand(this.ctx, this.config, policy, repositoryRoot,
+        [this.config.nodeCommand, '--input-type=module', '-e', COPY_INCLUDED, this.config.gitCommand, repositoryRoot, path, this.config.directory], signal)
       const canonicalPath = await this.ctx.workingDirectory.set(agent, path, signal)
       const created: CreatedWorktree = { path: canonicalPath, branch, baseCommit, repositoryRoot }
       appendPluginRecord(agent.session, CREATED_RECORD, created)
@@ -435,6 +477,38 @@ export class WorktreeService extends Service {
     } catch (error) {
       throw retainedFailure(`Could not restore worktree ${branch} at ${path}. Any created checkout and branch are retained.`, error, signal)
     }
+  }
+
+  private async removeCreated(agent: Agent, worktree: CreatedWorktree, force: boolean, signal: AbortSignal): Promise<CreatedWorktree> {
+    const { path, repositoryRoot } = worktree
+    const policy = this.sourcePolicy(agent.session, repositoryRoot)
+    const scan = this.gitScanner(policy, signal)
+    const target = await this.ctx.fs.resolve(path, { cwd: repositoryRoot, signal })
+    const fields = await registration(this.ctx, repositoryRoot, target, scan, signal)
+    if (fields?.some(field => field === 'locked' || field.startsWith('locked ')) === true) {
+      throw new WorktreeError(`worktree is locked: ${path}`, 'WORKTREE_LOCKED')
+    }
+    const present = await this.ctx.fs.lstat(path, undefined, signal) !== undefined
+    if (present && !force && (
+      await scan(path, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=none'], () => false)
+      || await this.includedChanged(policy, repositoryRoot, path, signal)
+    )) {
+      throw new WorktreeError(`worktree has uncommitted changes: ${path}`, 'WORKTREE_DIRTY')
+    }
+    await this.ctx.workingDirectory.set(agent, repositoryRoot, signal)
+    await this.gitRunner(policy, signal)(repositoryRoot, ['worktree', 'remove', ...force ? ['--force'] : [], '--', path])
+    return worktree
+  }
+
+  /** Whether a file of `path` that `.worktreeinclude` selects differs from the source checkout's copy or is new. */
+  private async includedChanged(
+    policy: SandboxExecutionPolicy, repositoryRoot: string, path: string, signal: AbortSignal,
+  ): Promise<boolean> {
+    const argv: [string, ...string[]] = [
+      this.config.nodeCommand, '--input-type=module', '-e', INCLUDED_CHANGED, this.config.gitCommand, repositoryRoot, path, this.config.directory,
+    ]
+    const result = await runCommand(this.ctx, this.config, policy, repositoryRoot, argv, signal)
+    return result.stdout === '1'
   }
 
   /**

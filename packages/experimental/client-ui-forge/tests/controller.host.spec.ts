@@ -1904,6 +1904,66 @@ describe('forgePanel leaving a worktree', () => {
   })
 })
 
+describe('forgePanel removing a worktree', () => {
+  it('moves the Session to the source checkout and deletes a clean worktree, keeping its branch', async () => {
+    const { repo } = await project()
+    const opened = await open(repo, {}, { worktrees: true })
+    const follower = reader(opened)
+    const created = await startInWorktree(opened)
+    await follower.until(state => state.directory === created.path && state.checkout.state === 'ready')
+    const maintenance = vi.spyOn(opened.agent, 'runMaintenance')
+    const leaving = follower.next(state => state.directory === repo && state.checkout.state === 'ready')
+
+    await opened.ctx.forgePanel.removeWorktree(opened.session, false, signal)
+
+    expect(maintenance).toHaveBeenCalledOnce()
+    expect(opened.ctx.workingDirectory.get(opened.session)).toBe(repo)
+    expect((await leaving).checkout).toEqual({ state: 'ready', checkout: { root: repo, branch: 'main', linked: false, commit: COMMIT } })
+    await expect(access(created.path)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await branches(repo)).toEqual([created.branch, 'main'])
+  })
+
+  it('keeps a worktree with uncommitted changes unless forced', async () => {
+    const { repo } = await project()
+    const opened = await open(repo, {}, { worktrees: true })
+    const created = await startInWorktree(opened)
+    await writeFile(join(created.path, 'draft.txt'), 'unsaved\n')
+
+    await expect(opened.ctx.forgePanel.removeWorktree(opened.session, false, signal)).rejects.toMatchObject({ code: 'forgePanel/worktree-dirty' })
+    expect(opened.ctx.workingDirectory.get(opened.session)).toBe(created.path)
+    await access(join(created.path, 'draft.txt'))
+
+    await opened.ctx.forgePanel.removeWorktree(opened.session, true, signal)
+    expect(opened.ctx.workingDirectory.get(opened.session)).toBe(repo)
+    await expect(access(created.path)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('refuses without a created worktree or service, after the Session left it, and while its Agent has other work', async () => {
+    const { repo } = await project()
+    const opened = await open(repo, {}, { worktrees: true })
+    await expect(opened.ctx.forgePanel.removeWorktree(opened.session, false, signal)).rejects.toMatchObject({ code: 'forgePanel/no-worktree' })
+    const created = await startInWorktree(opened)
+    const release = occupy(opened)
+    await expect(opened.ctx.forgePanel.removeWorktree(opened.session, false, signal))
+      .rejects.toMatchObject({ code: 'forgePanel/session-busy', message: 'The Session is busy' })
+    await release()
+
+    await opened.ctx.forgePanel.continueInProject(opened.session, signal)
+    await expect(opened.ctx.forgePanel.removeWorktree(opened.session, false, signal)).rejects.toMatchObject({ code: 'forgePanel/remove-failed' })
+    await access(created.path)
+
+    const bare = await open(repo)
+    recordWorktree(bare.session, created)
+    await expect(bare.ctx.forgePanel.removeWorktree(bare.session, false, signal)).rejects.toMatchObject({ code: 'forgePanel/worktrees-unavailable' })
+  })
+
+  it('refuses an aborted request before it starts', async () => {
+    const { repo } = await project()
+    const opened = await open(repo, {}, { worktrees: true })
+    await expect(opened.ctx.forgePanel.removeWorktree(opened.session, false, AbortSignal.abort(new Error('closed')))).rejects.toThrow('closed')
+  })
+})
+
 describe('forgePanel worktree service changes', () => {
   it('republishes whether a worktree can be requested when the worktree service appears and leaves', async () => {
     const { repo } = await project()

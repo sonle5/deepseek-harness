@@ -1,4 +1,4 @@
-/** Machine-routable worktree creation, entry, exit, and restoration failures. @module */
+/** Machine-routable worktree creation, entry, exit, removal, and restoration failures. @module */
 
 import { HarnessError } from '@deepseek-ai/dsh-error'
 
@@ -7,6 +7,8 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
  * - `WORKTREE_INVALID_ARGUMENT` — the branch name, start revision, or restoration request violates a documented
  *   constraint; correct it and retry.
  * - `WORKTREE_ALREADY_EXISTS` — the branch or checkout path already exists; choose another name or reuse the existing checkout.
+ * - `WORKTREE_DIRTY` — the checkout to remove has tracked changes, untracked files, or a changed
+ *   `.worktreeinclude` file; commit or copy them back, or remove with `force`.
  * - `WORKTREE_LOCKED` — Git keeps the missing checkout's registration locked; unlock it before restoring.
  * - `WORKTREE_NOT_FOUND` — the pool of the checkout the Session works in holds no registered worktree of that name;
  *   create one, or list the repository's worktrees.
@@ -19,6 +21,7 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 export const WORKTREE_ERROR_CODES = [
   'WORKTREE_INVALID_ARGUMENT',
   'WORKTREE_ALREADY_EXISTS',
+  'WORKTREE_DIRTY',
   'WORKTREE_LOCKED',
   'WORKTREE_NOT_FOUND',
   'WORKTREE_NOT_ENTERED',

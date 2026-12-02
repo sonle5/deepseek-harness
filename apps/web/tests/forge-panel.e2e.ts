@@ -619,9 +619,9 @@ function textReply(text: string): unknown[] {
 async function requestReleaseWorktree(failureShot: string, followUp = false): Promise<PanelLaunch> {
   const launched = await launchPanel(failureShot, followUp ? 'follow-up' : 'normal')
   const { page } = launched
+  await page.getByRole('button', { name: '运行位置：本地', exact: true }).click({ timeout: 20_000 })
+  await page.getByRole('menuitem', { name: '新建工作树', exact: true }).click()
   const option = page.locator('[data-forge-worktree]')
-  await option.waitFor({ timeout: 20_000 })
-  await option.getByRole('checkbox', { name: '新建工作树', exact: true }).check()
   await option.getByRole('button', { name: '基于 main', exact: true }).click()
   await page.getByRole('menuitem', { name: 'release', exact: true }).click()
   await option.getByRole('button', { name: '基于 release', exact: true }).waitFor()
@@ -724,9 +724,9 @@ it.skipIf(MODE === 'record')('reads local Git with full access when the sandbox 
   // The panel lays the row out by its marks: one 28px line with the icon and the More button on the panel columns.
   // The body is the row's button, so a press at the row's edge reaches it, while the diff size stays above it.
   expect(await panelRowLayout(local)).toEqual({ marked: true, height: 28, iconCenter: 14, menuCenter: 14, startPress: 'body', trailingPress: 'trailing' })
-  // This composition registers no directory menu entries: the checkout row's menu takes no room, and its body is not a button.
+  // The forge panel registers a directory menu entry, so the checkout row has a More button on the panel column; its body is not a button.
   expect(await panelRowLayout(panel.locator('[data-forge-checkout]')))
-    .toEqual({ marked: true, height: 28, iconCenter: 14, menuCenter: null, startPress: null, trailingPress: 'trailing' })
+    .toEqual({ marked: true, height: 28, iconCenter: 14, menuCenter: 14, startPress: null, trailingPress: 'trailing' })
   await local.getByRole('button', { name: '本地变更 · 1 个文件，新增 1 行，删除 0 行', exact: true }).click()
   await page.locator('[data-forge-diff-file="README.md"]').getByText('changed', { exact: true }).waitFor()
 
@@ -864,7 +864,7 @@ it.skipIf(MODE === 'record')('starts a Session in a worktree before its first me
 
   // The Session row marks the worktree and its change request's state, and its hover card names both.
   const row = page.locator(`[data-row-key="session:${sessionId}"]`)
-  await row.getByRole('img', { name: '在自己的工作树中', exact: true }).waitFor({ timeout: 20_000 })
+  await row.getByRole('img', { name: `在自己的工作树中：${branch}`, exact: true }).waitFor({ timeout: 20_000 })
   await row.getByRole('img', { name: '变更请求状态：需要处理 · 检查失败', exact: true }).waitFor({ timeout: 20_000 })
   // A fresh page cannot retain the previous browser source's status values.
   await page.goto('about:blank')
@@ -1722,7 +1722,9 @@ it.skipIf(MODE === 'record')('keeps tall branch and changed-file menus aligned w
   await Promise.all(Array.from({ length: 45 }, (_, index) =>
     git(project, 'update-ref', `refs/heads/worktree/long-menu-regression-${index}`, 'HEAD')))
   const option = page.locator('[data-forge-worktree]')
-  await option.getByRole('checkbox', { name: '新建工作树', exact: true }).check()
+  const runLocation = page.getByRole('button', { name: '运行位置：本地', exact: true })
+  await runLocation.click()
+  await page.getByRole('menuitem', { name: '新建工作树', exact: true }).click()
   const base = option.getByRole('button', { name: '基于 main', exact: true })
   await base.click()
   const menu = page.getByRole('menu')
@@ -1736,7 +1738,9 @@ it.skipIf(MODE === 'record')('keeps tall branch and changed-file menus aligned w
   }).toBeLessThan(1)
   await page.keyboard.press('Escape')
   expect(await base.getAttribute('aria-expanded')).toBe('false')
-  await option.getByRole('checkbox', { name: '新建工作树', exact: true }).uncheck()
+  await page.getByRole('button', { name: '运行位置：新建工作树', exact: true }).click()
+  await page.getByRole('menuitem', { name: '本地', exact: true }).click()
+  await runLocation.waitFor()
 
   await git(project, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
   await git(project, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
@@ -1895,10 +1899,10 @@ it.skipIf(MODE === 'record')('keeps long branch details accessible by touch and 
   await tooltip.waitFor()
   await page.keyboard.press('Escape')
   await tooltip.waitFor({ state: 'hidden' })
-  expect(await option.getByRole('checkbox').isChecked()).toBe(false)
+  expect(await page.locator('[data-run-location="local"]').count()).toBe(1)
   expect(await page.getByRole('menu').count()).toBe(0)
   await scaffold.ctx.settings.update('locale', { preference: 'zh' })
-  await option.getByRole('checkbox', { name: '新建工作树', exact: true }).waitFor()
+  await page.getByRole('button', { name: '运行位置：本地', exact: true }).waitFor()
   const { settled } = await sendPrompt(page, scaffold)
   await settled
   expect(tripwire.pageErrors).toEqual([])

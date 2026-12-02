@@ -1295,10 +1295,7 @@ export class ForgePanelController extends TypertRemoteService {
   async restoreWorktree(session: Session, signal: AbortSignal): Promise<void> {
     signal.throwIfAborted()
     const created = this.createdWorktree(session)
-    const worktrees = this.home.get('worktrees')
-    if (worktrees === undefined) throw new RemoteError('forgePanel/worktrees-unavailable', 'No worktree service is mounted', {})
-    await this.maintain(session, async (agent, work) => {
-      const operation = AbortSignal.any([signal, work])
+    await this.maintainWorktree(session, signal, async (agent, worktrees, operation) => {
       try {
         await this.creations.restore(agent, worktrees, created, operation,
           () => { this.panels.get(session)?.restored() },
@@ -1329,6 +1326,37 @@ export class ForgePanelController extends TypertRemoteService {
     await this.maintain(session, async (agent, work) => {
       await this.home.workingDirectory.set(agent, created.repositoryRoot, AbortSignal.any([signal, work]))
     })
+  }
+
+  /**
+   * Move a Session from the worktree it created and works in to the source
+   * checkout, then delete the worktree's directory; its branch and commits
+   * remain. Without `force`, a worktree with uncommitted changes or untracked
+   * files is kept and the Session stays in it. Runs as Agent maintenance.
+   * @param session - Session that works in its created worktree.
+   * @param force - discard uncommitted changes and untracked files.
+   * @param signal - request cancellation, which aborts the removal.
+   * @throws `forgePanel/no-worktree` without a created worktree; `forgePanel/worktrees-unavailable` without a
+   * worktree service; `forgePanel/session-busy` while the Session's Agent is not loaded or has other work;
+   * `forgePanel/worktree-dirty` without `force` when the worktree has uncommitted changes;
+   * `forgePanel/remove-failed` when the Session does not work in the worktree or Git fails.
+   */
+  @Remote
+  async removeWorktree(session: Session, force: boolean, signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted()
+    this.createdWorktree(session)
+    await this.maintainWorktree(session, signal, async (agent, worktrees, operation) => {
+      try {
+        await worktrees.remove(agent, { force }, operation)
+      } catch (error) {
+        operation.throwIfAborted()
+        if (error instanceof Error && error.name === 'WorktreeError' && 'code' in error && error.code === 'WORKTREE_DIRTY') {
+          throw new RemoteError('forgePanel/worktree-dirty', messageOf(error), {}, { cause: error })
+        }
+        throw new RemoteError('forgePanel/remove-failed', messageOf(error), {}, { cause: error })
+      }
+    })
+    this.panels.get(session)?.reinspect()
   }
 
   /* oxlint-enable typescript/require-await */
@@ -1626,6 +1654,21 @@ export class ForgePanelController extends TypertRemoteService {
    * message that waits for the removed worktree, else as a task of its own,
    * which the Agent refuses while it has other work.
    */
+  /**
+   * Run `body` as Agent maintenance of `session` with the worktree service, under request cancellation and the
+   * maintenance's own signal combined.
+   * @throws `forgePanel/worktrees-unavailable` without a worktree service; {@link maintain}'s failures.
+   */
+  private async maintainWorktree(
+    session: Session,
+    signal: AbortSignal,
+    body: (agent: Agent, worktrees: Context['worktrees'], operation: AbortSignal) => Promise<void>,
+  ): Promise<void> {
+    const worktrees = this.home.get('worktrees')
+    if (worktrees === undefined) throw new RemoteError('forgePanel/worktrees-unavailable', 'No worktree service is mounted', {})
+    await this.maintain(session, async (agent, work) => { await body(agent, worktrees, AbortSignal.any([signal, work])) })
+  }
+
   private async maintain(session: Session, work: HeldWork): Promise<void> {
     const held = this.creations.within(session, work)
     if (held !== undefined) {

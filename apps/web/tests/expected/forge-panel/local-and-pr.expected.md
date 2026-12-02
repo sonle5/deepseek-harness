@@ -1,7 +1,10 @@
 - complementary "会话面板":
   - region "环境":
     - heading "环境" [level=2]
-    - text: workspace {{cwd}} feat 项目目录
+    - text: workspace {{cwd}}
+    - button "工作目录操作"
+    - text: feat 项目目录
+    - button "项目目录操作"
     - button "本地变更 · 4 个文件，新增 4 行，删除 1 行": 本地变更 · 4 个文件
     - text: +4 −1
     - button "本地变更操作"

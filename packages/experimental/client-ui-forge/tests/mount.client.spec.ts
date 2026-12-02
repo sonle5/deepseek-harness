@@ -47,6 +47,10 @@ import { WorktreeProgress, type WorktreeProgressInjected } from '../src/client/W
 import { WorktreeSettings } from '../src/client/WorktreeSettings.tsx'
 import type { WorktreeSettingsInjected, WorktreeSettings as WorktreeSettingsFields } from '../src/client/worktree-settings-form.ts'
 import { WorktreeToggle, type WorktreeToggleInjected } from '../src/client/WorktreeToggle.tsx'
+import { RemoveWorktreeConfirmation, type RemoveWorktreeConfirmationInjected } from '../src/client/RemoveWorktreeConfirmation.tsx'
+import { RunLocationPicker, type RunLocationPickerInjected } from '../src/client/RunLocationPicker.tsx'
+import { WorktreeHeader } from '../src/client/WorktreeHeader.tsx'
+import type { MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { WorktreeCleanup } from '@deepseek-ai/dsh-experimental-worktree/types'
 import type {
   ForgeBaseBranches, ForgeChangeRequestDiff, ForgeChangeRequestStatesFrame, ForgeExtensionState, ForgeLensFrame,
@@ -54,7 +58,7 @@ import type {
   ForgeCommitRange, ForgeLocalCommits, ForgeLocalDiff, ForgeLocalScope, ForgePanelState, ForgeReviewChangeRequest, ForgeReviewCountFrame,
   ForgeReviewFrame, ForgeWorktreeBases,
 } from '../src/types.ts'
-import { entry, listState, ready, snapshot, unserved } from './client-fixtures.client.ts'
+import { created, entry, listState, ready, snapshot, unserved } from './client-fixtures.client.ts'
 import { description, reviewed } from './review-fixtures.client.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
@@ -104,6 +108,8 @@ const REFUSED = {
   started: { ok: false, error: new RemoteError('forgePanel/session-started', 'started', {}) },
   unavailable: { ok: false, error: new RemoteError('forgePanel/worktrees-unavailable', 'unavailable', {}) },
   busy: { ok: false, error: new RemoteError('forgePanel/session-busy', 'busy', {}) },
+  dirty: { ok: false, error: new RemoteError('forgePanel/worktree-dirty', 'dirty', {}) },
+  removeFailed: { ok: false, error: new RemoteError('forgePanel/remove-failed', 'locked', {}) },
   restore: { ok: false, error: new RemoteError('forgePanel/restore-failed', 'fatal: \'/work/repo-dsh\' already exists', {}) },
   failed: { ok: false, error: new RemoteError('gateway/bad-request', 'failed', {}) },
   exists: { ok: false, error: new RemoteError('forgePanel/branch-exists', 'taken', {}) },
@@ -141,6 +147,14 @@ function isWorktreeFace(value: Record<string, unknown>): value is Record<string,
   return typeof value.request === 'function' && typeof value.bases === 'function'
 }
 
+function isRunLocationFace(value: Record<string, unknown>): value is Record<string, unknown> & RunLocationPickerInjected {
+  return typeof value.request === 'function' && typeof value.cancel === 'function'
+}
+
+function isRemovalFace(value: Record<string, unknown>): value is Record<string, unknown> & RemoveWorktreeConfirmationInjected {
+  return typeof value.remove === 'function' && typeof value.close === 'function'
+}
+
 function isProgressFace(value: Record<string, unknown>): value is Record<string, unknown> & WorktreeProgressInjected {
   return typeof value.stop === 'function' && typeof value.retry === 'function' && typeof value.withdraw === 'function'
     && typeof value.restore === 'function' && typeof value.leave === 'function'
@@ -175,6 +189,9 @@ async function settle(): Promise<void> {
 function opened(openState = 'open', openError: Error | null = null) {
   return { session: { getSnapshot: () => ({ openState, openError }) } }
 }
+
+/** The part of a listed Session the removal menu reads. */
+interface ListedWorktree { readonly projectionValues?: { readonly forgeWorktree?: ReturnType<typeof created> | null } }
 
 async function base() {
   const ctx = new Context()
@@ -235,6 +252,7 @@ async function base() {
     retryWorktree: vi.fn(async (_sessionId: SessionId, _fetch: boolean): Promise<RemoteResult<void>> => OK),
     restoreWorktree: vi.fn(async (_sessionId: SessionId): Promise<RemoteResult<void>> => OK),
     continueInProject: vi.fn(async (_sessionId: SessionId): Promise<RemoteResult<void>> => OK),
+    removeWorktree: vi.fn(async (_sessionId: SessionId, _force: boolean): Promise<RemoteResult<void>> => OK),
     worktreeBases: vi.fn(async (_sessionId: SessionId, _query: string, _signal?: AbortSignal): Read<ForgeWorktreeBases> =>
       ({ ok: true, value: BASES })),
     localDiff: vi.fn(async (_sessionId: SessionId, _scope: ForgeLocalScope, _signal?: AbortSignal): Read<ForgeLocalDiff> =>
@@ -316,8 +334,17 @@ async function base() {
     // A reference to a retained Session whose opening has settled; only its identity, readiness, open state, and release are supplied.
     retain: vi.fn((sessionId: SessionId, _options: { readonly source: string; readonly signal?: AbortSignal }) =>
       ({ sessionId, ready: Promise.resolve(opened()), release: vi.fn() })),
+    // Only the listed worktree of each Session is read.
+    list: { getSnapshot: vi.fn(() => ({ byId: {} as Record<string, ListedWorktree> })) },
   }
   ctx.provide('sessions', sessions)
+  const menus: MenuContribution<'directory'>[] = []
+  const withdrawMenu = vi.fn()
+  const contextMenus = { register: vi.fn((contribution: MenuContribution<'directory'>) => {
+    menus.push(contribution)
+    return withdrawMenu
+  }) }
+  ctx.provide('contextMenus', contextMenus as never)
   const worktreeForm = stubConfigForm<WorktreeSettingsFields>()
   ctx.provide('configForms', { get: (name: string) => { expect(name).toBe(WORKTREE_NS); return worktreeForm.scope } } as never)
   ctx.provide('sidebarRight', sidebarRight)
@@ -345,6 +372,8 @@ async function base() {
       'conversation.session.panel.environment.row': { kind: 'list', scope: 'session' },
       'conversation.session.panel.indicator': { kind: 'list', scope: 'session', inline: true },
       'conversation.hero.options': { kind: 'list', scope: 'session' },
+      'conversation.hero.runLocation': { kind: 'single', scope: 'session' },
+      'contextMenu.icon': { kind: 'keyed', scope: 'root', inline: true },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
       'conversation.input.left': { kind: 'list', scope: 'session' },
       'shell.overlay': { kind: 'list', scope: 'root' },
@@ -357,7 +386,8 @@ async function base() {
     },
   } as never, () => null)
   return {
-    ctx, remote, unmount, streams, stateStreams, extensionStreams, countStreams, forgePanel, sidebarRightTabs, unregisterTab, sidebarRight,
+    ctx, remote, unmount, menus, withdrawMenu, streams, stateStreams, extensionStreams, countStreams, forgePanel, sidebarRightTabs,
+    unregisterTab, sidebarRight,
     sessions, scopes, worktreeForm, remoteAccess, workspaces, uiWorkspace,
   }
 }
@@ -379,6 +409,9 @@ async function fixture() {
   const worktreeInject = entry('conversation.hero.options', WorktreeToggle)?.inject
   const progressInject = entry('conversation.input.dock', WorktreeProgress)?.inject
   const toastInject = entry('shell.overlay', ActionToast)?.inject
+  const runLocationInject = entry('conversation.hero.runLocation', RunLocationPicker)?.inject
+  const removalInject = entry('shell.overlay', RemoveWorktreeConfirmation)?.inject
+  assert(runLocationInject !== undefined && removalInject !== undefined)
   const rowInject = entry('sidebar.session.row.trailing', SessionRowForge)?.inject
   const hoverInject = entry('sidebar.session.row.hover', SessionHoverForge)?.inject
   assert(sectionInject !== undefined && actionsInject !== undefined && checkoutInject !== undefined && localInject !== undefined)
@@ -426,6 +459,16 @@ async function fixture() {
     assert(isWorktreeFace(value))
     return value
   }
+  const runLocation = (sessionId: SessionId): RunLocationPickerInjected => {
+    const value = runLocationInject(sessionId as never)
+    assert(isRunLocationFace(value))
+    return value
+  }
+  const removal = (): RemoveWorktreeConfirmationInjected => {
+    const value = removalInject(undefined as never)
+    assert(isRemovalFace(value))
+    return value
+  }
   const progress = (sessionId: SessionId): WorktreeProgressInjected => {
     const value = progressInject(sessionId as never)
     assert(isProgressFace(value))
@@ -443,7 +486,7 @@ async function fixture() {
     return value
   }
   return {
-    ...b, dispose, entry, section, actions, checkout, local, connection, attention, changes, worktree, progress,
+    ...b, dispose, entry, section, actions, checkout, local, connection, attention, changes, worktree, runLocation, removal, progress,
     toast, notice, list,
   }
 }
@@ -484,10 +527,16 @@ describe('mountForgePanel registration', () => {
     expect(f.entry('sidebar.right.pane.tab', ChangesTab)).toMatchObject({ options: { key: CHANGES_ID }, locale: NS })
     expect(f.entry('sidebar.right.pane.tab', ChangesTab)?.store).toBeDefined()
     expect(f.entry('sidebar.right.pane.tab.title', ChangesTabTitle)).toMatchObject({ options: { key: CHANGES_ID }, locale: NS })
-    // The Session panel replaces the header button, and the branch is named in the panel and the Session list.
+    // The Session panel replaces the header button; the header names only the worktree branch.
     expect(f.ctx.slots.entries('conversation.session.header.utilities')).toEqual([])
-    expect(f.ctx.slots.entries('conversation.session.header.actions')).toEqual([])
+    expect(f.ctx.slots.entries('conversation.session.header.actions').map(registration => registration.component)).toEqual([WorktreeHeader])
+    expect(f.entry('conversation.session.header.actions', WorktreeHeader))
+      .toMatchObject({ options: { id: 'forge-panel.worktree', order: -5 }, locale: NS })
     expect(f.entry('conversation.hero.options', WorktreeToggle)).toMatchObject({ options: { id: 'forge-panel.worktree' }, locale: NS })
+    expect(f.entry('conversation.hero.runLocation', RunLocationPicker)).toMatchObject({ locale: NS })
+    expect(f.entry('shell.overlay', RemoveWorktreeConfirmation)).toMatchObject({ options: { id: 'forge-panel.remove-worktree' }, locale: NS })
+    expect(f.ctx.slots.entries('contextMenu.icon').map(registration => registration.options.key)).toEqual(['forge-panel.remove-worktree'])
+    expect(f.menus.map(menu => [menu.id, menu.target, menu.order])).toEqual([['forge-panel.remove-worktree', 'directory', 200]])
     expect(f.entry('conversation.input.dock', WorktreeProgress)).toMatchObject({ options: { id: 'forge-panel.worktree', order: 5 }, locale: NS })
     expect(f.ctx.slots.entries('conversation.input.left')).toEqual([])
     expect(f.entry('shell.overlay', ActionToast)).toMatchObject({ options: { id: 'forge-panel.toast' }, locale: NS })
@@ -513,6 +562,8 @@ describe('mountForgePanel registration', () => {
     expect(f.stateStreams[0]?.disposed).toHaveBeenCalled()
     expect(f.stateStreams[0]?.signal.aborted).toBe(true)
     expect(f.unregisterTab).toHaveBeenCalled()
+    expect(f.withdrawMenu).toHaveBeenCalledOnce()
+    expect(f.ctx.slots.entries('contextMenu.icon')).toEqual([])
     expect(f.unmount).toHaveBeenCalledOnce()
     for (const [slot, component] of [
       ['conversation.session.panel.section', ChangeRequestsSection],
@@ -524,6 +575,9 @@ describe('mountForgePanel registration', () => {
       ['sidebar.right.pane.tab', ChangesTab],
       ['sidebar.right.pane.tab.title', ChangesTabTitle],
       ['conversation.hero.options', WorktreeToggle],
+      ['conversation.hero.runLocation', RunLocationPicker],
+      ['conversation.session.header.actions', WorktreeHeader],
+      ['shell.overlay', RemoveWorktreeConfirmation],
       ['conversation.input.dock', WorktreeProgress],
       ['shell.overlay', ActionToast],
       ['sidebar.session.row.trailing', SessionRowForge],
@@ -1067,8 +1121,8 @@ describe('mountForgePanel worktree actions', () => {
     const f = await fixture()
     const option = f.worktree(S1)
     expect(await option.request('refs/heads/release', 'fix/x')).toBe('accepted')
-    expect(await option.request(null, null)).toBe('accepted')
-    expect(await option.cancel()).toBe(true)
+    expect(await f.runLocation(S1).request(null)).toBe(true)
+    expect(await f.runLocation(S1).cancel()).toBe(true)
     expect(f.forgePanel.requestWorktree.mock.calls).toEqual([[S1, 'refs/heads/release', 'fix/x'], [S1, null, null]])
     expect(f.forgePanel.cancelWorktree).toHaveBeenCalledWith(S1)
     expect(f.notice()).toBeNull()
@@ -1086,8 +1140,11 @@ describe('mountForgePanel worktree actions', () => {
     expect(await option.request('refs/heads/main', null)).toBe('failed')
     expect(f.notice()).toMatchObject({ key, tone: 'failure', seq: 1 })
     f.forgePanel.cancelWorktree.mockResolvedValueOnce(refusal)
-    expect(await option.cancel()).toBe(false)
+    expect(await f.runLocation(S1).cancel()).toBe(false)
     expect(f.notice()).toMatchObject({ key, tone: 'failure', seq: 2 })
+    f.forgePanel.requestWorktree.mockResolvedValueOnce(refusal)
+    expect(await f.runLocation(S1).request('refs/heads/main')).toBe(false)
+    expect(f.notice()).toMatchObject({ key, tone: 'failure', seq: 3 })
     await f.dispose()
   })
 
@@ -1109,6 +1166,46 @@ describe('mountForgePanel worktree actions', () => {
     const signal = new AbortController().signal
     expect(await f.worktree(S1).bases('rel', signal)).toEqual({ ok: true, value: BASES })
     expect(f.forgePanel.worktreeBases).toHaveBeenCalledWith(S1, 'rel', signal)
+    await f.dispose()
+  })
+})
+
+describe('mountForgePanel worktree removal', () => {
+  const target = { sessionId: S1, path: '/work/repo-dsh' }
+  function menu(f: Awaited<ReturnType<typeof fixture>>) {
+    const contribution = f.menus[0]
+    assert(contribution !== undefined)
+    return contribution.resolve(target, new AbortController().signal)
+  }
+
+  it('offers Remove worktree only on the directory of the worktree the Session works in', async () => {
+    const f = await fixture()
+    expect(await menu(f)).toEqual([])
+    f.sessions.list.getSnapshot.mockReturnValue({ byId: { [S1]: { projectionValues: { forgeWorktree: created({ path: '/work/other' }) } } } })
+    expect(await menu(f)).toEqual([])
+    f.sessions.list.getSnapshot.mockReturnValue({ byId: { [S1]: { projectionValues: { forgeWorktree: created() } } } })
+    const [action] = await menu(f)
+    expect(action).toMatchObject({ id: 'remove', label: en['menu.removeWorktree'], danger: true, icon: { key: 'forge-panel.remove-worktree' } })
+    expect(f.removal().hooks.removal.getSnapshot()).toBeNull()
+    await action?.run?.()
+    expect(f.removal().hooks.removal.getSnapshot()).toEqual({ sessionId: S1, branch: 'dsh/0a1b2c3d', path: '/work/repo-dsh' })
+    f.removal().close(S2)
+    expect(f.removal().hooks.removal.getSnapshot()).not.toBeNull()
+    f.removal().close(S1)
+    expect(f.removal().hooks.removal.getSnapshot()).toBeNull()
+    await f.dispose()
+  })
+
+  it('removes through the Remote, confirms it, and returns a dirty worktree or a failure to the dialog', async () => {
+    const f = await fixture()
+    expect(await f.removal().remove(S1, false)).toBe('removed')
+    expect(f.forgePanel.removeWorktree).toHaveBeenCalledWith(S1, false)
+    expect(f.notice()).toMatchObject({ key: 'toast.worktreeRemoved', tone: 'success' })
+    f.forgePanel.removeWorktree.mockResolvedValueOnce(REFUSED.dirty)
+    expect(await f.removal().remove(S1, false)).toBe('dirty')
+    f.forgePanel.removeWorktree.mockResolvedValueOnce(REFUSED.removeFailed)
+    expect(await f.removal().remove(S1, true)).toEqual({ failed: 'locked' })
+    expect(f.forgePanel.removeWorktree).toHaveBeenLastCalledWith(S1, true)
     await f.dispose()
   })
 })

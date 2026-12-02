@@ -21,14 +21,24 @@ type Carrier = typeof globalThis & { dshDesktop?: { protocolVersion: number; tur
 
 afterEach(() => { delete (globalThis as Carrier).dshDesktop })
 
-function bridge() {
+function bridge(initiallyBlocked = false) {
   let opened: ((sessionId: SessionId) => void) | undefined
+  let blockedListener: ((blocked: boolean) => void) | undefined
   const api = {
     notify: vi.fn(() => Promise.resolve(true)),
     setBadge: vi.fn(() => Promise.resolve()),
     onOpen: vi.fn((listener: (sessionId: SessionId) => void) => { opened = listener; return () => { opened = undefined } }),
+    blocked: vi.fn(() => Promise.resolve(initiallyBlocked)),
+    onBlockedChange: vi.fn((listener: (blocked: boolean) => void) => {
+      blockedListener = listener
+      return () => { blockedListener = undefined }
+    }),
+    openSettings: vi.fn(() => Promise.resolve(true)),
   } satisfies DesktopTurnAttention
-  return { api, click: (sessionId: SessionId) => { opened?.(sessionId) }, listening: () => opened !== undefined }
+  return {
+    api, click: (sessionId: SessionId) => { opened?.(sessionId) }, listening: () => opened !== undefined,
+    setBlocked: (blocked: boolean) => { blockedListener?.(blocked) }, blockedListening: () => blockedListener !== undefined,
+  }
 }
 
 async function mount(enabled: boolean | undefined = true) {
@@ -111,6 +121,47 @@ it('registers the General switch, which writes the Host field', async () => {
   const injected = resolve()
   await injected.setEnabled(false)
   expect(f.form.set).toHaveBeenCalledWith('enabled', false)
+  injected.openSystemSettings()
+  expect(native.api.openSettings).toHaveBeenCalledOnce()
+})
+
+it('mirrors the blocked state, letting a change that arrives before the initial read win', async () => {
+  const native = bridge(true)
+  ;(globalThis as Carrier).dshDesktop = { protocolVersion: 1, turnAttention: native.api }
+  const f = await mount()
+  const entry = f.ctx.slots.entries('settings.general.item')[0]!
+  const blocked = (entry.inject as (() => SettingsRowInjected) & NonNullable<typeof entry.inject>)().hooks.notificationsBlocked
+  await vi.waitFor(() => { expect(blocked.getSnapshot()).toBe(true) })
+  native.setBlocked(false)
+  expect(blocked.getSnapshot()).toBe(false)
+  await f.fiber.dispose()
+  expect(native.blockedListening()).toBe(false)
+
+  let resolveRead!: (value: boolean) => void
+  const late = bridge()
+  late.api.blocked.mockReturnValueOnce(new Promise<boolean>((resolve) => { resolveRead = resolve }))
+  ;(globalThis as Carrier).dshDesktop = { protocolVersion: 1, turnAttention: late.api }
+  const g = await mount()
+  const lateEntry = g.ctx.slots.entries('settings.general.item')[0]!
+  const lateBlocked = (lateEntry.inject as (() => SettingsRowInjected) & NonNullable<typeof lateEntry.inject>)().hooks.notificationsBlocked
+  late.setBlocked(true)
+  resolveRead(false)
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(lateBlocked.getSnapshot()).toBe(true)
+})
+
+it('logs a failed blocked-state read or settings request', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const native = bridge()
+  native.api.blocked.mockRejectedValueOnce(new Error('ipc'))
+  native.api.openSettings.mockRejectedValueOnce(new Error('ipc'))
+  ;(globalThis as Carrier).dshDesktop = { protocolVersion: 1, turnAttention: native.api }
+  const f = await mount()
+  const entry = f.ctx.slots.entries('settings.general.item')[0]!
+  ;(entry.inject as (() => SettingsRowInjected) & NonNullable<typeof entry.inject>)().openSystemSettings()
+  await vi.waitFor(() => { expect(error).toHaveBeenCalledTimes(2) })
+  error.mockRestore()
 })
 
 it('registers nothing outside Desktop or with another bridge version', async () => {

@@ -26,7 +26,7 @@ The Web profile loads the plugin; it registers nothing unless the page runs in D
 
 Triggers come from `ctx.uiSession.sessionStatus`. A completion is a Host reading record whose `completion.turn` grows after the Host reading baseline arrives; an error end notifies as a failure. Completions present at that baseline, including those that ended during a reconnection, do not notify. An approval request notifies once per pending request key, including one already waiting when the page loads. Other pending interactions, such as questions and plan reviews, neither notify nor count toward the badge. The notification body is the Session title, or a localized generic sentence for an untitled Session.
 
-The Desktop shell owns the native side: it shows a notification only while the main window is not focused, keeps at most one per Session, uses shell-localized titles in the eight shipped languages, and on click restores, shows and focuses the window before sending the Session to the page, which opens it with `ctx.uiWorkspace.openSession`. See [Desktop](../../../apps/desktop/README.md).
+The Desktop shell owns the native side: it shows a notification only while the main window is not focused, keeps at most one per Session, uses shell-localized titles in the eight shipped languages, and on click restores, shows and focuses the window before sending the Session to the page, which opens it with `ctx.uiWorkspace.openSession`. When the system refuses a notification, the shell reports a blocked state; while the switch is on, the row then shows a hint and a button that opens the system notification settings, until a notification is shown again. See [Desktop](../../../apps/desktop/README.md).
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation
@@ -52,6 +52,7 @@ None; this plugin neither constructs nor sends model requests.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Triggers need an open application page: a hidden Desktop window keeps its page running, but a quit application shows nothing. Turns that end while the page reconnects become part of the new baseline and do not notify.
+- The blocked hint appears only after the system refuses a notification, so a user who denied permission sees it after the first trigger, not on opening Settings. Linux reports no refusal.
 - The badge needs operating-system support. macOS shows the Dock badge; Linux shows it only in launchers that read the Unity badge; Windows shows no count.
 
 <a id="dev-note"></a>

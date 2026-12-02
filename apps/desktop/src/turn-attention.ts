@@ -1,5 +1,5 @@
 /** System notifications and the application badge for Sessions that need the user while the window is in the background. */
-import { app, type BrowserWindow, Notification } from 'electron'
+import { app, type BrowserWindow, Notification, shell } from 'electron'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TurnAttentionKind, TurnAttentionNotice } from '@deepseek-ai/dsh-client-ui-turn-notifications/types'
 import type { DesktopLocale } from './locale.ts'
@@ -7,20 +7,38 @@ import type { DesktopLocale } from './locale.ts'
 /** Window operations the attention owner needs; the main window satisfies it. */
 export type TurnAttentionWindow = Pick<BrowserWindow, 'isDestroyed' | 'isFocused' | 'isMinimized' | 'restore' | 'show' | 'focus'>
 
+/** System notification settings pages; other platforms report no blocked state and have no page to open. */
+const NOTIFICATION_SETTINGS_URLS: Partial<Record<NodeJS.Platform, string>> = {
+  darwin: 'x-apple.systempreferences:com.apple.preference.notifications',
+  win32: 'ms-settings:notifications',
+}
+
+/** Inputs of {@link DesktopTurnAttention}. */
+export interface DesktopTurnAttentionOptions {
+  /** Current shell copy, read when each notification is built. */
+  readonly locale: () => DesktopLocale
+  /** Current main window, or undefined while none exists. */
+  readonly window: () => TurnAttentionWindow | undefined
+  /** Delivers the clicked Session to the application page after the window is focused. */
+  readonly open: (sessionId: SessionId) => void
+  /** Delivers each change of {@link DesktopTurnAttention.blocked} to the application page. */
+  readonly blockedChanged: (blocked: boolean) => void
+  /** Build platform; selects the notification settings page. */
+  readonly platform: NodeJS.Platform
+}
+
 /** Shows at most one notification per Session and releases each once clicked, replaced or cleared. */
 export class DesktopTurnAttention {
   private readonly notifications = new Map<SessionId, Notification>()
+  private blockedBySystem = false
 
-  /**
-   * @param locale - Current shell copy, read when each notification is built.
-   * @param window - Current main window, or undefined while none exists.
-   * @param open - Delivers the clicked Session to the application page after the window is focused.
-   */
-  constructor(
-    private readonly locale: () => DesktopLocale,
-    private readonly window: () => TurnAttentionWindow | undefined,
-    private readonly open: (sessionId: SessionId) => void,
-  ) {}
+  /** @param options - copy, window, click and blocked-state delivery, and platform. */
+  constructor(private readonly options: DesktopTurnAttentionOptions) {}
+
+  /** Whether the system refused the latest notification, such as after the user denied permission; a later shown notification clears it. */
+  get blocked(): boolean {
+    return this.blockedBySystem
+  }
 
   /**
    * Show a system notification unless the main window is focused; a later notice for the same Session replaces it.
@@ -28,28 +46,34 @@ export class DesktopTurnAttention {
    * @returns whether a notification was shown.
    */
   notify(notice: TurnAttentionNotice): boolean {
-    const window = this.window()
+    const window = this.options.window()
     if (window === undefined || window.isDestroyed() || window.isFocused()) return false
     try {
       if (!Notification.isSupported()) return false
       this.release(notice.sessionId)
-      const messages = this.locale().messages
+      const locale = this.options.locale()
+      const messages = locale.messages
       const notification = new Notification({
         title: { completed: messages.turnCompleted, failed: messages.turnFailed, approval: messages.turnApproval }[notice.kind],
-        body: notice.title === '' ? genericBody(this.locale(), notice.kind) : notice.title,
+        body: notice.title === '' ? genericBody(locale, notice.kind) : notice.title,
       })
       this.notifications.set(notice.sessionId, notification)
       // A replaced or released notification loses these listeners, so each one acts only for the current notification.
-      notification.on('failed', () => { this.forget(notice.sessionId, notification) })
+      notification.on('show', () => { this.setBlocked(false) })
+      notification.on('failed', (_event, error) => {
+        this.forget(notice.sessionId, notification)
+        if (!this.blockedBySystem) console.warn('desktop notifications: the system refused a notification', error)
+        this.setBlocked(true)
+      })
       notification.on('close', () => { this.forget(notice.sessionId, notification) })
       notification.once('click', () => {
         this.forget(notice.sessionId, notification)
-        const target = this.window()
+        const target = this.options.window()
         if (target === undefined || target.isDestroyed()) return
         if (target.isMinimized()) target.restore()
         target.show()
         target.focus()
-        this.open(notice.sessionId)
+        this.options.open(notice.sessionId)
       })
       notification.show()
       return true
@@ -68,6 +92,22 @@ export class DesktopTurnAttention {
     catch (error) { console.warn('desktop notifications: badge unavailable', error) }
   }
 
+  /**
+   * Open the system notification settings page.
+   * @returns whether the platform has such a page and the system accepted the request.
+   */
+  async openSettings(): Promise<boolean> {
+    const url = NOTIFICATION_SETTINGS_URLS[this.options.platform]
+    if (url === undefined) return false
+    try {
+      await shell.openExternal(url)
+      return true
+    } catch (error) {
+      console.warn('desktop notifications: could not open notification settings', error)
+      return false
+    }
+  }
+
   /** Close shown notifications and clear the badge. */
   dispose(): void {
     for (const sessionId of [...this.notifications.keys()]) this.release(sessionId)
@@ -81,6 +121,12 @@ export class DesktopTurnAttention {
     notification.removeAllListeners()
     try { notification.close() }
     catch (error) { console.warn('desktop notifications: could not close notification', error) }
+  }
+
+  private setBlocked(blocked: boolean): void {
+    if (this.blockedBySystem === blocked) return
+    this.blockedBySystem = blocked
+    this.options.blockedChanged(blocked)
   }
 
   private forget(sessionId: SessionId, notification: Notification): void {

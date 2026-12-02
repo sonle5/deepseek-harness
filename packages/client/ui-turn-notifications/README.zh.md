@@ -26,7 +26,7 @@ Web profile 加载该插件；只有页面运行在提供协议版本 1 的 `dsh
 
 触发来自 `ctx.uiSession.sessionStatus`。Host 阅读记录基线到达后，`completion.turn` 增长即为一次完成；以错误结束的按失败通知。基线中已有的完成，包括重连期间结束的完成，不会通知。审批请求按每个待处理请求键通知一次，包括页面加载时已在等待的请求。问题、计划审阅等其他待处理交互既不通知也不计入角标。通知正文为 Session 标题；未命名的 Session 使用本地化的通用句子。
 
-Desktop 外壳负责原生部分：仅在主窗口未聚焦时显示通知，每个 Session 最多保留一条，标题使用外壳在八种语言中的本地化文案；点击时先恢复、显示并聚焦窗口，再把 Session 发给页面，由页面通过 `ctx.uiWorkspace.openSession` 打开。见 [Desktop](../../../apps/desktop/README.zh.md)。
+Desktop 外壳负责原生部分：仅在主窗口未聚焦时显示通知，每个 Session 最多保留一条，标题使用外壳在八种语言中的本地化文案；点击时先恢复、显示并聚焦窗口，再把 Session 发给页面，由页面通过 `ctx.uiWorkspace.openSession` 打开。系统拒绝通知时，外壳报告屏蔽状态；开关开启时，该行显示提示和打开系统通知设置的按钮，直到再次显示通知。见 [Desktop](../../../apps/desktop/README.zh.md)。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -52,6 +52,7 @@ Desktop 外壳负责原生部分：仅在主窗口未聚焦时显示通知，每
 <a id="known-limitations-and-deferred-work"></a>
 
 - 触发需要应用页面处于打开状态：隐藏的 Desktop 窗口会保持页面运行，但已退出的应用不会显示任何通知。页面重连期间结束的任务成为新基线的一部分，不会通知。
+- 屏蔽提示只在系统拒绝一次通知后出现，因此拒绝过权限的用户在第一次触发后才看到它，打开设置时不会立即看到。Linux 不报告拒绝。
 - 角标依赖操作系统支持。macOS 显示 Dock 角标；Linux 只在读取 Unity 角标的启动器中显示；Windows 不显示数量。
 
 <a id="dev-note"></a>

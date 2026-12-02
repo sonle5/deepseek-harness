@@ -13,15 +13,15 @@ const native = await vi.hoisted(async () => {
     close = vi.fn()
     constructor(readonly options: unknown) { super(); notices.push(this) }
   }
-  return { notices, Notice, app: { setBadgeCount: vi.fn(() => true) } }
+  return { notices, Notice, app: { setBadgeCount: vi.fn(() => true) }, shell: { openExternal: vi.fn(async () => {}) } }
 })
-vi.mock('electron', () => ({ Notification: native.Notice, app: native.app }))
+vi.mock('electron', () => ({ Notification: native.Notice, app: native.app, shell: native.shell }))
 afterEach(() => { native.notices.length = 0; vi.clearAllMocks(); native.Notice.isSupported.mockReturnValue(true) })
 
 const sessionA = brandString<SessionId>('session-a')
 const sessionB = brandString<SessionId>('session-b')
 
-function setup(locale = 'en') {
+function setup(locale = 'en', platform: NodeJS.Platform = 'darwin') {
   const calls: string[] = []
   const state = { focused: false, minimized: false, destroyed: false }
   const window = {
@@ -34,8 +34,11 @@ function setup(locale = 'en') {
   } satisfies TurnAttentionWindow
   let current: TurnAttentionWindow | undefined = window
   const open = vi.fn((sessionId: SessionId) => { calls.push(`open:${sessionId}`) })
-  const attention = new DesktopTurnAttention(() => resolveDesktopLocale(locale), () => current, open)
-  return { attention, window, state, open, calls, drop: () => { current = undefined } }
+  const blockedChanged = vi.fn()
+  const attention = new DesktopTurnAttention({
+    locale: () => resolveDesktopLocale(locale), window: () => current, open, blockedChanged, platform,
+  })
+  return { attention, window, state, open, calls, blockedChanged, drop: () => { current = undefined } }
 }
 
 it('notifies each kind with localized copy, using the Session title as the body', () => {
@@ -93,11 +96,12 @@ it('replaces an earlier notification of the same Session and ignores its later c
 })
 
 it('forgets closed or failed notifications and skips a click after the window is gone', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   const f = setup()
   f.attention.notify({ kind: 'completed', sessionId: sessionA, title: 'a' })
   f.attention.notify({ kind: 'completed', sessionId: sessionB, title: 'b' })
   native.notices[0]!.emit('close')
-  native.notices[1]!.emit('failed')
+  native.notices[1]!.emit('failed', {}, 'denied')
   f.attention.dispose()
   expect(native.notices.map(notice => notice.close.mock.calls.length)).toEqual([0, 0])
   f.attention.notify({ kind: 'completed', sessionId: sessionA, title: 'a' })
@@ -121,6 +125,40 @@ it('sets the badge, clears it on dispose and contains native failures', () => {
   native.Notice.isSupported.mockImplementationOnce(() => { throw new Error('no service') })
   expect(f.attention.notify({ kind: 'completed', sessionId: sessionA, title: 'a' })).toBe(false)
   expect(warn).toHaveBeenCalledTimes(3)
+  warn.mockRestore()
+})
+
+it('reports a system refusal once, as a blocked state that a later shown notification clears', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const f = setup()
+  expect(f.attention.blocked).toBe(false)
+  f.attention.notify({ kind: 'completed', sessionId: sessionA, title: 'a' })
+  f.attention.notify({ kind: 'failed', sessionId: sessionB, title: 'b' })
+  native.notices[0]!.emit('failed', {}, 'UNErrorDomain error 1')
+  native.notices[1]!.emit('failed', {}, 'UNErrorDomain error 1')
+  expect(f.attention.blocked).toBe(true)
+  expect(f.blockedChanged.mock.calls).toEqual([[true]])
+  expect(warn).toHaveBeenCalledExactlyOnceWith('desktop notifications: the system refused a notification', 'UNErrorDomain error 1')
+  f.attention.notify({ kind: 'completed', sessionId: sessionA, title: 'a' })
+  native.notices[2]!.emit('show', {})
+  native.notices[2]!.emit('show', {})
+  expect(f.attention.blocked).toBe(false)
+  expect(f.blockedChanged.mock.calls).toEqual([[true], [false]])
+  warn.mockRestore()
+})
+
+it('opens the notification settings page of macOS and Windows only', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  expect(await setup('en', 'darwin').attention.openSettings()).toBe(true)
+  expect(await setup('en', 'win32').attention.openSettings()).toBe(true)
+  expect(native.shell.openExternal.mock.calls).toEqual([
+    ['x-apple.systempreferences:com.apple.preference.notifications'], ['ms-settings:notifications'],
+  ])
+  expect(await setup('en', 'linux').attention.openSettings()).toBe(false)
+  expect(native.shell.openExternal).toHaveBeenCalledTimes(2)
+  native.shell.openExternal.mockRejectedValueOnce(new Error('no handler'))
+  expect(await setup('en', 'darwin').attention.openSettings()).toBe(false)
+  expect(warn).toHaveBeenCalledOnce()
   warn.mockRestore()
 })
 

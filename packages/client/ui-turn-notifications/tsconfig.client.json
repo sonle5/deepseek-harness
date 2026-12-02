@@ -15,6 +15,7 @@
     { "path": "../../settings/settings" },
     { "path": "../config" },
     { "path": "../locale/tsconfig.client.json" },
+    { "path": "../store" },
     { "path": "../ui-primitives" },
     { "path": "../ui-renderer" },
     { "path": "../ui-session" },

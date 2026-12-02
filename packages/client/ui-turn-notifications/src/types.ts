@@ -32,6 +32,22 @@ export interface DesktopTurnAttention {
    * @returns unsubscribe.
    */
   onOpen(this: void, listener: (sessionId: SessionId) => void): () => void
+  /**
+   * Read whether the system refused the latest notification, such as after the user denied permission.
+   * @returns the current blocked state; a later shown notification clears it.
+   */
+  blocked(this: void): Promise<boolean>
+  /**
+   * Observe changes of the blocked state.
+   * @param listener - receives each new blocked state.
+   * @returns unsubscribe.
+   */
+  onBlockedChange(this: void, listener: (blocked: boolean) => void): () => void
+  /**
+   * Open the system notification settings page.
+   * @returns whether the platform has such a page and the system accepted the request.
+   */
+  openSettings(this: void): Promise<boolean>
 }
 
 /** Host preferences the Settings row edits; the browser receives them through its synced Config. */

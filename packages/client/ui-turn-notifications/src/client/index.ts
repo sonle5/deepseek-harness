@@ -3,6 +3,7 @@
  * the application icon, and the Settings → General switch. Without the Desktop bridge the plugin registers nothing.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -40,15 +41,38 @@ export function apply(ctx: Context, config: SyncedConfig<TurnNotificationsConfig
   const status = ctx.uiSession.sessionStatus
   ctx.effect(() => followStatus(ctx, bridge, status, config), 'turn-notifications: Session status')
   ctx.effect(() => bridge.onOpen((sessionId) => { ctx.uiWorkspace.openSession(sessionId) }), 'turn-notifications: open on click')
+  const blocked = createSnapshotStore(false)
+  ctx.effect(() => followBlocked(bridge, (value) => { blocked.set(value) }), 'turn-notifications: blocked state')
   const form = ctx.configForms.get<NotificationSettings>(SETTINGS_NAMESPACE)
   ctx.effect(() => ctx.configForms.whileServed([SETTINGS_NAMESPACE], () => ctx.slots.inject('settings.general.item', () =>
     ctx.slots.register({
       name: 'settings.general.item', id: 'turn-notifications', order: 18, locale: 'turnNotifications',
       inject: (): SettingsRowInjected => ({
-        hooks: { notificationSettings: form },
+        hooks: { notificationSettings: form, notificationsBlocked: blocked },
         setEnabled: enabled => form.set('enabled', enabled),
+        openSystemSettings: () => {
+          void bridge.openSettings().catch((error: unknown) => {
+            console.error('[turn-notifications] could not open notification settings', error)
+          })
+        },
       }),
     }, SettingsRow))), 'turn-notifications: settings row')
+}
+
+/**
+ * Mirror the shell's blocked state: subscribe first, then read it, so a change between the two is not lost.
+ * @returns stops following.
+ */
+function followBlocked(bridge: DesktopTurnAttention, publish: (blocked: boolean) => void): () => void {
+  let changed = false
+  const stop = bridge.onBlockedChange((value) => {
+    changed = true
+    publish(value)
+  })
+  void bridge.blocked().then((value) => { if (!changed) publish(value) }, (error: unknown) => {
+    console.error('[turn-notifications] could not read the notification blocked state', error)
+  })
+  return stop
 }
 
 /**

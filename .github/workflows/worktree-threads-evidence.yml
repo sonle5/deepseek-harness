@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS arm64 runners were unavailable for the after job; before was captured on arm64 in run 46669148901.
-        label: [after]
+        # Both labels build on the same Intel runner so Before and After share window, theme and plugin state.
+        label: [before, after]
     runs-on: macos-15-intel
     timeout-minutes: 150
     steps:
@@ -25,7 +25,14 @@ jobs:
         run: cp -R .github/worktree-threads-evidence "$RUNNER_TEMP/scripts"
       - name: Select source
         run: |
-          if [ "${{ matrix.label }}" = before ]; then git checkout --detach 296bf3a9d1e67e110e89df45cdabf31e3322c8cf; else git checkout --detach HEAD^; fi
+          if [ "${{ matrix.label }}" = before ]; then
+            git fetch --no-tags origin pull/154/head
+            base=$(git merge-base origin/pull/154/head 58e8dede64336ef0b6978ca4ce9c1f84de9b1c1e)
+            git checkout --detach "$base"
+          else
+            git fetch --no-tags origin pull/154/head
+            git checkout --detach origin/pull/154/head
+          fi
           git log --oneline -1
           mkdir -p "$RUNNER_TEMP/evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/evidence/source-sha.txt"

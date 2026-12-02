@@ -1,6 +1,7 @@
 /**
- * Service Definition for the approval capability seam, covering requests, cancellation, audit, and per-session policy. Missing
- * answerers fail closed; grants apply only to the requested action.
+ * Service Definition for the approval capability seam, covering requests, cancellation, audit, per-session policy, and
+ * Session grants. Missing answerers fail closed; a grant applies to the requested action, or to every request with the same
+ * grant key in its Session.
  * @module @deepseek-ai/dsh-user-approval
  */
 
@@ -48,13 +49,13 @@ declare module '@deepseek-ai/dsh-session/types' {
 
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalRequestId } from './types.ts'
-import type { ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
+import type { ApprovalAnswer, ApprovalOutcome, ApprovalRequestEvent } from './types.ts'
 
 export { ApprovalRequestId } from './types.ts'
-export type { ApprovalOutcome } from './types.ts'
+export type { ApprovalAnswer, ApprovalOutcome } from './types.ts'
 
-/** Every {@link ApprovalOutcome}, for runtime normalization of answerer returns. */
-const OUTCOMES: readonly ApprovalOutcome[] = ['allowed-once', 'rejected', 'cancelled', 'unavailable']
+/** Every {@link ApprovalAnswer}, for runtime normalization of answerer returns. */
+const ANSWERS: readonly ApprovalAnswer[] = ['allowed-once', 'allowed-session', 'rejected', 'cancelled', 'unavailable']
 
 /**
  * A session's approval policy — what happens to an {@link ApprovalService}
@@ -85,20 +86,27 @@ interface ApprovalState {
   policy: ApprovalPolicy | null
   // Mirrors AgentRegistry's turn enclosure without requiring an agent registry.
   turnOpen: boolean
+  /** Session grant keys in first-grant order; one entry per key the user allowed for the Session. */
+  grants: string[]
 }
 
 const approvalStateDefinition = {
   key: 'approvalState',
-  stateVersion: 1,
+  stateVersion: 2,
   stateSchema: zod.object({
     policy: zod.enum(['ask', 'never']).nullable(),
     turnOpen: zod.boolean(),
+    grants: zod.array(zod.string()),
   }),
-  init: (): ApprovalState => ({ policy: null, turnOpen: false }),
+  init: (): ApprovalState => ({ policy: null, turnOpen: false, grants: [] }),
   apply(state: ApprovalState, event: SessionEvent): ApprovalState {
     switch (event.type) {
       case 'approval/policy':
         return state.policy === event.data.policy ? state : { ...state, policy: event.data.policy }
+      case 'approval/decided': {
+        const grant = event.data.grant
+        return grant === undefined || state.grants.includes(grant) ? state : { ...state, grants: [...state.grants, grant] }
+      }
       case 'turn/start':
         return state.turnOpen ? state : { ...state, turnOpen: true }
       case 'turn/end':
@@ -142,6 +150,13 @@ export interface ApprovalRequest extends ApprovalRequestEvent {
   readonly callId?: ToolCallId
   /** The asker's human-readable explanation of WHY it is asking. */
   readonly reason?: string
+  /**
+   * Identity of the action a Session grant covers. With a key, a request
+   * whose key the Session already granted is allowed without asking, and an
+   * answerer may return `allowed-session` to grant it. Without one, every
+   * request asks and is allowed at most once.
+   */
+  readonly grantKey?: string
   /**
    * Aborting withdraws the question: the request settles `'cancelled'`
    * immediately and a late answer from a still-pending answerer is discarded.
@@ -230,13 +245,17 @@ export class ApprovalService extends Service {
    * appending anything. The answerer phase always produces an outcome: an
    * aborted signal yields `'cancelled'`, a missing or throwing answerer yields
    * `'unavailable'` (fail closed), and a rogue non-vocabulary return value is
-   * normalized to `'unavailable'`. A failure that prevents either audit append
+   * normalized to `'unavailable'`. Under the `ask` policy, a `grantKey` the
+   * Session already granted resolves `'allowed-once'` without dispatching an
+   * answerer. An answerer's `'allowed-session'` resolves `'allowed-once'` and,
+   * when the request has a `grantKey`, grants that key for the rest of the
+   * Session. Both record the key as `grant` on `approval/decided`. A failure that prevents either audit append
    * from committing still rejects because returning an unlogged decision would
    * violate the pair. Session contains post-commit observer failures, so an
    * authoritative append cannot reject the request or suppress its matching
    * audit event.
    * @param req - the pending decision (agent, tool identity, reason, signal).
-   * @returns the closed outcome; `'allowed-once'` is the only grant.
+   * @returns the closed outcome; `'allowed-once'` is the only grant to the asker.
    * @throws when no turn is open or either audit event fails before the session
    *   append commit point.
    */
@@ -256,8 +275,10 @@ export class ApprovalService extends Service {
       ...req.callId !== undefined ? { callId: req.callId } : {},
       ...req.reason !== undefined ? { reason: req.reason } : {},
     })
-    const outcome = await this.decide(req, session)
-    session.append('approval/decided', { id, outcome })
+    const answer = await this.decide(req, session)
+    const outcome: ApprovalOutcome = answer === 'allowed-session' ? 'allowed-once' : answer
+    const grant = answer === 'allowed-session' ? req.grantKey : undefined
+    session.append('approval/decided', { id, outcome, ...grant !== undefined ? { grant } : {} })
     return outcome
   }
 
@@ -286,12 +307,13 @@ export class ApprovalService extends Service {
   }
 
   /**
-   * Dispatch the waterfall, contained and raced against the request signal.
+   * Apply policy and Session grants, then dispatch the waterfall, contained and
+   * raced against the request signal.
    * @param req - the borrowed public request.
-   * @param session - the request agent's session used for policy lookup.
-   * @returns the normalized closed outcome.
+   * @param session - the request agent's session used for policy and grant lookup.
+   * @returns the normalized answer; `'allowed-session'` for a granted key.
    */
-  private async decide(req: ApprovalRequest, session: Session): Promise<ApprovalOutcome> {
+  private async decide(req: ApprovalRequest, session: Session): Promise<ApprovalAnswer> {
     const signal = req.signal
     if (signal?.aborted) return 'cancelled'
     // The 'never' policy is decided HERE, before any dispatch: a listener
@@ -300,25 +322,26 @@ export class ApprovalService extends Service {
     // documented promise that 'never' rejects deterministically regardless
     // of registration order — only the service's own request path can.
     if (this.effectivePolicy(session) === 'never') return 'rejected'
+    if (req.grantKey !== undefined && this.approvalStateOf(session).grants.includes(req.grantKey)) return 'allowed-session'
     // Enter the promise chain BEFORE dispatching: a listener that throws
     // SYNCHRONOUSLY (before its first await) must land in the same rejection
     // path as an async one — `Promise.resolve(call())` would let it escape
     // the containment into the caller.
-    const answer: Promise<ApprovalOutcome> = Promise.resolve().then(
+    const answer: Promise<ApprovalAnswer> = Promise.resolve().then(
       () => this.ctx.waterfall(
         scopeTarget(req.agent, req.agent), 'approval/request', req,
-        () => Promise.resolve<ApprovalOutcome>('unavailable'),
+        () => Promise.resolve<ApprovalAnswer>('unavailable'),
       ),
     ).then(
       // Normalize a rogue (non-vocabulary) answerer return to the fail-closed
       // outcome instead of leaking it into callers' closed-union switches.
-      outcome => OUTCOMES.includes(outcome) ? outcome : 'unavailable',
+      (outcome): ApprovalAnswer => ANSWERS.includes(outcome) ? outcome : 'unavailable',
       // A throwing answerer must fail the QUESTION closed, not the caller's
       // tool call open — the seam contains its callbacks.
       () => 'unavailable',
     )
     if (signal === undefined) return answer
-    return await new Promise<ApprovalOutcome>((resolve) => {
+    return await new Promise<ApprovalAnswer>((resolve) => {
       const onAbort = () => {
         signal.removeEventListener('abort', onAbort)
         resolve('cancelled')

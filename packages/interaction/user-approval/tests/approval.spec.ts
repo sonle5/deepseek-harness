@@ -9,7 +9,7 @@ import SessionStore, { Session, type SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ApprovalService, { ApprovalOutcome, ApprovalRequest, setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
+import ApprovalService, { ApprovalAnswer, ApprovalOutcome, ApprovalRequest, setApprovalPolicy } from '@deepseek-ai/dsh-user-approval'
 
 // Keep the Agent structural while exercising committed events on a real managed Session.
 function fakeAgent(ctx: Context, seed: Array<{ type: 'turn/start' | 'turn/end' | 'user/message' }> = [{ type: 'turn/start' }, { type: 'user/message' }]): { agent: Agent; appended: Array<{ type: string; data: Record<string, unknown> }> } {
@@ -349,6 +349,73 @@ describe('ApprovalService.request', () => {
 
     await fiber.dispose()
     await expect(ctx.approval.request(requestOf(agent))).resolves.toBe('unavailable')
+  })
+})
+
+describe('Session grants', () => {
+  it('allows later requests with a granted key without asking, and still asks for other keys and Sessions', async () => {
+    const ctx = await mounted()
+    const { agent, appended } = fakeAgent(ctx)
+    const answerer = vi.fn(() => Promise.resolve<ApprovalAnswer>('allowed-session'))
+    ctx.on('approval/request', answerer)
+
+    await expect(ctx.approval.request(requestOf(agent, { grantKey: 'write:read-only->workspace-write' }))).resolves.toBe('allowed-once')
+    await expect(ctx.approval.request(requestOf(agent, { grantKey: 'write:read-only->workspace-write' }))).resolves.toBe('allowed-once')
+    expect(answerer).toHaveBeenCalledOnce()
+    expect(appended.filter(event => event.type === 'approval/decided').map(event => event.data)).toEqual([
+      expect.objectContaining({ outcome: 'allowed-once', grant: 'write:read-only->workspace-write' }),
+      expect.objectContaining({ outcome: 'allowed-once', grant: 'write:read-only->workspace-write' }),
+    ])
+
+    answerer.mockResolvedValue('rejected')
+    await expect(ctx.approval.request(requestOf(agent, { grantKey: 'write:read-only->danger-full-access' }))).resolves.toBe('rejected')
+    await expect(ctx.approval.request(requestOf(agent))).resolves.toBe('rejected')
+    await expect(ctx.approval.request(requestOf(fakeAgent(ctx).agent, { grantKey: 'write:read-only->workspace-write' }))).resolves.toBe('rejected')
+    expect(answerer).toHaveBeenCalledTimes(4)
+  })
+
+  it('treats allowed-session without a grant key as a one-time grant', async () => {
+    const ctx = await mounted()
+    const { agent, appended } = fakeAgent(ctx)
+    const answerer = vi.fn(() => Promise.resolve<ApprovalAnswer>('allowed-session'))
+    ctx.on('approval/request', answerer)
+
+    await expect(ctx.approval.request(requestOf(agent))).resolves.toBe('allowed-once')
+    await expect(ctx.approval.request(requestOf(agent))).resolves.toBe('allowed-once')
+    expect(answerer).toHaveBeenCalledTimes(2)
+    expect(appended.filter(event => event.type === 'approval/decided').map(event => event.data['grant'])).toEqual([undefined, undefined])
+  })
+
+  it('does not grant the Session from a one-time answer', async () => {
+    const ctx = await mounted()
+    const { agent } = fakeAgent(ctx)
+    const answerer = vi.fn(() => Promise.resolve<ApprovalAnswer>('allowed-once'))
+    ctx.on('approval/request', answerer)
+
+    await ctx.approval.request(requestOf(agent, { grantKey: 'k' }))
+    await ctx.approval.request(requestOf(agent, { grantKey: 'k' }))
+    expect(answerer).toHaveBeenCalledTimes(2)
+  })
+
+  it('lets the never policy reject a granted key', async () => {
+    const ctx = await mounted()
+    const { agent } = fakeAgent(ctx)
+    ctx.on('approval/request', () => Promise.resolve<ApprovalAnswer>('allowed-session'))
+    await ctx.approval.request(requestOf(agent, { grantKey: 'k' }))
+
+    setApprovalPolicy(agent.session, 'never')
+    await expect(ctx.approval.request(requestOf(agent, { grantKey: 'k' }))).resolves.toBe('rejected')
+    setApprovalPolicy(agent.session, 'ask')
+    await expect(ctx.approval.request(requestOf(agent, { grantKey: 'k' }))).resolves.toBe('allowed-once')
+  })
+
+  it('cancels an aborted request even when its key is granted', async () => {
+    const ctx = await mounted()
+    const { agent } = fakeAgent(ctx)
+    ctx.on('approval/request', () => Promise.resolve<ApprovalAnswer>('allowed-session'))
+    await ctx.approval.request(requestOf(agent, { grantKey: 'k' }))
+
+    await expect(ctx.approval.request(requestOf(agent, { grantKey: 'k', signal: AbortSignal.abort() }))).resolves.toBe('cancelled')
   })
 })
 

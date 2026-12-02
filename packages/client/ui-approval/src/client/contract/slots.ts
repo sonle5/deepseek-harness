@@ -68,12 +68,14 @@ export interface ApprovalPresentationRequest {
   readonly reason?: string
   /** Localized presentation copy; the audit reason remains unchanged. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  /** Session grant identity; present only when the asker permits an answer for the rest of the Session. */
+  readonly grantKey?: string
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
 }
 
 /** Decisions this interactive Client presentation can return. */
-export type ApprovalDecision = 'allowed-once' | 'rejected'
+export type ApprovalDecision = 'allowed-once' | 'allowed-session' | 'rejected'
 
 let nextApprovalKey = 0
 
@@ -94,6 +96,8 @@ export class PendingApproval {
   readonly reason: string | undefined
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
+  /** Whether the asker permits allowing this request for the rest of the Session. */
+  readonly sessionGrant: boolean
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -116,6 +120,7 @@ export class PendingApproval {
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
+    this.sessionGrant = request.grantKey !== undefined
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve
@@ -219,6 +224,8 @@ export interface ApprovalCardInput {
   callId?: ToolCallId
   /** Caller-specific scope label; ordinary approvals use Allow once. */
   allowLabel?: string
+  /** Label of the {@link ApprovalCardInput.onAlways} action; defaults to Always allow. */
+  alwaysLabel?: string
   /** Whether the caller still accepts an answer. */
   canAnswer: () => boolean
   /** Grant this request with the caller's stated scope. */

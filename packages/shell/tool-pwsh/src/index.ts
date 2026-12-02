@@ -283,6 +283,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   const approvePwshEscalation = (
     mode: string,
     justification: string,
+    args: PwshToolArgs,
     exec: ToolExecution,
     standingPolicy: SandboxExecutionPolicy | undefined,
   ): Promise<SandboxMode> => {
@@ -295,6 +296,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         callId: exec.callId,
         toolName: 'pwsh',
         signal: exec.signal,
+        grantArguments: args,
       },
     )
   }
@@ -549,7 +551,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         // Description is display metadata; workdir defaults to the caller's session.
         const standingPolicy = resolveSandboxPolicy(exec)
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
-          ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)
+          ? await approvePwshEscalation(args.sandbox_permissions, args.justification, args, exec, standingPolicy)
           : undefined
         const policy = approvedMode === undefined
           ? standingPolicy

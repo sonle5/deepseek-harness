@@ -31,6 +31,14 @@ export function ApprovalRequestId(id: string): ApprovalRequestId {
  */
 export type ApprovalOutcome = 'allowed-once' | 'rejected' | 'cancelled' | 'unavailable'
 
+/**
+ * Answerer decisions: every {@link ApprovalOutcome}, plus `allowed-session`,
+ * which allows this request and grants its `grantKey` for the rest of the
+ * Session. The service reports `allowed-session` to the asker as
+ * `allowed-once`; without a `grantKey` it allows only this request.
+ */
+export type ApprovalAnswer = ApprovalOutcome | 'allowed-session'
+
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
     /**
@@ -55,6 +63,13 @@ declare module '@deepseek-ai/dsh-session/types' {
     'approval/decided': {
       id: ApprovalRequestId
       outcome: ApprovalOutcome
+      /**
+       * Session grant that allowed this request, with outcome `allowed-once`:
+       * the answerer allowed the request for the rest of the Session, or an
+       * earlier decision did. Later requests with this `grantKey` in the
+       * same Session are allowed without asking.
+       */
+      grant?: string
     }
   }
 }
@@ -71,6 +86,11 @@ export interface ApprovalRequestEvent {
   readonly reason?: string
   /** Localized presentation only; never persisted in approval audit events. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  /**
+   * Identity of the action a Session grant covers. Present only when the asker
+   * permits `allowed-session`; equal keys must name the same action.
+   */
+  readonly grantKey?: string
   /** Cancellation lifetime of the pending request. */
   readonly signal?: AbortSignal
 }
@@ -87,7 +107,7 @@ declare module '@deepseek-ai/cordis' {
     'approval/request'(
       this: Scoped<Agent>,
       req: ApprovalRequestEvent,
-      next: () => Promise<ApprovalOutcome>,
-    ): Promise<ApprovalOutcome>
+      next: () => Promise<ApprovalAnswer>,
+    ): Promise<ApprovalAnswer>
   }
 }

@@ -162,6 +162,7 @@
 
 .actionRow {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 14px 16px;
@@ -196,4 +197,3 @@
 }
 
 .withSubject .body { text-align: left; }
-.withSubject .actionRow { flex-wrap: wrap; }

@@ -310,9 +310,23 @@ describe('approval Remote Event consumer', () => {
     await pending.answer('rejected')
 
     await expect(result).resolves.toBe('rejected')
-    expect(pending).toMatchObject({ toolName: 'read' })
+    expect(pending).toMatchObject({ toolName: 'read', sessionGrant: false })
     expect(pending.callId).toBeUndefined()
     expect(pending.reason).toBeUndefined()
+    await scope.fiber.dispose()
+  })
+
+  it('returns a conversation grant for a request that offers one', async () => {
+    const bench = await setupPlugin()
+    const scope = createScope(bench.ctx, id('s1'))
+    await scope.fiber.await()
+    const result = bench.listener.call(scope.ctx, { toolName: 'write', grantKey: 'write:read-only->workspace-write' }, () => Promise.resolve('unavailable'))
+    const pending = bench.pending.getSnapshot()[0]!
+    expect(pending.sessionGrant).toBe(true)
+
+    await pending.answer('allowed-session')
+
+    await expect(result).resolves.toBe('allowed-session')
     await scope.fiber.dispose()
   })
 
@@ -335,6 +349,7 @@ function panelProps(
     reject: 'Reject',
     allowOnce: 'Allow once',
     allowAlways: 'Always allow',
+    allowSession: 'Allow for this conversation',
   }
   return {
     matched: pending,
@@ -381,6 +396,28 @@ describe('ApprovalPanel', () => {
     expect(document.querySelector('[data-approval-key] [data-state="ongoing"]')).not.toBeNull()
     expect(document.querySelector('[data-approval-key]')?.getAttribute('aria-busy')).toBe('true')
 
+    await expect(pending.result).resolves.toBe('allowed-once')
+  })
+
+  it('offers Allow for this conversation only when the request permits it', async () => {
+    const once = new PendingApproval(id('s1'), { toolName: 'bash' })
+    const view = render(<ApprovalPanel {...panelProps(once)} />)
+    expect(screen.queryByRole('button', { name: 'Allow for this conversation' })).toBeNull()
+    view.unmount()
+
+    const pending = new PendingApproval(id('s1'), { toolName: 'write', grantKey: 'k' })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    expect(screen.getAllByRole('button').map(button => button.textContent)).toEqual(['Reject', 'Allow once', 'Allow for this conversation'])
+    fireEvent.click(screen.getByRole('button', { name: 'Allow for this conversation' }))
+    await expect(pending.result).resolves.toBe('allowed-session')
+  })
+
+  it('keeps Enter on Allow once when a conversation grant is offered', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'write', grantKey: 'k' })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    const group = screen.getByRole('group', { name: 'Approval details' })
+    group.focus()
+    fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
     await expect(pending.result).resolves.toBe('allowed-once')
   })
 

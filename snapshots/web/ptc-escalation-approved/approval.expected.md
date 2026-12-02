@@ -2,3 +2,4 @@
 - group "Approval details": "Allow this operation with workspace-write permissions: Create the file requested by the user"
 - button "Reject"
 - button "Allow once"
+- button "Allow for this conversation"

@@ -122,7 +122,7 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
         }
       } finally { root.style.textAlign = before }
     })
-    expect(defaults).toEqual({ alignment: 'center', wrapping: 'nowrap' })
+    expect(defaults).toEqual({ alignment: 'center', wrapping: 'wrap' })
 
     if (MODE !== 'record') {
       const snapshot = await captureStableAria(page, '[data-approval-key]', scaffold.workspaceCwd)
@@ -149,7 +149,8 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
             viewport: window.innerHeight,
           }
         })
-        expect(geometry.buttons).toBe(2)
+        // Reject, Allow once, and Allow for this conversation.
+        expect(geometry.buttons).toBe(3)
         expect(geometry.scrolls).toBe(true)
         // The panel and composer share one cap; allow sub-pixel layout variance.
         expect(Math.abs(geometry.capped - composerCap)).toBeLessThan(1)
@@ -157,6 +158,20 @@ describe.each(MODE === 'record' ? ['button'] as const : ['button', 'keyboard'] a
         expect(geometry.actionsBottom).toBeLessThanOrEqual(geometry.viewport)
         expect(geometry.actionsBottom).toBeLessThanOrEqual(geometry.cardBottom)
       }
+      // At phone width the actions wrap onto rows instead of breaking labels:
+      // every label renders on one line and every button stays inside the card.
+      await page.setViewportSize({ width: 390, height: 1000 })
+      const narrow = await panel.evaluate((root) => {
+        const card = root.querySelector<HTMLElement>('[data-approval-scroll]')!.parentElement!.getBoundingClientRect()
+        return [...root.querySelectorAll<HTMLElement>('button')].map((button) => {
+          const rect = button.getBoundingClientRect()
+          const text = document.createRange()
+          text.selectNodeContents(button)
+          const lines = new Set([...text.getClientRects()].filter(line => line.width > 0).map(line => Math.round(line.top))).size
+          return { label: button.textContent, lines, contained: rect.left >= card.left && rect.right <= card.right }
+        })
+      })
+      expect(narrow).toEqual(['Reject', 'Allow once', 'Allow for this conversation'].map(label => ({ label, lines: 1, contained: true })))
       await page.setViewportSize(original)
     }
 

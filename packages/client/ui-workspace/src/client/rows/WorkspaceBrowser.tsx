@@ -1,7 +1,7 @@
 /**
  * The workspace/session browsing region filling the sidebar shell's
  * `sidebar.workspaces` hole: section header (title + view options + add
- * workspace), search, the grouped tree or flat list, and the workspace
+ * workspace), the Pinned and Recents sections, search, the grouped tree or flat list, and the workspace
  * dialogs. Wide state renders the full browser; rail state renders the two
  * region icons (search / add workspace) as 36px controls on the shell's shared
  * rail entry path, each requesting expansion through the owner share. Adding
@@ -35,11 +35,11 @@ import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import { CustomSectionBlock, SectionDialog, type SectionDropProps, type SectionView } from './CustomSections.tsx'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
-  deriveFlat, deriveGroups, deriveRecents, deriveSearchResults, orderByCreation, orderByRecency, sessionSearchIndex, owningGroupKey,
-  owningParentFolder,
-  pinCurrentBlank, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
+  deriveFlat, deriveGroups, derivePinned, deriveRecents, deriveSearchResults, orderByCreation, orderByRecency, orderPinned,
+  pinnedSectionIds, sessionSearchIndex, owningGroupKey, owningParentFolder, pinCurrentBlank, reconcileManualOrder,
+  sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
-import { ProjectRowItem, RecentSessionItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
+import { ProjectRowItem, RecentSessionItem, SearchResultItem, SessionNodeItem, type RowDragProps } from './Rows.tsx'
 import { FLAT_SESSION_ORDER_KEY, type CustomSection, type SessionGroupBy } from '../stores.ts'
 import { WorkspacePickFlow } from '../WorkspacePicker.tsx'
 import css from './WorkspaceBrowser.module.css'
@@ -210,13 +210,14 @@ function ViewOptionsMenu({ groupBy, orderBy, archivedFilter, onGroupPick, onOrde
   )
 }
 
+/** Drag account of the Pinned section, whose order the view store keeps apart from the Session order accounts. */
+const PINNED_ACCOUNT_KEY = '__pinned__'
+
 /** In-flight root-row drag: source identity plus the current insert marker. */
 interface DragState {
-  /** Workspace id, or {@link UNGROUPED_KEY} for the browser-local loose-session account. */
+  /** Workspace id, {@link UNGROUPED_KEY}, {@link FLAT_SESSION_ORDER_KEY}, or {@link PINNED_ACCOUNT_KEY}. */
   accountKey: string
   sessionId: SessionNode['id']
-  /** Source row was pinned at drag start; drop targets share the pinned block. */
-  pinned: boolean
   /** Row the marker sits on and which half (insert above/below it). */
   over: { id: SessionNode['id']; half: 'before' | 'after' } | null
 }
@@ -231,11 +232,9 @@ function sessionDragOrder(
   const source = rows.find(row => row.id === drag.sessionId)
   const target = rows.find(row => row.id === over.id)
   if (source === undefined || target === undefined || source.blank
-    || source.pinned !== drag.pinned || target.pinned !== drag.pinned
     || source.id === target.id || !order.includes(source.id)) return
-  const section = rows.filter(row => row.pinned === drag.pinned)
-  const sourceIndex = section.findIndex(row => row.id === source.id)
-  const withoutSource = section.filter(row => row.id !== source.id)
+  const sourceIndex = rows.findIndex(row => row.id === source.id)
+  const withoutSource = rows.filter(row => row.id !== source.id)
   const insertAt = withoutSource.findIndex(row => row.id === target.id) + (over.half === 'after' ? 1 : 0)
   if (insertAt === sourceIndex) return
   const next = order.filter(id => id !== source.id)
@@ -359,6 +358,76 @@ function renderSections({
   })
 }
 
+/** The Session shown in the main view, unless a main panel covers it. */
+function mainViewSessionId(list: SessionListState, panelActive: boolean): SessionId | undefined {
+  return panelActive
+    ? undefined
+    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
+}
+
+/** Drag state of one top-level Session list and the drag props of its own rows. */
+interface ListRowDrag {
+  drag: DragState | null
+  setDrag: (drag: DragState | null) => void
+  /** Set once the in-flight drag has been committed or handed to another drop target. */
+  dropCommitted: { current: boolean }
+  rowDrag: (node: SessionNode) => RowDragProps
+}
+
+/**
+ * Drag state of one top-level Session list: its rows reorder only among
+ * themselves and the drop commits once, on drop or on an unclaimed drag end.
+ * @param accountKey - order account the list's rows belong to.
+ * @param order - the account's complete saved order.
+ * @param rows - the visible rows in display order.
+ * @param saveOrder - persist the reordered account.
+ * @param onStart - also run when one of the list's rows starts a drag.
+ * @returns the drag state, shared with other drag sources of the same list, and row drag props.
+ */
+function useListRowDrag(
+  accountKey: string,
+  order: readonly SessionId[],
+  rows: readonly SessionNode[],
+  saveOrder: (order: readonly SessionId[]) => void,
+  onStart?: () => void,
+): ListRowDrag {
+  const [drag, setDrag] = useState<DragState | null>(null)
+  const dropCommitted = useRef(false)
+  useNativeDragAcceptance(drag !== null)
+  const commitDrag = (activeDrag: DragState, over: NonNullable<DragState['over']>): void => {
+    if (dropCommitted.current) return
+    dropCommitted.current = true
+    setDrag(null)
+    const nextOrder = sessionDragOrder(order, rows, activeDrag, over)
+    if (nextOrder !== undefined) saveOrder(nextOrder)
+  }
+  const rowDrag = (node: SessionNode): RowDragProps => {
+    // A blank row keeps its place first, so a drop on it inserts after it.
+    const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' => node.blank ? 'after' : half
+    return {
+      start: () => {
+        dropCommitted.current = false
+        onStart?.()
+        setDrag({ accountKey, sessionId: node.id, over: null })
+      },
+      active: drag?.accountKey === accountKey,
+      marker: drag?.accountKey === accountKey && drag.over?.id === node.id ? drag.over.half : null,
+      hover: (half) => {
+        setDrag(current => current === null ? current : { ...current, over: { id: node.id, half: normalizeHalf(half) } })
+      },
+      drop: (half) => {
+        if (drag !== null) commitDrag(drag, { id: node.id, half: normalizeHalf(half) })
+      },
+      end: (claimed) => {
+        if (!claimed && drag?.over !== null && drag?.over !== undefined) commitDrag(drag, drag.over)
+        else setDrag(null)
+        dropCommitted.current = false
+      },
+    }
+  }
+  return { drag, setDrag, dropCommitted, rowDrag }
+}
+
 /** In-flight Workspace-row drag: source identity plus the current marker. */
 interface WorkspaceDragState {
   workspaceId: WorkspaceId
@@ -451,9 +520,7 @@ function SessionTree({
 }: SessionTreeProps) {
   const panelActive = usePanelInfo(info => info.activePanelId !== null)
   const statuses = useSessionStatus(s => s)
-  const current = panelActive
-    ? undefined
-    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
+  const current = mainViewSessionId(list, panelActive)
   const revealGroup = revealSessionId === undefined || !workspaceReady
     ? undefined
     : owningGroupKey(workspaces, revealSessionId)
@@ -469,7 +536,9 @@ function SessionTree({
   const [sectionOver, setSectionOver] = useState<string | null>(null)
   const nativeDragActive = drag !== null || workspaceDrag !== null
   useNativeDragAcceptance(nativeDragActive)
+  // A pinned current Session shows in the Pinned section, so its group stays as the user left it.
   const currentGroup = current === undefined || !workspaceReady
+    || (rowState.pinnedSessionIds.includes(current) && !rowState.archivedSessionIds.includes(current))
     ? undefined
     : owningGroupKey(workspaces, current)
   useEffect(() => {
@@ -712,19 +781,17 @@ function SessionTree({
           </div>
         )}
         {sessions.map((node) => {
-        // Session drag never leaves its browser-local account, and pinned
-        // rows reorder only within their leading pinned block.
+        // Session drag never leaves its browser-local account.
           const sameGroupDrag = drag !== null && drag.accountKey === group.key
-          const compatibleTarget = sameGroupDrag && drag.pinned === node.pinned
           const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' =>
             node.blank ? 'after' : half
           const dragProps = {
             start: () => {
               sessionDropCommitted.current = false
               setSectionOver(null)
-              setDrag({ accountKey: group.key, sessionId: node.id, pinned: node.pinned, over: null })
+              setDrag({ accountKey: group.key, sessionId: node.id, over: null })
             },
-            active: compatibleTarget,
+            active: sameGroupDrag,
             marker: sameGroupDrag && drag.over?.id === node.id ? drag.over.half : null,
             hover: (half: 'before' | 'after') => {
             /* v8 ignore next -- narrowing guard: Rows gates hover on `active`, which is false while the drag state is null. */
@@ -810,7 +877,7 @@ function SessionTree({
     },
     startDrag: (sectionId, node) => {
       sessionDropCommitted.current = false
-      setDrag({ accountKey: `section:${sectionId}`, sessionId: node.id, pinned: node.pinned, over: null })
+      setDrag({ accountKey: `section:${sectionId}`, sessionId: node.id, over: null })
     },
     endDrag: () => {
       setDrag(null)
@@ -845,29 +912,58 @@ function SessionTree({
   )
 }
 
+/** Row props a single-account list passes through to its rows unchanged. */
+type ListRowProps = Pick<
+  SessionTreeProps,
+  | 'open' | 'onSessionRenameRequest' | 'revealSessionId' | 'onSessionRevealed' | 'renderSlot' | 'renderFactorySlot'
+  | 'useContextMenu' | 'useContextMenuTarget' | 'useSessionAccess' | 'home'
+>
+
+/** Top-level Session rows of one single-account list, each draggable within it. */
+function DraggableSessionRows({
+  rows, rowDrag, currentId, open, onSessionRenameRequest, revealSessionId, onSessionRevealed,
+  renderSlot, renderFactorySlot, useContextMenu, useContextMenuTarget, useSessionAccess, home, t,
+}: ListRowProps & Pick<SessionTreeProps, 't'> & {
+  rows: readonly SessionNode[]
+  rowDrag: (node: SessionNode) => RowDragProps
+  currentId: SessionId | undefined
+}) {
+  const now = Date.now()
+  return rows.map(node => (
+    <SessionNodeItem
+      key={node.id}
+      node={node}
+      currentId={currentId}
+      now={now}
+      onOpen={open}
+      onRenameRequest={onSessionRenameRequest}
+      renderSlot={renderSlot}
+      renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
+      useContextMenuTarget={useContextMenuTarget}
+      onReveal={node.id === revealSessionId
+        ? () => { onSessionRevealed(node.id) }
+        : undefined}
+      useSessionAccess={useSessionAccess}
+      drag={rowDrag(node)}
+      home={home}
+      t={t}
+    />
+  ))
+}
+
 /** The flat "In one list" body: every session is one draggable top-level row. */
 function FlatList({
-  list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, useSessionAccess, open, onSessionRenameRequest,
-  usePanelInfo, setSessionOrder, workspaceReady, animationResetKey,
-  revealSessionId, onSessionRevealed, renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu, home, t,
-  sections, hiddenSessionIds, moveToSection,
-}: Pick<
+  list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, usePanelInfo, setSessionOrder, workspaceReady,
+  animationResetKey, t, sections, hiddenSessionIds, moveToSection, ...rowProps
+}: ListRowProps & Pick<
   SessionTreeProps,
   | 'useSessionStatus'
-  | 'useSessionAccess'
-  | 'open'
-  | 'onSessionRenameRequest'
-  | 'renderSlot'
-  | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
   | 'usePanelInfo'
   | 'setSessionOrder'
   | 'workspaceReady'
   | 'animationResetKey'
-  | 'revealSessionId'
-  | 'onSessionRevealed'
   | 'rowState'
   | 'onLeaveArchivedOnly'
-  | 'home'
   | 't'
   | 'sections'
   | 'hiddenSessionIds'
@@ -886,21 +982,11 @@ function FlatList({
     () => sections.map(section => deriveFlat(list, section.sessionIds, rowState, statuses)),
     [list, sections, rowState, statuses],
   )
-  const [drag, setDrag] = useState<DragState | null>(null)
   const [sectionOver, setSectionOver] = useState<string | null>(null)
-  const dropCommitted = useRef(false)
-  useNativeDragAcceptance(drag !== null)
-  const currentId = panelActive
-    ? undefined
-    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
-  const commitDrag = (activeDrag: DragState, over: NonNullable<DragState['over']>): void => {
-    if (dropCommitted.current) return
-    dropCommitted.current = true
-    setDrag(null)
-    const nextOrder = sessionDragOrder(sessionIds, rows, activeDrag, over)
-    if (nextOrder !== undefined) setSessionOrder(FLAT_SESSION_ORDER_KEY, nextOrder)
-  }
-  const now = Date.now()
+  const { drag, setDrag, dropCommitted, rowDrag } = useListRowDrag(FLAT_SESSION_ORDER_KEY, sessionIds, rows, (order) => {
+    setSessionOrder(FLAT_SESSION_ORDER_KEY, order)
+  }, () => { setSectionOver(null) })
+  const currentId = mainViewSessionId(list, panelActive)
   const rowKeys: string[] = []
   const sectionBlocks = renderSections({
     sections, sectionRows, rowKeys, sectionOver, setSectionOver,
@@ -914,17 +1000,19 @@ function FlatList({
     },
     startDrag: (sectionId, node) => {
       dropCommitted.current = false
-      setDrag({ accountKey: `section:${sectionId}`, sessionId: node.id, pinned: node.pinned, over: null })
+      setDrag({ accountKey: `section:${sectionId}`, sessionId: node.id, over: null })
     },
     endDrag: () => {
       setDrag(null)
       dropCommitted.current = false
     },
     rowProps: {
-      currentId, now, onOpen: open, onRenameRequest: onSessionRenameRequest, renderSlot, renderFactorySlot,
-      useContextMenu, useContextMenuTarget, home, useSessionAccess, t,
+      currentId, now: Date.now(), onOpen: rowProps.open, onRenameRequest: rowProps.onSessionRenameRequest,
+      renderSlot: rowProps.renderSlot, renderFactorySlot: rowProps.renderFactorySlot,
+      useContextMenu: rowProps.useContextMenu, useContextMenuTarget: rowProps.useContextMenuTarget,
+      home: rowProps.home, useSessionAccess: rowProps.useSessionAccess, t,
     },
-    revealSessionId, onSessionRevealed,
+    revealSessionId: rowProps.revealSessionId, onSessionRevealed: rowProps.onSessionRevealed,
   })
   rowKeys.push(...rows.length === 0 && sections.length === 0 ? ['empty'] : rows.map(row => `session:${row.id}`))
   return (
@@ -941,54 +1029,65 @@ function FlatList({
         {rows.length === 0 && sections.length === 0 && (
           <EmptySessions rowState={rowState} onLeaveArchivedOnly={onLeaveArchivedOnly} t={t} />
         )}
-        {rows.map((node) => {
-          const active = drag !== null && drag.accountKey === FLAT_SESSION_ORDER_KEY && drag.pinned === node.pinned
-          const normalizeHalf = (half: 'before' | 'after'): 'before' | 'after' =>
-            node.blank ? 'after' : half
-          return (
-            <SessionNodeItem
-              key={node.id}
-              node={node}
-              currentId={currentId}
-              now={now}
-              onOpen={open}
-              onRenameRequest={onSessionRenameRequest}
-              renderSlot={renderSlot}
-              renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-              useContextMenuTarget={useContextMenuTarget}
-              onReveal={node.id === revealSessionId
-                ? () => { onSessionRevealed(node.id) }
-                : undefined}
-              useSessionAccess={useSessionAccess}
-              drag={{
-                start: () => {
-                  dropCommitted.current = false
-                  setSectionOver(null)
-                  setDrag({ accountKey: FLAT_SESSION_ORDER_KEY, sessionId: node.id, pinned: node.pinned, over: null })
-                },
-                active,
-                marker: active && drag.over?.id === node.id ? drag.over.half : null,
-                hover: (half) => {
-                  setDrag(current => current === null ? current : {
-                    ...current, over: { id: node.id, half: normalizeHalf(half) },
-                  })
-                },
-                drop: (half) => {
-                  if (drag !== null) commitDrag(drag, { id: node.id, half: normalizeHalf(half) })
-                },
-                end: (claimed) => {
-                  if (!claimed && drag?.over !== null && drag?.over !== undefined) commitDrag(drag, drag.over)
-                  else setDrag(null)
-                  dropCommitted.current = false
-                },
-              }}
-              home={home}
-              t={t}
-            />
-          )
-        })}
+        <DraggableSessionRows
+          {...rowProps}
+          rows={rows}
+          rowDrag={rowDrag}
+          currentId={currentId}
+          t={t}
+        />
       </AnimatedRows>
     </HoverCardGroup>
+  )
+}
+
+/**
+ * The Pinned section: a heading over every pinned Session, above Recents in
+ * every grouping mode. Rows keep their status and update time, open like list
+ * rows, and drag to reorder within the section. It renders nothing while no
+ * Session is pinned.
+ */
+function PinnedSessions({
+  list, sessionIds, rowState, setOrder, useSessionStatus, usePanelInfo, workspaceReady, t, ...rowProps
+}: ListRowProps & Pick<SessionTreeProps, 'useSessionStatus' | 'usePanelInfo' | 'workspaceReady' | 'rowState' | 't'> & {
+  list: SessionListState
+  /** Every pinned Session id in Pinned section order. */
+  sessionIds: readonly SessionId[]
+  /** Save the dragged Pinned section order. */
+  setOrder: (order: readonly SessionId[]) => void
+}) {
+  const panelActive = usePanelInfo(info => info.activePanelId !== null)
+  const statuses = useSessionStatus(s => s)
+  const rows = useMemo(
+    () => derivePinned(list, sessionIds, rowState, statuses),
+    [list, sessionIds, rowState, statuses],
+  )
+  const { drag, rowDrag } = useListRowDrag(PINNED_ACCOUNT_KEY, sessionIds, rows, setOrder)
+  if (rows.length === 0) return null
+  return (
+    <section className={clsx(css.pinned, css.wide)} aria-label={t('section.pinned')} data-sidebar-pinned="">
+      <div className={css.pinnedHeading}>
+        <span className={css.sectionLabel}>{t('section.pinned')}</span>
+      </div>
+      <HoverCardGroup>
+        <AnimatedRows
+          className={clsx(css.pinnedList)}
+          role="tree"
+          label={t('section.pinned')}
+          rowKeys={rows.map(row => `session:${row.id}`)}
+          ready={list.phase === 'ready' && workspaceReady && drag === null}
+          resetKey=""
+        >
+          <DraggableSessionRows
+            {...rowProps}
+            rows={rows}
+            rowDrag={rowDrag}
+            currentId={mainViewSessionId(list, panelActive)}
+            t={t}
+          />
+        </AnimatedRows>
+      </HoverCardGroup>
+    </section>
   )
 }
 
@@ -1015,9 +1114,7 @@ function RecentSessions({
     [list, workspaces, rowState, statuses, limit],
   )
   if (rows.length === 0) return null
-  const currentId = panelActive
-    ? undefined
-    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
+  const currentId = mainViewSessionId(list, panelActive)
   return (
     <section className={clsx(css.recents, css.wide)} aria-label={t('section.recents')}>
       <button
@@ -1106,9 +1203,7 @@ function SearchResults({
     [list, workspaces, query, archivedSessionIds, archivedFilter, statuses, currentRemote, resultLimit, index],
   )
   const pending = currentRemote.status === 'loading'
-  const currentId = panelActive
-    ? undefined
-    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
+  const currentId = mainViewSessionId(list, panelActive)
 
   return (
     <div className={clsx(css.treeBody, css.wide)}>
@@ -1249,6 +1344,8 @@ export function WorkspaceBrowser({
   // View blobs written before custom sections existed rehydrate without them; they read as none.
   const customSections = useStore(s => s.customSections ?? NO_SECTIONS)
   const sectionMembers = useStore(s => s.sectionMembers ?? NO_SECTION_MEMBERS)
+  // View blobs written before the Pinned section existed rehydrate without the field; they read as empty.
+  const pinnedSessionOrder = useStore(s => s.pinnedSessionOrder)
   // Archived sessions are not openable: the row stays visible under the
   // filter but a click explains instead of navigating.
   const guardedOpen = (sessionId: SessionId): void => {
@@ -1280,6 +1377,14 @@ export function WorkspaceBrowser({
   const flatMemberIds = useMemo(() => sessionMemberIds(list), [list])
   // Manual order has no saved positions inside a custom section, so sections fall back to recency.
   const timeOrder = orderBy === 'created' ? orderByCreation : orderByRecency
+  const orderedPinnedSessionIds = useMemo(
+    () => orderPinned(pinnedSessionIds, pinnedSessionOrder),
+    [pinnedSessionIds, pinnedSessionOrder],
+  )
+  const pinnedSection = useMemo(
+    () => new Set(pinnedSectionIds(list, orderedPinnedSessionIds, rowState)),
+    [list, orderedPinnedSessionIds, rowState],
+  )
   const orderedWorkspaces = useMemo(() => workspaces.map((workspace) => {
     const memberIds = workspace.sessionIds
     const baseOrder = orderBy !== 'manual'
@@ -1454,6 +1559,10 @@ export function WorkspaceBrowser({
   useEffect(() => {
     if (normalizedQuery !== '') setRevealSessionId(undefined)
   }, [normalizedQuery])
+  // A pinned Session is revealed in the Pinned section, so the list does not unfold its Workspace for it.
+  const listRevealSessionId = revealSessionId !== undefined && pinnedSection.has(revealSessionId)
+    ? undefined
+    : revealSessionId
 
   // Rail search = expand + land in the search box: the flag arms before the
   // expand request; once the shell flips wide the input mounts and takes focus.
@@ -1545,7 +1654,28 @@ export function WorkspaceBrowser({
   }
   return (
     <div ref={browserRoot} className={clsx(css.root, !wide && css.rail)}>
-      {/* Search replaces Recents, so the field sits directly below New Session. */}
+      {/* Search replaces Pinned and Recents, so the field sits directly below New Session. */}
+      {wide && !searchExpanded && (
+        <PinnedSessions
+          list={list}
+          sessionIds={orderedPinnedSessionIds}
+          rowState={rowState}
+          setOrder={actions.setPinnedSessionOrder}
+          useSessionStatus={useSessionStatus}
+          useSessionAccess={useSessionAccess}
+          usePanelInfo={usePanelInfo}
+          open={guardedOpen}
+          onSessionRenameRequest={requestSessionRename}
+          workspaceReady={workspaceReady}
+          revealSessionId={revealSessionId}
+          onSessionRevealed={acknowledgeSessionReveal}
+          renderSlot={renderSlot}
+          renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
+          useContextMenuTarget={useContextMenuTarget}
+          home={home}
+          t={t}
+        />
+      )}
       {wide && !searchExpanded && (
         <RecentSessions
           list={list}
@@ -1700,7 +1830,7 @@ export function WorkspaceBrowser({
                 renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
                 useContextMenuTarget={useContextMenuTarget}
                 setSessionOrder={saveSessionOrder}
-                revealSessionId={revealSessionId}
+                revealSessionId={listRevealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
                 sections={sectionViews}
                 hiddenSessionIds={sectionSessionIds}
@@ -1734,7 +1864,7 @@ export function WorkspaceBrowser({
                 startSession={startSession}
                 open={guardedOpen}
                 insertWorkspaceBefore={insertWorkspaceBefore}
-                revealSessionId={revealSessionId}
+                revealSessionId={listRevealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
                 sections={sectionViews}
                 hiddenSessionIds={sectionSessionIds}

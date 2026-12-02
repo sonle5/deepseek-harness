@@ -63,7 +63,7 @@ it('keeps ordered legacy Session menu rows before Archive and removes them with 
     const trigger = row.getByRole('button', { name: `Session actions for ${SESSION_TITLE}` })
 
     const trailing = row.locator('[data-session-trailing]')
-    const observations: { stage: string; icons: string[]; time: boolean; pinned: boolean; actions: boolean }[] = []
+    const observations: { stage: string; icons: string[]; time: boolean; actions: boolean }[] = []
     const observe = async (stage: string, iconsVisible: boolean, actionsVisible: boolean, target = row,
       timeVisible = iconsVisible): Promise<void> => {
       const icons = target.locator('[data-session-trailing]')
@@ -76,7 +76,6 @@ it('keeps ordered legacy Session menu rows before Archive and removes them with 
         stage,
         icons: await icons.filter({ visible: true }).evaluateAll(elements => elements.map(element => element.getAttribute('aria-label')!)),
         time: await time.isVisible(),
-        pinned: await target.getByRole('img', { name: 'Pinned', exact: true }).isVisible(),
         actions: await actions.isVisible(),
       })
     }

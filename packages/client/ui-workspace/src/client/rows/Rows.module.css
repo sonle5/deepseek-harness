@@ -280,17 +280,6 @@
   margin-inline-end: -1px;
 }
 
-.pinIndicator {
-  display: inline-flex;
-  flex: none;
-  width: 16px;
-  height: 20px;
-  align-items: center;
-  justify-content: center;
-  margin-left: 6px;
-  color: var(--dsw-alias-label-caption);
-}
-
 /* Archived rows stay in place but read as inactive: titles drop to
    the caption label step (one step above dimmed, which reads as too faint
    over the sidebar fill). Archived search rows drop their meta line to the
@@ -348,10 +337,6 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.rowResting .pinIndicator {
-  margin-left: 0;
-}
-
 /* The unclipped hover state drops the ellipsis, which would otherwise cover
    the characters the marquee reached. Guarded because a touch tap
    latches `:hover` on the row after the title has already returned: an
@@ -388,7 +373,6 @@
 
   /* Only update timestamps disappear; pending-interaction labels remain visible. */
   .sessionRow .timestamp,
-  .sessionRow:has(.pinnedAction) .pinIndicator,
   .sessionRow .rowQuickActions > :global([data-slot]) > :not(.pinnedAction),
   .projectRow[aria-expanded='false'] .rowActions {
     display: none;

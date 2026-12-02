@@ -28,8 +28,6 @@ import { SessionRenameDialog } from '../src/client/session-actions/RenameSession
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
 import type { ArchiveToastInjected, ToastDisplayInjected } from '../src/client/contract/toast.ts'
 import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
-import { FLAT_SESSION_ORDER_KEY } from '../src/client/stores.ts'
-import { UNGROUPED_KEY } from '../src/client/tree.ts'
 import { SECTION_HOOK_CONTEXT, SECTION_INJECT } from './section-scroller.client.ts'
 import { provideSessionStatus } from './session-status.client.ts'
 
@@ -531,7 +529,7 @@ describe('ui-workspace apply', () => {
     expect(archive.hooks.archived.getSnapshot()).toEqual(new Set())
   })
 
-  it('pins through the navigation service, which fronts the Session in its group and the flat list of the browser view', async () => {
+  it('pins through the navigation service, which moves the Session to the front of the Pinned order', async () => {
     const b = await bench()
     b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two', 'three'])]))
     b.setSessions(sessionState([summary('one', 3), summary('two', 2), summary('three', 1)]))
@@ -539,36 +537,24 @@ describe('ui-workspace apply', () => {
     await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
     const view = viewInstance(b.slots)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
-    expect(view.getSnapshot().sessionOrderByAccount).toEqual({})
+    view.actions.setPinnedSessionOrder(['two', 'three'])
 
     const pin = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
     pin.pinSession(sid('three'))
     expect(b.pinSession).toHaveBeenCalledWith('three')
-    await vi.waitFor(() => {
-      expect(view.getSnapshot().sessionOrderByAccount).toEqual({
-        alpha: ['three', 'one', 'two'],
-        [UNGROUPED_KEY]: [],
-        [FLAT_SESSION_ORDER_KEY]: ['three', 'one', 'two'],
-      })
-    })
-    // The saved positions lead without leaving Last updated, and a successful pin raises no notice.
-    expect(view.getSnapshot().orderBy).toBe('updated')
+    // Dropping the saved slot leaves the newly pinned Session at the front of the Pinned order.
+    await vi.waitFor(() => { expect(view.getSnapshot().pinnedSessionOrder).toEqual(['two']) })
+    // Pinning leaves the Session orders and the ordering mode as they are, and a successful pin raises no notice.
+    expect(view.getSnapshot()).toMatchObject({ orderBy: 'updated', sessionOrderByAccount: {} })
     expect(toast.hooks.toast.getSnapshot()).toBeNull()
 
-    // The hover button's face is the same behavior.
-    const pinButton = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
-    pinButton.pinSession(sid('one'))
-    expect(b.pinSession).toHaveBeenLastCalledWith('one')
-    await vi.waitFor(() => {
-      expect(view.getSnapshot().sessionOrderByAccount.alpha).toEqual(['one', 'three', 'two'])
-    })
-
-    // Unpin leaves the saved orders as they are.
-    const before = view.getSnapshot().sessionOrderByAccount
-    pin.unpinSession(sid('one'))
-    expect(b.unpinSession).toHaveBeenCalledWith('one')
+    // Unpin leaves every saved order as it is.
+    const before = view.getSnapshot()
+    pin.unpinSession(sid('three'))
+    expect(b.unpinSession).toHaveBeenCalledWith('three')
     await settled()
-    expect(view.getSnapshot().sessionOrderByAccount).toBe(before)
+    expect(view.getSnapshot().sessionOrderByAccount).toBe(before.sessionOrderByAccount)
+    expect(view.getSnapshot().pinnedSessionOrder).toBe(before.pinnedSessionOrder)
     expect(toast.hooks.toast.getSnapshot()).toBeNull()
   })
 
@@ -589,6 +575,7 @@ describe('ui-workspace apply', () => {
     pin.unpinSession(sid('one'))
     await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'unpinFailed', seq: 2 }) })
     expect(view.getSnapshot().sessionOrderByAccount).toEqual({})
+    expect(view.getSnapshot().pinnedSessionOrder).toBeUndefined()
   })
 
   it('archives through the navigation service and raises the archived notice; Host rejections are console diagnostics', async () => {

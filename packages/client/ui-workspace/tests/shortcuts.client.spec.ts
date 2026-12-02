@@ -65,7 +65,7 @@ async function bench(runtime: 'web' | 'desktop' = 'desktop', platform: ShortcutP
   // Rendered sidebar rows in display order; the node environment has no DOM.
   const rows = { ids: ['a', 'b'] }
   const root = { querySelectorAll: (selector: string) => {
-    expect(selector).toBe('[data-sidebar-list-area] [data-row-key^="session:"]')
+    expect(selector).toBe('[data-sidebar-pinned] [data-row-key^="session:"], [data-sidebar-list-area] [data-row-key^="session:"]')
     return rows.ids.map(id => ({ dataset: { rowKey: `session:${id}` } }))
   } }
   const controls = createWorkspaceShortcutControls()

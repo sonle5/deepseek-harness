@@ -58,7 +58,7 @@ export interface SessionNode {
   completed: boolean
   /** Latest unread completion ended with an execution error. */
   failed: boolean
-  /** In the registry-global pin set: leads its section, reorderable only among pinned rows. */
+  /** In the registry-global pin set: listed only in the Pinned section, reorderable only among pinned rows. */
   pinned: boolean
   /** In the registry-global archive set: shown grayed in place and not openable. */
   archived: boolean
@@ -190,17 +190,18 @@ function orderByTime(
 /**
  * Reconcile a browser-local manual order with current account membership.
  * Saved entries retain their relative order; new ordinary members follow them by recency.
+ * Pinning does not affect the order, so an unpinned Session keeps its account slot.
  * @param memberIds - authoritative account membership.
  * @param savedOrder - previously saved browser-local order.
  * @param summaries - current Session metadata; unknown new members wait for their summaries.
- * @param rowState - global pin and archive membership; only account members can supplement the order.
- * @returns saved relative positions plus missing members ordered by pin, recency, and archive status.
+ * @param rowState - global archive membership; only account members can supplement the order.
+ * @returns saved relative positions plus missing members ordered by recency, then archive status.
  */
 export function reconcileManualOrder(
   memberIds: readonly SessionId[],
   savedOrder: readonly string[] | undefined,
   summaries: SessionListState['byId'],
-  rowState?: Pick<SessionRowState, 'pinnedSessionIds' | 'archivedSessionIds'>,
+  rowState?: Pick<SessionRowState, 'archivedSessionIds'>,
 ): SessionId[] {
   const members = new Map(memberIds.map(id => [id as string, id]))
   const included = new Set<string>()
@@ -212,20 +213,31 @@ export function reconcileManualOrder(
     included.add(key)
   }
   const archived = new Set(rowState?.archivedSessionIds)
-  const pins: SessionId[] = []
-  for (const sessionId of rowState?.pinnedSessionIds ?? []) {
-    const id = members.get(sessionId)
-    if (id === undefined || included.has(id) || archived.has(id) || summaries[id] === undefined) continue
-    pins.push(id)
-    included.add(id)
-  }
   const ordinary: SessionId[] = []
   const archives: SessionId[] = []
   for (const id of orderByRecency([...members.values()].filter(id => !included.has(id)), summaries)) {
     if (archived.has(id)) archives.push(id)
     else ordinary.push(id)
   }
-  return [...pins, ...ordered, ...ordinary, ...archives]
+  return [...ordered, ...ordinary, ...archives]
+}
+
+/**
+ * Order the registry-global pin set for the Pinned section: pins without a
+ * saved slot lead in registry order (most recently pinned first), then saved
+ * pins keep their dragged relative order.
+ * @param pinnedSessionIds - registry-global pin set, most recently pinned first.
+ * @param savedOrder - browser-local Pinned order; entries no longer pinned are ignored.
+ * @returns every pinned id exactly once.
+ */
+export function orderPinned(
+  pinnedSessionIds: readonly SessionId[],
+  savedOrder: readonly string[] | undefined,
+): SessionId[] {
+  const saved = new Set(savedOrder)
+  const pinned = new Map(pinnedSessionIds.map(id => [id as string, id]))
+  const ordered = [...new Set(savedOrder)].flatMap(key => pinned.get(key) ?? [])
+  return [...pinnedSessionIds.filter(id => !saved.has(id)), ...ordered]
 }
 
 /**
@@ -278,7 +290,7 @@ function sessionVisible(
 
 /** Registry-global row state consumed by every tree derivation. */
 export interface SessionRowState {
-  /** Registry-global pin ids; pinned rows lead their section in the local order. */
+  /** Registry-global pin ids; pinned rows move from their group and the flat list to the Pinned section. */
   pinnedSessionIds: readonly SessionId[]
   /** Archive set; members keep their slots and show grayed while visible. */
   archivedSessionIds: readonly SessionId[]
@@ -286,24 +298,18 @@ export interface SessionRowState {
   archivedFilter: ArchivedFilter
 }
 
-/**
- * Keep the visible New Session placeholder first, then partition pinned and
- * ordinary rows without changing either partition's caller order.
- */
-function sectionMembers(
-  members: readonly SessionSummary[],
+/** A non-blank, unarchived pinned Session is listed in the Pinned section instead of its group or the flat list. */
+function inPinnedSection(
+  session: SessionSummary,
   pinned: ReadonlySet<SessionId>,
   archived: ReadonlySet<SessionId>,
-): SessionSummary[] {
-  const placeholders: SessionSummary[] = []
-  const leading: SessionSummary[] = []
-  const rest: SessionSummary[] = []
-  for (const member of members) {
-    if (member.blank) placeholders.push(member)
-    else if (!archived.has(member.id) && pinned.has(member.id)) leading.push(member)
-    else rest.push(member)
-  }
-  return [...placeholders, ...leading, ...rest]
+): boolean {
+  return !session.blank && !archived.has(session.id) && pinned.has(session.id)
+}
+
+/** Keep the visible New Session placeholder first without changing the caller order of the other rows. */
+function sectionMembers(members: readonly SessionSummary[]): SessionSummary[] {
+  return [...members.filter(member => member.blank), ...members.filter(member => !member.blank)]
 }
 
 /**
@@ -349,11 +355,13 @@ function orderedUngrouped(
  * Group Sessions by Workspace: one group per caller-ordered entity, with
  * members resolved from caller-ordered sessionIds. Sessions outside every
  * Workspace trail in the browser-local Ungrouped order, which falls back to
- * recency before that order is initialized.
+ * recency before that order is initialized. Pinned Sessions are left out;
+ * the Pinned section lists them.
  */
 function groupByWorkspace(
   list: SessionListState,
   workspaces: readonly WorkspaceView[],
+  pinned: ReadonlySet<SessionId>,
   archived: ReadonlySet<SessionId>,
   archivedFilter: ArchivedFilter,
   ungroupedOrder: readonly string[] | undefined,
@@ -368,7 +376,8 @@ function groupByWorkspace(
       const summary = list.byId[id]
       if (summary === undefined) continue // account may lead the list pull; the row appears when the summary lands
       accounted.add(id)
-      if (hidden.has(id) || !sessionVisible(summary, current, archived, archivedFilter)) continue
+      if (hidden.has(id) || !sessionVisible(summary, current, archived, archivedFilter)
+        || inPinnedSection(summary, pinned, archived)) continue
       members.push(summary)
     }
     // The archived-only view lists archives, not the Workspace inventory, so
@@ -382,7 +391,8 @@ function groupByWorkspace(
   const stray = list.ids
     .map(id => list.byId[id])
     .filter((s): s is SessionSummary =>
-      s !== undefined && !accounted.has(s.id) && !hidden.has(s.id) && sessionVisible(s, current, archived, archivedFilter))
+      s !== undefined && !accounted.has(s.id) && !hidden.has(s.id) && sessionVisible(s, current, archived, archivedFilter)
+      && !inPinnedSection(s, pinned, archived))
   if (stray.length > 0) {
     groups.push(buildGroup(
       UNGROUPED_KEY,
@@ -446,8 +456,8 @@ function sessionNode(
  * Derive the workspace browser groups with every session as a top-level row.
  *
  * Every group shows, except that the archived-only filter drops groups
- * without visible members; sessions populate under expanded groups with
- * pinned rows leading in the selected local order. Blank sessions are
+ * without visible members; sessions populate under expanded groups in the
+ * selected local order, and pinned sessions are left to {@link derivePinned}. Blank sessions are
  * excluded except for the selected provisional New Session row; archived
  * sessions keep their slots and appear per the archived filter. Content
  * search lives outside this derivation (see {@link deriveSearchResults}).
@@ -474,7 +484,7 @@ export function deriveGroups(
     : owningGroupKey(workspaces, current)
   const groups: GroupNode[] = []
   for (const g of groupByWorkspace(
-    list, workspaces, archived, rowState.archivedFilter, view.ungroupedOrder, view.hiddenSessionIds ?? new Set(),
+    list, workspaces, pinned, archived, rowState.archivedFilter, view.ungroupedOrder, view.hiddenSessionIds ?? new Set(),
   )) {
     const expanded = expandedGroups.has(g.key)
     groups.push({
@@ -487,7 +497,7 @@ export function deriveGroups(
       expanded,
       containsCurrent: g.key === currentGroup,
       sessions: expanded
-        ? sectionMembers(g.sessions, pinned, archived)
+        ? sectionMembers(g.sessions)
           .map(session => sessionNode(session, list, statuses, pinned, archived))
         : [],
     })
@@ -525,8 +535,8 @@ export function visibleSessionIds(
 }
 
 /**
- * Derive flat rows from the browser's complete ordered Session ids, with
- * pinned rows fronted ahead of the supplied order.
+ * Derive flat rows from the browser's complete ordered Session ids; pinned
+ * rows are left to {@link derivePinned}.
  * @param list - sessions list snapshot used to select the ids.
  * @param sessionIds - complete account members in the selected order, including hidden archives.
  * @param rowState - registry-global pin and archive sets plus the archived filter.
@@ -545,11 +555,55 @@ export function deriveFlat(
   const members = sessionIds.flatMap((id) => {
     const session = list.byId[id]
     return session !== undefined && sessionVisible(session, current, archived, rowState.archivedFilter)
+      && !inPinnedSection(session, pinned, archived)
       ? [session]
       : []
   })
-  return sectionMembers(members, pinned, archived)
+  return sectionMembers(members)
     .map(session => sessionNode(session, list, statuses, pinned, archived))
+}
+
+/**
+ * Select the Pinned section members shown above Recents in every grouping
+ * mode: known, non-blank, unarchived, non-subagent pinned Sessions. The
+ * archived-only filter selects none, because archiving removes a pin.
+ * @param list - sessions list snapshot.
+ * @param pinnedSessionIds - pinned ids in Pinned section order (see {@link orderPinned}).
+ * @param rowState - registry-global pin and archive sets plus the archived filter.
+ * @returns the section's Session ids in the supplied order.
+ */
+export function pinnedSectionIds(
+  list: SessionListState,
+  pinnedSessionIds: readonly SessionId[],
+  rowState: SessionRowState,
+): SessionId[] {
+  if (rowState.archivedFilter === 'only') return []
+  const archived = new Set(rowState.archivedSessionIds)
+  const pinned = new Set(rowState.pinnedSessionIds)
+  return pinnedSessionIds.filter((id) => {
+    const session = list.byId[id]
+    return session !== undefined && session.origin !== 'subagent' && inPinnedSection(session, pinned, archived)
+  })
+}
+
+/**
+ * Derive the Pinned section rows.
+ * @param list - sessions list snapshot.
+ * @param pinnedSessionIds - pinned ids in Pinned section order.
+ * @param rowState - registry-global pin and archive sets plus the archived filter.
+ * @param statuses - unified UI status by Session.
+ * @returns the {@link pinnedSectionIds} members as rows with current status indicators.
+ */
+export function derivePinned(
+  list: SessionListState,
+  pinnedSessionIds: readonly SessionId[],
+  rowState: SessionRowState,
+  statuses: SessionStatuses,
+): SessionNode[] {
+  const archived = new Set(rowState.archivedSessionIds)
+  const pinned = new Set(rowState.pinnedSessionIds)
+  return pinnedSectionIds(list, pinnedSessionIds, rowState)
+    .map(id => sessionNode(list.byId[id] as SessionSummary, list, statuses, pinned, archived))
 }
 
 /** Display label of each Session's Workspace: its first Workspace's title, else its cwd label. */

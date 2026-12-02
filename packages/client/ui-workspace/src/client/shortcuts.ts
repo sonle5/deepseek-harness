@@ -149,7 +149,7 @@ export function installWorkspaceShortcuts(
       return { status: 'handled', run: () => { markSession(target.id, !unread) } }
     },
   }), 'ui-workspace: session.toggleRead')
-  // Rendered rows carry the grouping, pinning, manual order and expansion the sidebar shows; a hidden sidebar has none.
+  // Rendered Pinned and list rows carry the order and expansion the sidebar shows; a hidden sidebar has none.
   const archived = () => new Set(ctx.workspaces.list.getSnapshot().archivedSessionIds)
   for (const [id, step, code] of [['session.previous', -1, 'BracketLeft'], ['session.next', 1, 'BracketRight']] as const) {
     register(id, () => t(step < 0 ? 'shortcut.previousSession' : 'shortcut.nextSession'),
@@ -157,7 +157,7 @@ export function installWorkspaceShortcuts(
         if (context.modal !== null && context.modal !== 'sidebar') return { status: 'blocked', reason: t('shortcut.closeDialog') }
         const hidden = archived()
         const rows: SidebarRows = root ?? document
-        const ids = [...rows.querySelectorAll('[data-sidebar-list-area] [data-row-key^="session:"]')]
+        const ids = [...rows.querySelectorAll('[data-sidebar-pinned] [data-row-key^="session:"], [data-sidebar-list-area] [data-row-key^="session:"]')]
           .flatMap(row => row.dataset.rowKey?.slice('session:'.length) ?? []).map(key => key as SessionId)
           .filter(sessionId => !hidden.has(sessionId))
         const index = ids.indexOf(current()?.id as SessionId)

@@ -84,9 +84,6 @@
     }
   },
   "packages/client/ui-workspace/src/client/rows/Rows.module.css": {
-    "has-outside-subject": {
-      ".sessionRow:has(.pinnedAction) .pinIndicator": 1
-    },
     "unkeyed-costly-subject": {
       ".sessionRow .rowQuickActions > :global([data-slot]) > :not(.pinnedAction)": 1
     }

@@ -23,7 +23,6 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { DraftInitializationOptions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { RowToast } from './contract/slots.ts'
-import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { NavigationHistory } from './history.ts'
 import { RecentSessionViews } from './recent-views.ts'
@@ -449,12 +448,7 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   async pinSession(sessionId: SessionId): Promise<void> {
     await this.workspaces.pinSession(sessionId)
-    const { items, pinnedSessionIds, archivedSessionIds } = this.workspaces.list.getSnapshot()
-    this.view.pinSessionOrder(
-      sessionId,
-      pinOrderAccounts(items, sessionId),
-      pinOrderSource(items, this.sessions.list.getSnapshot(), { pinnedSessionIds, archivedSessionIds }),
-    )
+    this.view.pinSessionOrder(sessionId)
   }
 
   async unpinSession(sessionId: SessionId): Promise<void> {

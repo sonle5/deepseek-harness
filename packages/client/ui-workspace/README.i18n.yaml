@@ -18,20 +18,23 @@
   en: 2e435d7c20a9e549
   zh: 7eb26bbdacdc5b54
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/reordering-and-view-options:
-  en: 30d156169575f82b
-  zh: 2465020d8af6b669
+  en: 6f71cbb6639ed833
+  zh: 726da5b38e7edce0
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/workspace-hierarchy:
   en: cd8635fa6516441d
   zh: c06e251fe3dd895b
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/search:
-  en: 27e90af5f88c365d
-  zh: 33bbd77fc9f14101
+  en: 49bc50865102b17f
+  zh: c197af0aef343940
+/deepseek-ai-dsh-client-ui-workspace/use-this-package/pinned:
+  en: 8a9535ed255255ee
+  zh: 4d6a13768785c1c7
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/recents:
   en: 1468d52a9895f035
   zh: 2be03987fe2f5bb9
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/managing-sessions:
-  en: e1a6c6951d978fd2
-  zh: 418b2e2e118869c5
+  en: 658d8995f3391c37
+  zh: ddc43b65604d3c61
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/pending-interactions:
   en: 27089341ac2cbcc4
   zh: 63d818a53a7c20e9
@@ -39,8 +42,8 @@
   en: d29f2881709e3e70
   zh: d9fbf6c7687dfaf1
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation:
-  en: 8f170900a4096408
-  zh: 85332e80adf39403
+  en: 6645d3a26345c82b
+  zh: 4658f9ab668b542f
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation/the-directory-flow-hole:
   en: b4c44f1b6d96966d
   zh: 96e9c8c003e2341a
@@ -57,8 +60,8 @@
   en: ad4a333892f2fe92
   zh: 3a670fd401f4d7a7
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation/view-state:
-  en: 09c780dd24bea77d
-  zh: 43b94d821fad11f6
+  en: a61d060b00bc28a9
+  zh: f3abb93d3fc28a4d
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation/hover-cards:
   en: 8bcb7bd90d7c5773
   zh: 17663be926a099d2

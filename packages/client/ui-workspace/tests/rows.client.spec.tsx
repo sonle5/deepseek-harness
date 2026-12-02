@@ -1253,21 +1253,18 @@ describe('workspace browser rows', () => {
     expect(screen.getByRole('treeitem').className).toMatch(/dropAfter/)
   })
 
-  it('marks a pinned row and keeps it draggable', () => {
+  it('keeps a pinned row draggable with its update time and status', () => {
     const node: SessionNode = {
       id: sid('s1'), title: 'Pinned', blank: false, running: false,
-      runningSubagentCount: 0, completed: false, failed: false, updatedAt: 0, pinned: true, archived: false,
+      runningSubagentCount: 0, completed: true, failed: false, updatedAt: 0, pinned: true, archived: false,
     }
-    const view = render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={vi.fn()}
+    render(<SessionNodeItem node={node} currentId={undefined} now={60_000} onOpen={vi.fn()}
       drag={dragProps()} t={t} />)
     const row = screen.getByRole('treeitem')
-    // Reorderable within the pinned block; the browser gates the targets.
+    // Reorderable within the Pinned section; the browser gates the targets.
     expect(row.getAttribute('draggable')).toBe('true')
-    expect(screen.getByRole('img', { name: '已置顶' })).toBeTruthy()
-
-    view.rerender(<SessionNodeItem node={{ ...node, pinned: false }} currentId={undefined} now={0} onOpen={vi.fn()}
-      drag={dragProps()} t={t} />)
-    expect(screen.queryByRole('img', { name: '已置顶' })).toBeNull()
+    expect(row.textContent).toContain('1分钟')
+    expect(row.querySelector('[data-state="done"]')).not.toBeNull()
   })
 
   it.each(['blank', 'archived'] as const)('ignores child drag end on a %s Session row', (state) => {
@@ -1396,7 +1393,7 @@ describe('session row decoration seats', () => {
     expect(renderSlot).toHaveBeenCalledWith('sidebar.session.row.trailing', { sessionId: idle.id })
     expect(icon.previousElementSibling?.textContent).toBe('刚刚')
     expect(icon.parentElement?.className).toContain('rowResting')
-    expect(icon.nextElementSibling?.getAttribute('aria-label') ?? null).toBe(archived ? null : '已置顶')
+    expect(icon.nextElementSibling).toBeNull()
     view.rerender(<SessionNodeItem node={{ ...idle, blank: true }} currentId={undefined} now={0}
       onOpen={vi.fn()} renderSlot={renderSlot} t={t} />)
     expect(view.container.querySelector('[data-seat="sidebar.session.row.trailing"]')).toBeNull()

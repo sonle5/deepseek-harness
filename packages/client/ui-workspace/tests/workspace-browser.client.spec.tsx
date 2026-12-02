@@ -1455,7 +1455,7 @@ describe('WorkspaceBrowser', () => {
   })
 
   it.each(['workspace', 'flat', 'ungrouped'] as const)(
-    'keeps complete %s order through archived filters and both drag partitions',
+    'keeps complete %s order through archived filters and Pinned section drags',
     async (mode) => {
       const account = mode === 'flat' ? FLAT_SESSION_ORDER_KEY : mode === 'ungrouped' ? UNGROUPED_KEY : 'alpha'
       const saved = ['a', 'p', 'kept-archive', 'b', 'q', 'c']
@@ -1498,9 +1498,12 @@ describe('WorkspaceBrowser', () => {
       expect(b.store.getSnapshot().sessionOrderByAccount[account])
         .toEqual(['b', 'a', 'p', 'kept-archive', 'q', 'c', 'missing-archive'])
       await waitFor(() => { expect(names()).toEqual(['p', 'q', 'b', 'a', 'c']) })
+      // Pinned rows lead from the Pinned section; dragging them saves only the Pinned order.
       dragBefore('q', 'p')
-      expect(b.store.getSnapshot().sessionOrderByAccount[account])
-        .toEqual(['b', 'a', 'q', 'p', 'kept-archive', 'c', 'missing-archive'])
+      expect(b.store.getSnapshot()).toMatchObject({
+        sessionOrderByAccount: { [account]: ['b', 'a', 'p', 'kept-archive', 'q', 'c', 'missing-archive'] },
+        pinnedSessionOrder: ['q', 'p'],
+      })
       await waitFor(() => { expect(names()).toEqual(['q', 'p', 'b', 'a', 'c']) })
       b.view.unmount()
 
@@ -2576,154 +2579,121 @@ describe('WorkspaceBrowser', () => {
     expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(['two', 'one', 'three'])
   })
 
-  it('drags a pinned row by moving its position in the complete Session sequence', () => {
-    const sessions = sessionState([
-      summary('one', 4), summary('two', 3), summary('three', 2), summary('four', 1),
-    ])
-    createWorkspaceViewStore().create().actions.setSessionOrder('alpha', ['three', 'one', 'four', 'two'], {})
-    const b = mount({
-      useSessions: hook(sessions),
+  describe('Pinned section', () => {
+    const titles = (container: HTMLElement): (string | null | undefined)[] => within(container).queryAllByRole('treeitem')
+      .filter(row => row.getAttribute('aria-expanded') === null)
+      .map(row => row.querySelector('[class*="title"]')?.textContent)
+    const pinnedSection = (): HTMLElement => screen.getByRole('region', { name: '置顶' })
+    const sessionsList = (): HTMLElement => screen.getByRole('tree', { name: '会话' })
+    const pinnedMount = (overrides: Partial<WorkspaceBrowserProps> = {}) => mount({
+      useSessions: hook(sessionState([summary('one', 4), summary('two', 3), summary('three', 2), summary('loose', 1)])),
       useWorkspaces: hook(workspaceState(
-        [workspace('alpha', ['one', 'two', 'three', 'four'])], [], [sid('one'), sid('two')],
+        [workspace('alpha', ['one', 'two', 'three'])], [], [sid('two'), sid('loose'), sid('one')],
       )),
+      ...overrides,
     })
-    fireEvent.click(screen.getByText('alpha'))
-    expect(screen.getAllByRole('treeitem').slice(1).map(row => row.textContent)).toEqual([
-      expect.stringContaining('one'), expect.stringContaining('two'),
-      expect.stringContaining('three'), expect.stringContaining('four'),
-    ])
-    const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
-    const two = screen.getByText('two').closest('[role="treeitem"]') as HTMLElement
-    one.getBoundingClientRect = () => ({
-      top: 100, bottom: 134, left: 0, right: 200, width: 200, height: 34, x: 0, y: 100, toJSON: () => ({}),
-    })
-    fireEvent.dragStart(two, { dataTransfer: dragData() })
-    fireDrag(one, 'dragOver', 105)
-    fireDrag(one, 'drop', 105)
-    dragEnd(two)
-    expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(['three', 'two', 'one', 'four'])
-    expect(screen.getAllByRole('treeitem').slice(1).map(row => row.textContent)).toEqual([
-      expect.stringContaining('two'), expect.stringContaining('one'),
-      expect.stringContaining('three'), expect.stringContaining('four'),
-    ])
-
-    // Dropping the trailing pinned row after the leading one restates the
-    // current block: a no-op that writes nothing.
-    const oneAgain = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
-    const twoAgain = screen.getByText('two').closest('[role="treeitem"]') as HTMLElement
-    twoAgain.getBoundingClientRect = () => ({
-      top: 100, bottom: 134, left: 0, right: 200, width: 200, height: 34, x: 0, y: 100, toJSON: () => ({}),
-    })
-    fireEvent.dragStart(oneAgain, { dataTransfer: dragData() })
-    fireDrag(twoAgain, 'drop', 130)
-    expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(['three', 'two', 'one', 'four'])
-  })
-
-  it('keeps pinned and unpinned rows in separate drag domains', () => {
-    const sessions = sessionState([summary('one', 2), summary('two', 1)])
-    const b = mount({
-      useSessions: hook(sessions),
-      useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two'])], [], [sid('one')])),
-    })
-    fireEvent.click(screen.getByText('alpha'))
-    const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
-    const two = screen.getByText('two').closest('[role="treeitem"]') as HTMLElement
-    for (const row of [one, two]) {
+    const placeRow = (row: HTMLElement): HTMLElement => {
       row.getBoundingClientRect = () => ({
         top: 100, bottom: 134, left: 0, right: 200, width: 200, height: 34, x: 0, y: 100, toJSON: () => ({}),
       })
+      return row
     }
-    const before = b.store.getSnapshot().sessionOrderByAccount.alpha
+    const pinnedRow = (title: string): HTMLElement =>
+      within(pinnedSection()).getByText(title).closest('[role="treeitem"]') as HTMLElement
 
-    // A pinned source ignores unpinned targets…
-    fireEvent.dragStart(one, { dataTransfer: dragData() })
-    fireDrag(two, 'dragOver', 105)
-    fireDrag(two, 'drop', 105)
-    dragEnd(one)
-    expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(before)
-
-    // …and an unpinned source ignores pinned targets.
-    fireEvent.dragStart(two, { dataTransfer: dragData() })
-    fireDrag(one, 'dragOver', 105)
-    fireDrag(one, 'drop', 105)
-    dragEnd(two)
-    expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(before)
-  })
-
-  it('ignores a pinned drop whose pin state moved in flight', () => {
-    const sessions = sessionState([summary('one', 3), summary('two', 2), summary('three', 1)])
-    const b = mount({
-      useSessions: hook(sessions),
-      useWorkspaces: hook(workspaceState(
-        [workspace('alpha', ['one', 'two', 'three'])], [], [sid('one'), sid('two')],
-      )),
+    it.each(['workspace', 'workspace-tree', 'flat'] as const)('lists pinned Sessions above Recents and leaves them out of the %s list', (groupBy) => {
+      const preferences = createWorkspaceViewStore().create()
+      preferences.actions.setGroupBy(groupBy)
+      preferences.actions.setGroupExpanded('alpha', true)
+      preferences.actions.setGroupExpanded(UNGROUPED_KEY, true)
+      mount({
+        useSessions: hook(sessionState([summary('one', 4), summary('two', 3), summary('three', 2), summary('loose', 1)])),
+        useWorkspaces: hook(workspaceState(
+          [workspace('alpha', ['one', 'two', 'three'])], [], [sid('two'), sid('loose'), sid('one')],
+        )),
+      }, { recents: true })
+      const section = pinnedSection()
+      const recents = screen.getByRole('region', { name: '最近' })
+      expect(section.compareDocumentPosition(recents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // Registry order: most recently pinned first.
+      expect(titles(section)).toEqual(['two', 'loose', 'one'])
+      expect(titles(sessionsList())).toEqual(['three'])
     })
-    fireEvent.click(screen.getByText('alpha'))
-    const before = b.store.getSnapshot().sessionOrderByAccount.alpha
-    const markTarget = (): HTMLElement => {
-      const two = screen.getByText('two').closest('[role="treeitem"]') as HTMLElement
-      two.getBoundingClientRect = () => ({
-        top: 100, bottom: 134, left: 0, right: 200, width: 200, height: 34, x: 0, y: 100, toJSON: () => ({}),
+
+    it('keeps status and update time on pinned rows', () => {
+      pinnedMount({
+        useSessionStatus: hook(new Map<SessionId, SessionStatus>([[sid('two'), {
+          running: true, pendingInteraction: undefined, completionUnread: false, completionFailed: false,
+        }]])),
       })
-      return two
-    }
+      expect(pinnedRow('two').querySelector('[data-state="ongoing"]')).not.toBeNull()
+      expect(pinnedRow('one').querySelector('[class*="timestamp"]')?.textContent).toBeTruthy()
+    })
 
-    // The target unpins in flight: its id left the pinned block.
-    let one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
-    fireEvent.dragStart(one, { dataTransfer: dragData() })
-    fireDrag(markTarget(), 'dragOver', 105)
-    rerender(b, {
-      useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two', 'three'])], [], [sid('one')])),
-    })
-    dragEnd(within(b.view.container).getByText('one').closest('[role="treeitem"]') as HTMLElement)
-    expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(before)
-
-    // The source unpins in flight.
-    rerender(b, {
-      useWorkspaces: hook(workspaceState(
-        [workspace('alpha', ['one', 'two', 'three'])], [], [sid('one'), sid('two')],
-      )),
-    })
-    one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
-    fireEvent.dragStart(one, { dataTransfer: dragData() })
-    fireDrag(markTarget(), 'dragOver', 105)
-    rerender(b, {
-      useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two', 'three'])], [], [sid('two')])),
-    })
-    dragEnd(within(b.view.container).getByText('one').closest('[role="treeitem"]') as HTMLElement)
-    expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(before)
-  })
-
-  it('drags pinned rows within the flat pinned block and keeps cross-block targets inert', () => {
-    const sessions = sessionState([summary('one', 3), summary('two', 2), summary('three', 1)])
-    const b = mount({
-      useSessions: hook(sessions),
-      useWorkspaces: hook(workspaceState([], [], [sid('one'), sid('two')])),
-    })
-    fireEvent.click(screen.getByRole('button', { name: '视图选项' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: '单列表' }))
-    expect(b.store.getSnapshot().sessionOrderByAccount[FLAT_SESSION_ORDER_KEY]).toBeUndefined()
-    const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
-    const two = screen.getByText('two').closest('[role="treeitem"]') as HTMLElement
-    for (const row of [one, two]) {
-      row.getBoundingClientRect = () => ({
-        top: 100, bottom: 134, left: 0, right: 200, width: 200, height: 34, x: 0, y: 100, toJSON: () => ({}),
+    it('reorders by drag without changing the Session order mode, and the order survives a remount', () => {
+      // The suite defaults to Manual; Last updated shows a Pinned drag leaves the mode alone.
+      createWorkspaceViewStore().create().actions.setOrderBy('updated', {})
+      const b = pinnedMount()
+      fireEvent.dragStart(pinnedRow('one'), { dataTransfer: dragData() })
+      fireDrag(placeRow(pinnedRow('two')), 'dragOver', 105)
+      fireDrag(placeRow(pinnedRow('two')), 'drop', 105)
+      dragEnd(pinnedRow('one'))
+      expect(b.store.getSnapshot()).toMatchObject({
+        orderBy: 'updated', sessionOrderByAccount: {}, pinnedSessionOrder: ['one', 'two', 'loose'],
       })
-    }
-    fireEvent.dragStart(two, { dataTransfer: dragData() })
-    fireDrag(one, 'dragOver', 105)
-    fireDrag(one, 'drop', 105)
-    expect(b.store.getSnapshot().sessionOrderByAccount[FLAT_SESSION_ORDER_KEY])
-      .toEqual(['two', 'one', 'three'])
+      expect(titles(pinnedSection())).toEqual(['one', 'two', 'loose'])
 
-    // An unpinned source ignores pinned targets.
-    const three = screen.getByText('three').closest('[role="treeitem"]') as HTMLElement
-    fireEvent.dragStart(three, { dataTransfer: dragData() })
-    fireDrag(one, 'dragOver', 105)
-    fireDrag(one, 'drop', 105)
-    dragEnd(three)
-    expect(b.store.getSnapshot().sessionOrderByAccount[FLAT_SESSION_ORDER_KEY])
-      .toEqual(['two', 'one', 'three'])
+      // Restating the current position writes nothing.
+      fireEvent.dragStart(pinnedRow('two'), { dataTransfer: dragData() })
+      fireDrag(placeRow(pinnedRow('one')), 'drop', 130)
+      expect(b.store.getSnapshot().pinnedSessionOrder).toEqual(['one', 'two', 'loose'])
+
+      // A drag that ends on its last marker without a drop commits there.
+      fireEvent.dragStart(pinnedRow('loose'), { dataTransfer: dragData() })
+      fireDrag(placeRow(pinnedRow('one')), 'dragOver', 105)
+      dragEnd(pinnedRow('loose'))
+      expect(b.store.getSnapshot().pinnedSessionOrder).toEqual(['loose', 'one', 'two'])
+      // A cancelled drag writes nothing.
+      fireEvent.dragStart(pinnedRow('two'), { dataTransfer: dragData() })
+      dragEnd(pinnedRow('two'))
+      expect(b.store.getSnapshot().pinnedSessionOrder).toEqual(['loose', 'one', 'two'])
+
+      b.view.unmount()
+      pinnedMount()
+      expect(titles(pinnedSection())).toEqual(['loose', 'one', 'two'])
+    })
+
+    it('returns an unpinned Session to its list position and hides the section without pins', () => {
+      const b = pinnedMount()
+      fireEvent.click(screen.getByText('alpha'))
+      rerender(b, {
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two', 'three'])], [], [sid('loose')])),
+      })
+      expect(titles(pinnedSection())).toEqual(['loose'])
+      expect(titles(sessionsList())).toEqual(['one', 'two', 'three'])
+      rerender(b, { useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two', 'three'])])) })
+      expect(screen.queryByRole('region', { name: '置顶' })).toBeNull()
+    })
+
+    it('opens a pinned row in place, and leaves the section out on the rail and while searching', () => {
+      const open = vi.fn()
+      const b = pinnedMount({
+        open,
+        useSessions: hook(sessionState([summary('one', 4), summary('two', 3), summary('three', 2), summary('loose', 1)], {
+          main: sid('one'),
+        })),
+      })
+      expect(pinnedRow('one').getAttribute('aria-selected')).toBe('true')
+      fireEvent.click(pinnedRow('two'))
+      expect(open).toHaveBeenCalledExactlyOnceWith(sid('two'))
+      // The pinned Session's Workspace stays folded: the section already shows the row.
+      expect(b.store.getSnapshot().groupExpansion).not.toHaveProperty('alpha')
+      fireEvent.click(screen.getByRole('button', { name: '搜索会话' }))
+      expect(screen.queryByRole('region', { name: '置顶' })).toBeNull()
+      fireEvent.keyDown(screen.getByPlaceholderText('搜索会话名称'), { key: 'Escape' })
+      rerender(b, { wide: false })
+      expect(screen.queryByRole('region', { name: '置顶' })).toBeNull()
+    })
   })
 
   it('persists Ungrouped drag order in both modes', async () => {

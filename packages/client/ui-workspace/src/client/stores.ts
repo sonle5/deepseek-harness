@@ -6,9 +6,7 @@
  * share from the return type.
  */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { reconcileManualOrder, type ArchivedFilter, type SessionRowState } from './tree.ts'
+import type { ArchivedFilter } from './tree.ts'
 
 /** Browser-local order account for the hierarchy-free flat Session list. */
 export const FLAT_SESSION_ORDER_KEY = '__flat_session_order__'
@@ -43,12 +41,11 @@ type WorkspaceViewState = {
    * pre-section v5 snapshots and read as empty. Unlisted rows keep their default place.
    */
   sectionMembers?: Record<string, string>
-}
-
-type SessionOrderSource = {
-  members: Readonly<Record<string, readonly SessionId[]>>
-  summaries: SessionListState['byId']
-  rowState: Pick<SessionRowState, 'pinnedSessionIds' | 'archivedSessionIds'>
+  /**
+   * Dragged Pinned section order, independent of the Session order mode;
+   * omitted in pre-Pinned-section v5 snapshots and read as empty.
+   */
+  pinnedSessionOrder?: string[]
 }
 
 /**
@@ -74,12 +71,8 @@ type WorkspaceViewActions = {
     order: readonly string[],
     initialOrders: Readonly<Record<string, readonly string[]>>,
   ) => void
-  pinSessionOrder: (
-    draft: WorkspaceViewState,
-    sessionId: string,
-    accountKeys: readonly string[],
-    source: SessionOrderSource,
-  ) => void
+  setPinnedSessionOrder: (draft: WorkspaceViewState, order: readonly string[]) => void
+  pinSessionOrder: (draft: WorkspaceViewState, sessionId: string) => void
   setArchivedFilter: (draft: WorkspaceViewState, filter: ArchivedFilter) => void
   setRecentsCollapsed: (draft: WorkspaceViewState, collapsed: boolean) => void
   createSection: (draft: WorkspaceViewState, name: string, memberKey?: string) => void
@@ -138,12 +131,10 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
         d.orderBy = 'manual'
         d.sessionOrderByAccount[accountKey] = [...order]
       },
-      pinSessionOrder: (d, sessionId, accountKeys, source) => {
-        const selected = new Set(accountKeys)
-        d.sessionOrderByAccount = Object.fromEntries(Object.entries(source.members).map(([key, members]) => {
-          const order = reconcileManualOrder(members, d.sessionOrderByAccount[key], source.summaries, source.rowState)
-          return [key, selected.has(key) ? [sessionId, ...order.filter(id => id !== sessionId)] : order]
-        }))
+      setPinnedSessionOrder: (d, order) => { d.pinnedSessionOrder = [...order] },
+      // A newly pinned Session drops its stale saved slot, so it leads the Pinned section.
+      pinSessionOrder: (d, sessionId) => {
+        d.pinnedSessionOrder = (d.pinnedSessionOrder ?? []).filter(id => id !== sessionId)
       },
       setArchivedFilter: (d, filter: ArchivedFilter) => { d.archivedFilter = filter },
       setRecentsCollapsed: (d, collapsed: boolean) => { d.recentsCollapsed = collapsed },

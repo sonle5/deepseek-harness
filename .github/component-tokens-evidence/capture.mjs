@@ -104,8 +104,8 @@ try {
   await step('menu', async () => {
     // The row reveals its actions on hover; the app is English on the runner.
     const trigger = page.getByRole('button', { name: /^Project actions for / }).first()
-    const row = trigger.locator('xpath=ancestor::*[.//*[contains(normalize-space(.), "Default project")]][1]')
-    await row.hover()
+    // `.projectRow:hover` reveals `.rowActions`, so hover the row itself.
+    await page.locator('[data-row-key^="workspace:"]').first().hover()
     await sleep(600)
     await capture(page, 'project-row-hover')
     await trigger.click()
@@ -147,7 +147,7 @@ try {
   await step('settings', async () => {
     const open = page.getByRole('button', { name: 'Settings', exact: true }).first()
     await open.click()
-    const surface = page.getByRole('dialog').first()
+    const surface = page.getByRole('dialog', { name: 'Settings', exact: true })
     await surface.waitFor({ timeout: 15_000 })
     await sleep(1500)
     await capture(page, 'settings')

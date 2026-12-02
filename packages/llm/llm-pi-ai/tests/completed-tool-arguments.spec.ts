@@ -1,4 +1,4 @@
-/** Completed provider arguments fail before a malformed call can enter successful history or dispatch. */
+/** Completed provider arguments reach the tool layer as the model's text, so malformed calls get error results the model can correct. */
 
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -91,38 +91,33 @@ describe('completed tool-call arguments through the public runtime', () => {
     ['anthropic-messages', anthropicEvents],
     ['openai-completions', completionsEvents],
     ['openai-responses', responsesEvents],
-  ] as const)('%s rejects malformed completed arguments without successful replay', async (api, events) => {
+  ] as const)('%s passes malformed completed arguments through as the model text', async (api, events) => {
     const raw = '{"value":"unfinished'
-    const { chunks, assembler, server } = await collect(api, events(raw))
-    expect(assembler.finish).toMatchObject({ kind: 'error', failure: { code: 'MALFORMED_RESPONSE' } })
-    expect(assembler.finish).toHaveProperty('failure.message', expect.stringContaining(raw))
-    expect(assembler.replayState).toBeUndefined()
-    expect(chunks.filter(chunk => chunk.type === 'finish')).toHaveLength(1)
-    expect(chunks.some(chunk => chunk.type === 'block-end' && chunk.block.type === 'tool-call')).toBe(false)
+    const { assembler, server } = await collect(api, events(raw))
+    expect(assembler.finish).toEqual({ kind: 'tool-calls' })
+    expect(assembler.blocks()).toContainEqual({ type: 'tool-call', id: expect.any(String) as string, name: 'count', arguments: raw })
+    expect(assembler.replayState).toBeDefined()
     expect(server.requests).toHaveLength(1)
   })
 
-  it.each(['null', '[]', '42'])('rejects non-object completed arguments %s', async (raw) => {
+  it.each(['null', '[]', '42'])('passes non-object completed arguments %s through as the model text', async (raw) => {
     const { assembler } = await collect('openai-completions', completionsEvents(raw))
-    expect(assembler.finish).toMatchObject({ kind: 'error', failure: { code: 'MALFORMED_RESPONSE' } })
-    expect(assembler.replayState).toBeUndefined()
+    expect(assembler.finish).toEqual({ kind: 'tool-calls' })
+    expect(assembler.blocks()).toContainEqual(expect.objectContaining({ type: 'tool-call', arguments: raw }))
   })
 
   it('uses authoritative invalid Responses arguments after a valid streamed prefix', async () => {
     const raw = '{"value":"final-invalid'
     const { chunks, assembler } = await collect('openai-responses', responsesEvents(raw, '{"value":"valid-prefix"}'))
     expect(chunks).toContainEqual(expect.objectContaining({ type: 'tool-call-delta', argumentsDelta: '{"value":"valid-prefix"}' }))
-    expect(assembler.finish).toMatchObject({ kind: 'error', failure: { code: 'MALFORMED_RESPONSE' } })
-    expect(assembler.finish).toHaveProperty('failure.message', expect.stringContaining(raw))
-    expect(assembler.replayState).toBeUndefined()
+    expect(assembler.finish).toEqual({ kind: 'tool-calls' })
+    expect(assembler.blocks()).toEqual([{ type: 'tool-call', id: 'call_invalid|item_invalid', name: 'count', arguments: raw }])
   })
 
-  it('retains the first completed-argument failure when several calls are invalid', async () => {
+  it('passes every malformed call through when several calls are invalid', async () => {
     const { assembler } = await collect('openai-responses', responsesEvents('[]', undefined, true, '[1]'))
-    expect(assembler.finish).toEqual({ kind: 'error', failure: {
-      code: 'MALFORMED_RESPONSE', message: 'Tool call "count": Tool arguments must be a JSON object\n\nReceived arguments:\n[1]',
-    } })
-    expect(assembler.replayState).toBeUndefined()
+    expect(assembler.finish).toEqual({ kind: 'tool-calls' })
+    expect(assembler.blocks().map(block => block.type === 'tool-call' ? block.arguments : undefined)).toEqual(['[1]', '[]'])
   })
 
   it('retains a native provider failure after malformed argument output', async () => {
@@ -162,9 +157,18 @@ describe('completed tool-call arguments through the public runtime', () => {
     expect(assembler.replayState?.response).toMatchObject({ stopReason: 'length' })
   })
 
-  it('does not dispatch an earlier valid parallel call when a later call is malformed', async () => {
+  it('returns a malformed call\'s parse error to the model and still runs the valid parallel call', async () => {
     const raw = '{"value":"unfinished'
-    const server = await mockServer([{ events: responsesEvents(raw, undefined, true) }])
+    const reply = { type: 'message', id: 'msg_reply', role: 'assistant', content: [{ type: 'output_text', text: 'fixed', annotations: [] }] }
+    const replyEvents = [
+      JSON.stringify({ type: 'response.created', response: { id: 'response_reply' } }),
+      JSON.stringify({ type: 'response.output_item.added', output_index: 0, item: reply }),
+      JSON.stringify({ type: 'response.output_item.done', output_index: 0, item: reply }),
+      JSON.stringify({ type: 'response.completed', response: {
+        id: 'response_reply', status: 'completed', output: [reply], usage: { input_tokens: 3, output_tokens: 1, total_tokens: 4 },
+      } }),
+    ]
+    const server = await mockServer([{ events: responsesEvents(raw, undefined, true) }, { events: replyEvents }])
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())
     await mountAgentLoopTestDependencies(ctx)
@@ -184,17 +188,14 @@ describe('completed tool-call arguments through the public runtime', () => {
     })
     agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'count twice' }] }))
     await idle
+    expect(executions).toBe(1)
+    expect(server.requests).toHaveLength(2)
+    const outputs = (server.requests[1] as { input: { type: string; call_id?: string; output?: unknown }[] }).input
+      .filter(item => item.type === 'function_call_output')
+    expect(outputs).toHaveLength(2)
+    expect(JSON.stringify(outputs[0])).toContain('counted')
+    expect(JSON.stringify(outputs[1])).toContain('is not valid JSON')
     const events = agent.session.snapshotEvents()
-    expect(executions).toBe(0)
-    expect(events.filter(event => event.type === 'tool/call' || event.type === 'tool/result' || event.type === 'assistant/message')).toEqual([])
-    const attempts = events.filter(event => event.type === 'assistant/attempt')
-    expect(attempts).toHaveLength(1)
-    expect(JSON.stringify(attempts)).toContain('call_valid|item_valid')
-    expect(JSON.stringify(attempts)).toContain('MALFORMED_RESPONSE')
-    expect(JSON.stringify(attempts)).not.toContain('replayState')
-    expect(events.find(event => event.type === 'turn/end')).toMatchObject({
-      data: { reason: { kind: 'error', error: { code: 'MALFORMED_RESPONSE' } } },
-    })
-    expect(server.requests).toHaveLength(1)
+    expect(events.find(event => event.type === 'turn/end')).not.toMatchObject({ data: { reason: { kind: 'error' } } })
   })
 })

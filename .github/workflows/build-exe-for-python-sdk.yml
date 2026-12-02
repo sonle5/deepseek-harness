@@ -105,6 +105,8 @@ jobs:
             [ -z "$t" ] && continue
             # Native-only: hosted arm64 Linux uses ubuntu-24.04-arm, while
             # macos-latest is Apple Silicon; macos-15-intel is native x64.
+            # The matrix records the hosted default; the build job resolves the
+            # DSH_CI_MACOS route for node24-macos-arm64 itself.
             case "$t" in
               node24-linux-x64)   runner=ubuntu-latest ;;
               node24-linux-arm64) runner=ubuntu-24.04-arm ;;
@@ -158,12 +160,21 @@ jobs:
   # Blacksmith x64 CI builds use 2 vCPU for compilation, bundling, and wheel smokes.
   # Release macOS builds use larger GitHub runners; ordinary CI and direct
   # builder dispatches retain the standard native target matrix.
+  # DSH_CI_MACOS=selfhosted routes the CI node24-macos-arm64 build to the
+  # self-hosted Mac, gated like serial-macos: only pushes and dispatches start
+  # this workflow, and Dependabot never reaches the persistent host. The x64
+  # macOS target stays on the hosted Intel image, which the Mac cannot serve.
   build:
     needs: [plan, sdk-wheel]
     name: ${{ matrix.target }}
     runs-on: >-
       ${{ inputs.release && matrix.target == 'node24-macos-x64' && 'macos-15-large'
           || inputs.release && matrix.target == 'node24-macos-arm64' && 'macos-15-xlarge'
+          || inputs.ci && !inputs.release && matrix.target == 'node24-macos-arm64'
+          && vars.DSH_CI_MACOS == 'selfhosted'
+          && (github.event_name == 'push' || github.event_name == 'repository_dispatch')
+          && github.actor != 'dependabot[bot]'
+          && fromJSON('["self-hosted", "macOS", "ARM64"]')
           || inputs.ci && !inputs.release && matrix.target == 'node24-linux-x64'
           && vars.DSH_CI_FAILOVER_LINUX == 'blacksmith' && 'blacksmith-2vcpu-ubuntu-2404'
           || inputs.ci && !inputs.release && matrix.target == 'node24-win-x64'

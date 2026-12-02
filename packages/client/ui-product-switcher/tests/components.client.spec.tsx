@@ -6,6 +6,7 @@ import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { ComposerSurface, type ComposerSurfaceProps } from '../src/client/ComposerView.tsx'
 import type { ComposerSwitcherState } from '../src/client/composer-bridge.ts'
 import { de, en, es, fr, ja, pt, ru, zh } from '../src/client/locales.ts'
+import css from '../src/client/ProductSwitcher.module.css'
 import { ProductControl } from '../src/client/ProductSwitcher.tsx'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -55,8 +56,6 @@ describe('ProductControl', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     const menu = screen.getByRole('menu', { name: 'Switch product' })
     expect(trigger.getAttribute('aria-controls')).toBe(menu.id)
-    // The product rows carry the trigger's wordmark type.
-    expect(menu.className).toMatch(/menu/)
     expect(screen.queryAllByRole('menuitem')).toEqual([])
     const rows = screen.getAllByRole('menuitemradio')
     expect(rows.map(row => [row.textContent, row.getAttribute('aria-checked')])).toEqual([
@@ -70,6 +69,14 @@ describe('ProductControl', () => {
     expect(onChange.mock.calls).toEqual([['superharness']])
     // Choosing closes the menu again.
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('draws the product rows in the trigger\'s wordmark type', () => {
+    render(<ProductControl value="superharness" label="Switch product" superharness="Superharness" composer="Composer" onChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Switch product' }))
+    const menu = screen.getByRole('menu', { name: 'Switch product' })
+    expect(menu.getAttribute('class')).toContain(css.menu)
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(2)
   })
 
   it('reports the product the user chose, including a repeat of the current one', () => {

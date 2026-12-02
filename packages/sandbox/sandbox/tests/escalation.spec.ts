@@ -111,6 +111,20 @@ describe('approveEscalation', () => {
         ja: 'workspace-write 権限でこの操作を許可します：the user asked to write in the workspace',
       },
     })
+    expect(seen[0]).not.toHaveProperty('grantKey')
+  })
+
+  it('offers a Session grant for the tool and mode pair only when the tool opts in', async () => {
+    const seen: { grantKey?: string }[] = []
+    const record = approver('allowed-once', r => seen.push(r as { grantKey?: string }))
+    await approveEscalation(req(), ingredients({ approver: record, sessionGrant: true }))
+    await approveEscalation(req({ requestedMode: 'danger-full-access' }), ingredients({ approver: record, toolName: 'write', sessionGrant: true }))
+    await approveEscalation(req(), ingredients({ approver: record, sessionGrant: false }))
+    expect(seen.map(r => r.grantKey)).toEqual([
+      'sandbox-escalation:bash:read-only->workspace-write',
+      'sandbox-escalation:write:read-only->danger-full-access',
+      undefined,
+    ])
   })
 
   it.each(ESCALATION_TARGETS)('repeating %s succeeds without asking for approval', async (mode) => {

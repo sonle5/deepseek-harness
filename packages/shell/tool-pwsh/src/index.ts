@@ -295,6 +295,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         callId: exec.callId,
         toolName: 'pwsh',
         signal: exec.signal,
+        sessionGrant: true,
       },
     )
   }

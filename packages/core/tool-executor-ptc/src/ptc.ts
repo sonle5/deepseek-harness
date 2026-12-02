@@ -322,7 +322,7 @@ export function createRunCodeTransport(
             subject: 'program',
           }, {
             approver: ctx.get('approval'), agent: exec.agent, callId: exec.callId,
-            toolName, signal: callSignal,
+            toolName, signal: callSignal, sessionGrant: true,
           })
           policy = { ...confined, mode: approvedMode }
         }

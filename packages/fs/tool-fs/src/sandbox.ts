@@ -109,6 +109,7 @@ export class FsSandboxController {
         callId: exec.callId,
         toolName,
         signal: exec.signal,
+        sessionGrant: true,
       },
     )
     return { ...policy, mode: approvedMode }

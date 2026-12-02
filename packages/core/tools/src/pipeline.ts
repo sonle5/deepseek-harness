@@ -1,4 +1,5 @@
 /** Shared tool invocation policy, cancellation, and result settlement. @module */
+import { createHash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ScopeKey } from '@deepseek-ai/dsh-scope'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
@@ -449,6 +450,8 @@ export class ToolExecutionPipeline {
    * distinct reasons so the model can tell a human "no" from an absent
    * approval channel. Every denial carries `ApprovalError` with
    * `APPROVAL_REJECTED`, `APPROVAL_CANCELLED`, or `APPROVAL_UNAVAILABLE`.
+   * The grant key names the tool and a digest of its exact arguments, so a
+   * Session grant covers only identical calls.
    */
   private async serviceAsk(
     exec: ToolExecution,
@@ -473,6 +476,7 @@ export class ToolExecutionPipeline {
       callId: exec.callId,
       ...ask.reason !== undefined ? { reason: ask.reason } : {},
       ...ask.displayReason !== undefined ? { displayReason: ask.displayReason } : {},
+      grantKey: `tool:${exec.name}:${createHash('sha256').update(JSON.stringify(exec.arguments)).digest('hex')}`,
       signal: exec.signal,
     })
     switch (outcome) {

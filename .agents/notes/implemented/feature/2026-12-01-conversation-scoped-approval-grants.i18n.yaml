@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-01-conversation-scoped-approval-grants.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-01-conversation-scoped-approval-grants.md
+/agent-note-conversation-scoped-approval-grants:
+  en: 3802b3093843ce21
+  zh: e07aa1659f64e888
+/agent-note-conversation-scoped-approval-grants/problem:
+  en: 6c801b9e7412fa9e
+  zh: 15e758bccea056e8
+/agent-note-conversation-scoped-approval-grants/decision:
+  en: a2a79b416bf63413
+  zh: 9c66f0c19fe9d8f2
+/agent-note-conversation-scoped-approval-grants/alternatives-considered:
+  en: 9ff82003521e60d5
+  zh: d38adbfa52c2f651
+/agent-note-conversation-scoped-approval-grants/consequences:
+  en: 46e9ea349129d1b1
+  zh: 1507340ec063aa39

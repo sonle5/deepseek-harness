@@ -2,7 +2,8 @@
 import type { ApprovalComposerProps } from './contract/slots.ts'
 
 /**
- * Render the shared card using the tool approval's one-shot decision policy.
+ * Render the shared card using the tool approval's decision policy: allow once,
+ * or allow for the rest of the conversation when the asker permits it.
  * @param props Selector-matched request and standard Slot props.
  * @returns The approval composer takeover.
  */
@@ -16,5 +17,8 @@ export function ApprovalPanel(props: ApprovalComposerProps) {
     canAnswer: () => approval.answerable,
     onAllow: () => approval.answer('allowed-once'),
     onReject: () => approval.answer('rejected'),
+    ...(approval.sessionGrant
+      ? { alwaysLabel: props.t('allowSession'), onAlways: () => approval.answer('allowed-session') }
+      : {}),
   })
 }

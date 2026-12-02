@@ -159,6 +159,7 @@ export interface EscalationApprover<A = object, C = string> {
     callId: C
     reason: string
     displayReason?: { readonly en: string; readonly [locale: string]: string }
+    grantKey?: string
     signal?: AbortSignal
   }): Promise<EscalationOutcome>
 }
@@ -181,6 +182,12 @@ export interface EscalationApproval<A = object, C = string> {
   toolName: string
   /** The tool-execution abort signal the approval request rides, when present. */
   signal?: AbortSignal
+  /**
+   * Whether the user may allow this tool's escalation from the effective mode
+   * to the requested mode for the rest of the Session. Omitted or `false`
+   * limits every approval to the call that asked.
+   */
+  sessionGrant?: boolean
 }
 
 /** One escalation request, as {@link approveEscalation} judges it. */
@@ -196,9 +203,21 @@ export interface EscalationRequest {
 }
 
 /**
+ * Session grant identity of one tool's escalation between two modes.
+ * @param toolName - the escalating tool.
+ * @param effectiveMode - the call's effective mode.
+ * @param requestedMode - the strictly wider requested mode.
+ * @returns the grant key that equal escalations share.
+ */
+function escalationGrantKey(toolName: string, effectiveMode: SandboxMode, requestedMode: SandboxMode): string {
+  return `sandbox-escalation:${toolName}:${effectiveMode}->${requestedMode}`
+}
+
+/**
  * Resolve a sandbox permission request before execution. Repeating the call's
  * effective mode returns it without approval. A strictly wider mode requires
- * approval and applies only to this call. Narrower or unsupported targets,
+ * approval and applies only to this call, unless `approval.sessionGrant`
+ * lets the user allow the same escalation of the same tool for the Session. Narrower or unsupported targets,
  * missing approval services or agents for widening, and non-grant outcomes
  * throw {@link SandboxEscalationError} before execution; a `cancelled`
  * outcome while `approval.signal` is aborted rethrows the signal's reason.
@@ -238,6 +257,7 @@ export async function approveEscalation<A, C>(request: EscalationRequest, approv
     callId: approval.callId,
     reason: `escalate sandbox to ${mode}: ${justification}`,
     displayReason: escalationDisplayReason(mode, justification),
+    ...approval.sessionGrant === true ? { grantKey: escalationGrantKey(approval.toolName, effectiveMode, mode as SandboxMode) } : {},
     ...approval.signal ? { signal: approval.signal } : {},
   })
   switch (outcome) {

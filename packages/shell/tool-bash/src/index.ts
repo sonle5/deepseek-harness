@@ -283,6 +283,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         callId: exec.callId,
         toolName: 'bash',
         signal: exec.signal,
+        sessionGrant: true,
       },
     )
   }

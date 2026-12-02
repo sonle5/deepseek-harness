@@ -84,13 +84,13 @@ try {
   report.locale = await page.evaluate(() => document.documentElement.lang)
 
   await step('composer', async () => {
-    await styles(page.getByRole('button', { name: 'Send' }), 'send-disabled')
+    await styles(page.getByRole('button', { name: 'Send message' }), 'send-disabled')
     await capture(page, 'composer-empty')
     const input = page.locator('[data-composer-input][contenteditable="true"]').first()
     await input.click()
     await page.keyboard.type('Compare the component tokens')
     await sleep(800)
-    await styles(page.getByRole('button', { name: 'Send' }), 'send-enabled')
+    await styles(page.getByRole('button', { name: 'Send message' }), 'send-enabled')
     await capture(page, 'composer-typed')
     // The composer card is the nearest ancestor of the input that carries a shadow.
     await input.evaluate((element) => {
@@ -101,15 +101,14 @@ try {
     await styles(page.locator('[data-evidence-card]'), 'composer-card')
   })
 
-  await step('dump', async () => {
-    await capture(page, 'surface')
-  })
-
   await step('menu', async () => {
-    // The project row's action button: the row that is not the new-project control.
-    const trigger = page.getByRole('button', { name: /actions for/i }).last()
-    await trigger.hover({ force: true })
-    await trigger.click({ force: true })
+    // The row reveals its actions on hover; the app is English on the runner.
+    const trigger = page.getByRole('button', { name: /^Project actions for / }).first()
+    const row = trigger.locator('xpath=ancestor::*[.//*[contains(normalize-space(.), "Default project")]][1]')
+    await row.hover()
+    await sleep(600)
+    await capture(page, 'project-row-hover')
+    await trigger.click()
     const menu = page.getByRole('menu').last()
     await menu.waitFor({ timeout: 10_000 })
     await styles(menu, 'menu')
@@ -144,12 +143,27 @@ try {
     await page.keyboard.press('Escape')
   })
 
+  // Settings surface: its primary and secondary buttons take the same tokens.
+  await step('settings', async () => {
+    const open = page.getByRole('button', { name: 'Settings', exact: true }).first()
+    await open.click()
+    const surface = page.getByRole('dialog').first()
+    await surface.waitFor({ timeout: 15_000 })
+    await sleep(1500)
+    await capture(page, 'settings')
+    const buttons = surface.getByRole('button')
+    const texts = await buttons.allInnerTexts()
+    report.settingsButtons = texts.slice(0, 40)
+    await page.keyboard.press('Escape')
+    await sleep(800)
+  })
+
   // Reduced motion: the same composer with the media feature on, recording the computed transition.
   await step('reduced motion', async () => {
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
     await sleep(500)
     report.reducedMotion = await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
-    await styles(page.getByRole('button', { name: 'Send' }), 'send-reduced-motion')
+    await styles(page.getByRole('button', { name: 'Send message' }), 'send-reduced-motion')
   })
 } catch (error) {
   writeFileSync(join(out, 'error.txt'), `${error.stack}\n`)

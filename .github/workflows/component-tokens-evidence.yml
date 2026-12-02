@@ -1,7 +1,6 @@
 name: Component tokens evidence (Issue 150, temporary)
 
 on:
-  workflow_dispatch:
   pull_request:
     branches: [agent/onenexus-component-tokens-0edd4c94843c]
 

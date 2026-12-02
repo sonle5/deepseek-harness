@@ -52,19 +52,36 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: '^24.22.3'
+      # A self-hosted workspace retains other jobs' checkouts, and Node's module
+      # lookup reaches their node_modules from any directory below them.
+      # actions/checkout writes only inside the workspace, so the checkout moves
+      # to a run-scoped directory outside it. pnpm/action-setup joins
+      # package_json_file to the workspace path, so that input stays relative.
+      - name: Move the checkout outside the runner workspace
+        id: isolate
+        env:
+          PUBLISHER_ROOT: ${{ runner.temp }}/publisher-isolated-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          mv publisher-isolated "$PUBLISHER_ROOT"
+          package_json=$(node -p 'path.relative(process.env.GITHUB_WORKSPACE, path.join(process.env.PUBLISHER_ROOT, "package.json"))')
+          echo "PUBLISHER_ROOT=$PUBLISHER_ROOT" >> "$GITHUB_ENV"
+          echo "package-json=$package_json" >> "$GITHUB_OUTPUT"
       - name: Check preflights before dependency installation
-        working-directory: publisher-isolated
+        working-directory: ${{ env.PUBLISHER_ROOT }}
         run: node apps/desktop-publisher/tests/preinstall.mjs
       - uses: pnpm/action-setup@v5.0.0
         with:
-          package_json_file: publisher-isolated/package.json
+          package_json_file: ${{ steps.isolate.outputs.package-json }}
           dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Install only publisher production dependencies
-        working-directory: publisher-isolated
+        working-directory: ${{ env.PUBLISHER_ROOT }}
         run: pnpm --filter @deepseek-ai/dsh-desktop-publisher --fail-if-no-match install --prod --frozen-lockfile --ignore-scripts
       - name: Load publisher without Desktop or root development dependencies
-        working-directory: publisher-isolated/apps/desktop-publisher
+        working-directory: ${{ env.PUBLISHER_ROOT }}/apps/desktop-publisher
         run: node --import tsx tests/isolated-install.mjs
+      - name: Remove the isolated checkout
+        if: always() && runner.environment == 'self-hosted' && env.PUBLISHER_ROOT != ''
+        run: rm -rf "${PUBLISHER_ROOT:?}"
 
 
   # Enterprise jobs isolate coverage, static analysis, and the build-backed

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import * as yaml from 'js-yaml'
@@ -377,6 +377,68 @@ describe('CI workflow', () => {
       failures: ['no publisher-isolated leg succeeded in this run attempt', 'publisher-isolated (linux) never acquired a runner'],
     })
     expect(await classifyJobs([unrelated])).toEqual({ warnings: [], failures: ['no publisher-isolated leg succeeded in this run attempt'] })
+  })
+
+  it.skipIf(process.platform === 'win32')('installs and loads the publisher outside the runner workspace node_modules', () => {
+    const job = workflowJob(loadWorkflow('.github/workflows/ci.yml'), 'publisher-isolated')
+    if (!Array.isArray(job.steps)) throw new TypeError('the publisher job must define steps')
+    const steps = job.steps.filter(isRecord)
+    const isolateIndex = steps.findIndex(step => step.id === 'isolate')
+    const isolate = steps[isolateIndex]
+    const cleanup = steps.find(step => step.name === 'Remove the isolated checkout')
+    if (!isolate || typeof isolate.run !== 'string' || !cleanup || typeof cleanup.run !== 'string') throw new TypeError('the publisher job must move and remove its checkout')
+    expect(steps.find(step => step.uses === 'actions/checkout@v7.0.1')?.with).toEqual({ 'persist-credentials': false, path: 'publisher-isolated' })
+    expect(isolate.env).toEqual({ PUBLISHER_ROOT: '${{ runner.temp }}/publisher-isolated-${{ github.run_id }}-${{ github.run_attempt }}' })
+    for (const step of steps.slice(isolateIndex + 1)) {
+      if ('working-directory' in step) expect(step['working-directory']).toMatch(/^\$\{\{ env\.PUBLISHER_ROOT \}\}(\/|$)/)
+      if (typeof step.uses === 'string' && step.uses.startsWith('pnpm/action-setup@')) {
+        expect(step.with).toMatchObject({ package_json_file: '${{ steps.isolate.outputs.package-json }}' })
+      }
+    }
+    expect(steps.at(-1)).toBe(cleanup)
+    expect(cleanup.if).toBe("always() && runner.environment == 'self-hosted' && env.PUBLISHER_ROOT != ''")
+
+    // A workspace holding another job's dependencies, as on a self-hosted runner.
+    const fixture = mkdtempSync(join(tmpdir(), 'ci-publisher-isolated-'))
+    try {
+      const workspace = join(fixture, '_work', 'repo', 'repo')
+      const runnerTemp = join(fixture, '_work', '_temp')
+      const publisherRoot = join(runnerTemp, 'publisher-isolated-7-2')
+      mkdirSync(join(workspace, 'node_modules', 'vite'), { recursive: true })
+      writeFileSync(join(workspace, 'node_modules', 'vite', 'package.json'), JSON.stringify({ name: 'vite', main: 'index.js' }))
+      writeFileSync(join(workspace, 'node_modules', 'vite', 'index.js'), '')
+      mkdirSync(join(workspace, 'publisher-isolated'), { recursive: true })
+      writeFileSync(join(workspace, 'publisher-isolated', 'package.json'), '{}')
+      mkdirSync(runnerTemp, { recursive: true })
+      const envFile = join(fixture, 'env')
+      const outputFile = join(fixture, 'output')
+      const run = (script: string, env: Record<string, string>) => spawnSync('bash', ['-e', '-o', 'pipefail', '-c', script], {
+        cwd: workspace, encoding: 'utf8', timeout: 10_000,
+        env: { PATH: `${dirname(process.execPath)}:${process.env.PATH ?? ''}`, GITHUB_WORKSPACE: workspace, GITHUB_ENV: envFile, GITHUB_OUTPUT: outputFile, ...env },
+      })
+      const resolvesVite = (directory: string) => {
+        const child = spawnSync(process.execPath, ['-e', 'require.resolve("vite")'], { cwd: directory, encoding: 'utf8', timeout: 10_000, env: { PATH: process.env.PATH } })
+        if (child.status !== 0 && !child.stderr.includes('MODULE_NOT_FOUND')) throw new Error(child.stderr)
+        return child.status === 0
+      }
+      expect(resolvesVite(join(workspace, 'publisher-isolated'))).toBe(true)
+
+      const moved = run(isolate.run, { PUBLISHER_ROOT: publisherRoot })
+      expect(moved.status, moved.stderr).toBe(0)
+      expect(readFileSync(envFile, 'utf8')).toBe(`PUBLISHER_ROOT=${publisherRoot}\n`)
+      const packageJson = /^package-json=(.+)\n$/.exec(readFileSync(outputFile, 'utf8'))?.[1]
+      if (packageJson === undefined) throw new TypeError('the move step must output the package.json path')
+      expect(resolve(workspace, packageJson)).toBe(join(publisherRoot, 'package.json'))
+      expect(existsSync(join(workspace, 'publisher-isolated'))).toBe(false)
+      expect(resolvesVite(publisherRoot)).toBe(false)
+
+      const removed = run(cleanup.run, { PUBLISHER_ROOT: publisherRoot })
+      expect(removed.status, removed.stderr).toBe(0)
+      expect(existsSync(publisherRoot)).toBe(false)
+      expect(run(cleanup.run, { PUBLISHER_ROOT: '' }).status).not.toBe(0)
+    } finally {
+      rmSync(fixture, { recursive: true, force: true })
+    }
   })
 
   it.each(['ci.yml', 'ci-master.yml', 'e2e.yml', 'release.yml', 'release-vendor.yml'])(

@@ -27,6 +27,7 @@
 - button "Branch into a new conversation"
 - text: {{clock}} Now give the same explanation to a human reader. {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
 - button "Analysis completed" [expanded]
@@ -35,6 +36,7 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
+- button "Retry reply"
 - button "Branch into a new conversation"
 - text: {{clock}}
 - textbox "Message or run a task"

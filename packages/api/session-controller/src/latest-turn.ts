@@ -4,7 +4,8 @@
  * conversation nodes a `turn/rollback` must name with their heuristic price.
  */
 import type {} from './types.ts'
-import { deriveEventMessage, isTurnRollbackNode } from '@deepseek-ai/dsh-session'
+import { deriveEventMessage } from '@deepseek-ai/dsh-session'
+import { isTurnRollbackNode } from '@deepseek-ai/dsh-session/surface'
 import type { SessionEvent, SessionSeq, UserMessage } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import { estimateMessage } from '@deepseek-ai/dsh-token-meter/estimate'

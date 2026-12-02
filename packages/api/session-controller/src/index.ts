@@ -470,6 +470,11 @@ export class SessionController extends TypertRemoteService {
   @Remote('replaceTurn')
   async replaceTurn(request: SessionReplaceTurnRequest, signal: AbortSignal): Promise<SessionPromptValue> {
     signal.throwIfAborted()
+    // Remote callers can submit untyped JSON, so refuse an unknown action before any maintenance work.
+    const action: unknown = request.action?.kind
+    if (action !== 'retry' && action !== 'edit') {
+      throw new RemoteError('gateway/bad-request', 'replaceTurn action must be retry or edit', {})
+    }
     if (request.action.kind === 'edit' && request.action.text.trim().length === 0) {
       throw new RemoteError('gateway/bad-request', 'edited prompt must include non-whitespace text', {})
     }

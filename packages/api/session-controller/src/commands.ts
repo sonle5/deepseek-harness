@@ -479,6 +479,7 @@ export class SessionCommandController {
         if (inbox.nextTurn.length > 0 || inbox.nextStep.length > 0) throw unavailable('PENDING_INPUT')
         const turn = replaceableTurn(this.latestTurn.stateOf(agent.session))
         if (turn?.turn !== request.turn) throw unavailable('NOT_LATEST_REPLACEABLE_TURN')
+        // An edit carries the new text as one leading block; attachments keep their order after it.
         const content = request.action.kind === 'retry'
           ? turn.prompt.content
           : [{ type: 'text' as const, text: request.action.text }, ...turn.prompt.content.filter(block => block.type !== 'text')]

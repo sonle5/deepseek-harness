@@ -344,18 +344,21 @@ export class CordisCatalogProjector {
         ambiguous.add(declaration.name)
         continue
       }
-      declarations.set(
-        declaration.name,
-        declaration.text.length > maxDeclarationChars
-          ? `${declaration.text.slice(0, maxDeclarationChars)} /* …truncated — full shape in source */`
-          : declaration.text,
-      )
+      declarations.set(declaration.name, declaration.text)
     }
     for (const name of ambiguous) declarations.delete(name)
-    return referencedTypes([
+    const referenced = referencedTypes([
       ...services.flatMap(service => service.methods.map(method => method.signature)),
       ...events.map(event => event.signature),
     ], declarations)
+    // The closure reads full declarations, so truncation cannot hide a member's
+    // referenced type; only the rendered text is bounded.
+    return referenced.map(declaration => ({
+      name: declaration.name,
+      declaration: declaration.declaration.length > maxDeclarationChars
+        ? `${declaration.declaration.slice(0, maxDeclarationChars)} /* …truncated — full shape in source */`
+        : declaration.declaration,
+    }))
   }
 }
 

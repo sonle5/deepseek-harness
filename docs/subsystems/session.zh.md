@@ -359,6 +359,10 @@ type SurfaceOp =
 
 `'append'` 在尾部追加。`replace` 恰好包含 `op`、`startSeq` 和 `endSeq`；它遮蔽两个当前 surface 节点之间的闭区间，并在原位置插入新事件。相同端点仅替换一个条目。所有引用的事件都必须在日志中早于新事件。位置按 surface 顺序而非数值序号顺序确定。
 
+### 撤回一个轮次：`turn/rollback`
+
+对最新轮次的编辑或重试会在替换提示自身的事件之前，通过 [`replaceTurn`](#ctxsessioncontroller--sessioncontroller) 追加 `turn/rollback`。该事件记录被撤回的轮次、它的 `turn/start`–`turn/end` 范围、按 surface 顺序撤回的会话节点及其估算 token 数。surface 保留全部 system、developer 与 context 节点，丢弃会话节点，因此被撤回的回复离开模型历史，而渲染出的提示仍可重建；两代内容都留在日志中。写入方把该事件标记为 `ignorable`，因此不认识该事件类型的读取方仍能打开 Session 并读取全部轮次。范围必须是该轮次自己的边界且其后没有该轮次的事件，节点列表必须等于该轮次当前的会话节点，替换操作也不得作用于被撤回的轮次。
+
 ### `SurfaceIntent`：`session.append()` 的参数
 
 ```ts type-equiv

@@ -92,6 +92,9 @@ it('rejects blank edits, stale turns, queued input, running turns and fresh sess
   agent.followup(createUserMessage({ content: [{ type: 'text', text: 'first task' }], source: { kind: 'user' } }))
   await agent.whenIdle()
   expect(await refused(request('blank', 1, { kind: 'edit', text: '  ' }))).toMatchObject({ error: { code: 'gateway/bad-request' } })
+  // An untyped wire caller can submit any kind; the gateway refuses it before touching the log.
+  const unknownKind = await refused({ ...request('unknown', 1, { kind: 'retry' }), action: { kind: 'append' } } as never)
+  expect(unknownKind).toMatchObject({ error: { code: 'gateway/bad-request' } })
   await refused(request('stale', 3, { kind: 'retry' }))
   const pending = createUserMessage({ content: [{ type: 'text', text: 'queued' }], source: { kind: 'user' } })
   agent.inbox.append('next-turn', pending)

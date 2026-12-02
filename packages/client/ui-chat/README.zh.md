@@ -22,6 +22,7 @@ kind: "package-reference"
 - [继承历史分隔线](#inherited-history-divider)
 - [轮次 token 用量](#turn-token-usage)
 - [已完成轮次的页脚](#completed-turn-footer)
+- [编辑提示与重试回复](#edit-and-retry)
 - [轮次过程折叠](#turn-process-folding)
 - [分组渲染](#grouped-rendering)
 - [滚动归属](#scroll-ownership)
@@ -108,6 +109,11 @@ Chat 在 `MarkdownDelegateProvider.getTriggerProps` 接入处适配 Markdown 目
 已完成轮次的操作页脚位于记录的轮次结束之后。操作行与前方正文或扩展内容相隔 20px。只有最新轮次且最后可见内容为回复时，操作常显；其他结尾及历史轮次在悬停或键盘聚焦时显示操作。不支持悬停的设备始终显示操作。分支操作不可用时，鼠标或触摸点击可查看原因，不会创建分支。
 
 -----
+
+<a id="edit-and-retry"></a>
+## 编辑提示与重试回复
+
+当 Session 空闲时，`latestTurn` 指向的最新轮次会在页脚提供“重试”，并在这条提示上提供“编辑”。两者都会调用 `session.replaceTurn`：记录一次 `turn/rollback`，并在新的轮次中重新运行提示，因此被撤回轮次的行会以原有 key 离开流程，替换内容作为普通轮次渲染。队列与运行状态都不会改变；编辑只替换文本，保留提示的非文本附件。编辑会在提示的列宽内打开内联编辑器，并提供发送与取消控件；Enter 保存，Escape 取消。任何运行、访问被拒绝或更新的轮次都会移除这两个操作。
 
 <a id="turn-process-folding"></a>
 ## 轮次过程折叠

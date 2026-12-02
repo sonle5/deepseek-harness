@@ -10,6 +10,7 @@
     - tab "Trajectory"
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Completed · 1 failed tool call · 1 denied tool call
 - button "Completed in {{duration}} · 1 failed tool call · 1 denied tool call" [disabled]
 - text: Failed
@@ -35,6 +36,7 @@
     - tab "Trajectory"
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Completed · 1 failed tool call · 1 denied tool call
 - button "Completed in {{duration}} · 1 failed tool call · 1 denied tool call" [disabled]
 - text: Failed

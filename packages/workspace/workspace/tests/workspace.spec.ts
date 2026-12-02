@@ -1682,6 +1682,30 @@ describe('session move between Workspaces', () => {
     expect(storedState(result.pool).relocatedSessions).toEqual({})
   })
 
+  it('forgets a relocation whose header carries no cwd, or whose cwd no Workspace accounts', async () => {
+    const home = await makeDir('undo-orphan')
+    const goneDir = await makeDir('undo-orphan-removed')
+    const gone = await realpath(goneDir)
+    const result = await harness({ sessions: [header('blank'), header('gone', gone, 50), header('s1', home, 100)] })
+    const source = await result.registry.create(home)
+    // `gone` was accounted by a Workspace that is deleted before anyone returns it.
+    const deleted = await result.registry.create(gone)
+    await source.attachSession(brandString<SessionId>('s1'))
+    const target = await result.registry.create(await makeDir('undo-orphan-target'))
+    for (const id of ['blank', 'gone']) await result.registry.moveSession(brandString<SessionId>(id), target.id)
+
+    await result.registry.undoMoveSession(brandString<SessionId>('blank'))
+    expect(result.registry.relocatedPath(brandString<SessionId>('blank'))).toBeUndefined()
+    // The recorded cwd left the registry, so the session is only ungrouped.
+    await result.registry.delete(deleted.id)
+    await rm(goneDir, { recursive: true, force: true })
+    await result.registry.undoMoveSession(brandString<SessionId>('gone'))
+    expect(result.registry.relocatedPath(brandString<SessionId>('gone'))).toBeUndefined()
+    // Neither session resolves to a Workspace, so both stay where the move left them.
+    expect(source.sessionIds).toEqual(['s1'])
+    expect(target.sessionIds).toEqual(['blank'])
+  })
+
   it('returns a moved session to its header cwd Workspace, and forgets the relocation', async () => {
     const from = await makeDir('undo-from')
     const to = await makeDir('undo-to')

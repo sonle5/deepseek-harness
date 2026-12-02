@@ -70,6 +70,58 @@ const LIBREOFFICE_PACKAGES = new Set([
   '@deepseek-ai/libreoffice-kit-win32-x64',
 ])
 
+/** Stylesheet whose `@font-face` families the Web and Desktop builds ship. */
+const BUNDLED_FONT_STYLESHEET = 'packages/client/ui-theme/src/styles/brand-font.css'
+
+/** One typeface shipped as local WOFF2 subsets beside its license file. */
+interface BundledFont {
+  family: string
+  repo: string
+  license: string
+}
+
+/** Every family declared in {@link BUNDLED_FONT_STYLESHEET}; `bundledFonts()` rejects a mismatch. */
+const BUNDLED_FONTS: readonly BundledFont[] = [
+  { family: 'Plus Jakarta Sans', repo: 'https://github.com/tokotype/PlusJakartaSans', license: 'Plus-Jakarta-Sans-OFL.txt' },
+  { family: 'Space Grotesk', repo: 'https://github.com/floriankarsten/space-grotesk', license: 'Space-Grotesk-OFL.txt' },
+  { family: 'Inter', repo: 'https://github.com/rsms/inter', license: 'Inter-OFL.txt' },
+  { family: 'IBM Plex Serif', repo: 'https://github.com/IBM/plex', license: 'IBM-Plex-Serif-OFL.txt' },
+]
+
+/**
+ * Read the font families the bundled stylesheet declares.
+ * @param css - stylesheet text.
+ * @returns the distinct `font-family` names of its `@font-face` rules, in declaration order.
+ */
+export function fontFaceFamilies(css: string): string[] {
+  const families = new Set<string>()
+  for (const [, family] of css.matchAll(/@font-face\s*\{[^}]*?font-family:\s*'([^']+)'/gu)) {
+    if (family !== undefined) families.add(family)
+  }
+  return [...families]
+}
+
+/**
+ * Check the disclosed font list against the stylesheet and license files.
+ * @returns the disclosed fonts in stylesheet order.
+ * @throws Error when a declared family lacks a disclosure row, a row names no declared family, or a license file is missing.
+ */
+function bundledFonts(): BundledFont[] {
+  const stylesheet = resolve(root, BUNDLED_FONT_STYLESHEET)
+  const families = fontFaceFamilies(readFileSync(stylesheet, 'utf8'))
+  const missing = families.filter(family => !BUNDLED_FONTS.some(font => font.family === family))
+  const stale = BUNDLED_FONTS.filter(font => !families.includes(font.family)).map(font => font.family)
+  if (missing.length > 0 || stale.length > 0) {
+    throw new Error(`gen-third-party-notices: BUNDLED_FONTS must match ${BUNDLED_FONT_STYLESHEET} (missing: ${missing.join(', ') || 'none'}; not declared: ${stale.join(', ') || 'none'}).`)
+  }
+  for (const font of BUNDLED_FONTS) {
+    if (!existsSync(resolve(dirname(stylesheet), font.license))) {
+      throw new Error(`gen-third-party-notices: ${font.family} has no license file ${font.license} beside ${BUNDLED_FONT_STYLESHEET}.`)
+    }
+  }
+  return BUNDLED_FONTS.toSorted((a, b) => families.indexOf(a.family) - families.indexOf(b.family))
+}
+
 /**
  * Whether a non-permissive runtime declaration has an identity-scoped owner
  * authorization. This does not reclassify its terms as permissive.
@@ -773,6 +825,8 @@ export async function render(): Promise<string> {
   const python = collectPython()
   const bundledPython = collectBundledPythonDependencies(primaryRuntimeLock.pythonPackages)
   const patched = collectPatched()
+  const fonts = bundledFonts()
+  const fontDirectory = dirname(BUNDLED_FONT_STYLESHEET)
   const claudeDistribution = runtimeDeps.some(
     dep => dep.name === CLAUDE_AGENT_SDK_PACKAGE,
   )
@@ -811,6 +865,14 @@ ${renderNpmTable(runtimeDeps)}
 pnpm applies local patches to the following packages at install time, so shipped artifacts carry modified copies; each patch file is the complete record of the modification:
 
 ${patchedLines.join('\n')}
+
+## Bundled fonts
+
+The Web and Desktop builds ship these typefaces as local WOFF2 subsets declared in [\`${BUNDLED_FONT_STYLESHEET.split('/').pop()}\`](${BUNDLED_FONT_STYLESHEET}); no font loads from a remote host. Each license file travels with the fonts in every build.
+
+| Typeface | License | License file |
+| --- | --- | --- |
+${fonts.map(font => `| [${font.family}](${font.repo}) | OFL-1.1 | [\`${font.license}\`](${fontDirectory}/${font.license}) |`).join('\n')}
 
 ## Chrome DevTools frontend
 

@@ -73,11 +73,14 @@ export default defineConfig([
           async generateBundle() {
             for (const name of [
               'design-platform.css', 'brand-font.css',
+              'plus-jakarta-sans-latin.woff2', 'plus-jakarta-sans-latin-ext.woff2', 'plus-jakarta-sans-vietnamese.woff2',
               'space-grotesk-latin.woff2', 'space-grotesk-latin-ext.woff2', 'space-grotesk-vietnamese.woff2',
+              'inter-latin.woff2', 'inter-latin-ext.woff2', 'inter-vietnamese.woff2',
               'ibm-plex-serif-latin-400.woff2', 'ibm-plex-serif-latin-600.woff2', 'ibm-plex-serif-latin-700.woff2',
               'ibm-plex-serif-latin-ext-400.woff2', 'ibm-plex-serif-latin-ext-600.woff2', 'ibm-plex-serif-latin-ext-700.woff2',
               'ibm-plex-serif-vietnamese-400.woff2', 'ibm-plex-serif-vietnamese-600.woff2',
-              'ibm-plex-serif-vietnamese-700.woff2', 'Space-Grotesk-OFL.txt', 'IBM-Plex-Serif-OFL.txt',
+              'ibm-plex-serif-vietnamese-700.woff2', 'Plus-Jakarta-Sans-OFL.txt', 'Space-Grotesk-OFL.txt', 'Inter-OFL.txt',
+              'IBM-Plex-Serif-OFL.txt',
             ]) {
               this.emitFile({
                 type: 'asset',

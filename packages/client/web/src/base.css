@@ -141,12 +141,26 @@ pre,
   text-autospace: no-autospace;
 }
 
+/* Monospaced text keeps its column grid under the body's word spacing. */
+code,
+pre,
+kbd,
+[data-diff],
+[data-read],
+[data-search],
+[data-terminal],
+.xterm {
+  word-spacing: normal;
+}
+
 /* Form controls don't inherit the body font (UA sheets pin their families —
-   Chrome buttons fall back to Arial, textareas to monospace), so the app
-   stack is re-applied to them explicitly, as upstream's global reset does. */
+   Chrome buttons fall back to Arial, textareas to monospace — and reset word
+   spacing), so the app stack is re-applied to them explicitly, as upstream's
+   global reset does. */
 button,
 input,
 select,
 textarea {
   font-family: inherit;
+  word-spacing: inherit;
 }

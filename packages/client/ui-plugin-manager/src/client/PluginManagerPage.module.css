@@ -187,9 +187,11 @@
 
 .pageTitle {
   margin: 0;
+  font-family: var(--dsw-font-family-display);
   font-size: 20px;
-  font-weight: 500;
+  font-weight: 700;
   line-height: 28px;
+  letter-spacing: -0.04em;
 }
 
 .pageIntro {

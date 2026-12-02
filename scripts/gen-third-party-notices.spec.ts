@@ -9,6 +9,7 @@ import {
   claudeDistributionFromManifest,
   collectPythonDependencies,
   collectBundledPythonDependencies,
+  fontFaceFamilies,
   isOwnerAuthorizedRuntime,
   isPermissive,
   type Manifest,
@@ -41,7 +42,23 @@ describe('THIRD_PARTY_NOTICES.md', () => {
     expect(generated.split('## Development-only npm dependencies')[0]).toContain('| [`chrome-devtools-frontend`]')
     expect(generated.split('## Development-only npm dependencies')[0]).toContain('| [`@botiverse/oar`]')
     expect(generated).toContain('third-party license and notice files supplied by the npm source')
+    for (const family of ['Plus Jakarta Sans', 'Space Grotesk', 'Inter', 'IBM Plex Serif']) {
+      expect(generated.split('## Bundled fonts')[1]?.split('\n## ')[0]).toContain(`| [${family}](`)
+    }
     expect(readFileSync(resolve(root, 'THIRD_PARTY_NOTICES.md'), 'utf8'), 'stale notices — run `pnpm run gen-third-party-notices`').toBe(generated)
+  })
+})
+
+describe('fontFaceFamilies', () => {
+  it('reads each declared family once, in declaration order', () => {
+    const css = `@font-face { font-family: 'B Sans'; src: url(./b-latin.woff2); }
+@font-face { font-family: 'B Sans'; src: url(./b-latin-ext.woff2); }
+.x { font-family: 'Not A Face'; }
+@font-face {
+  font-family: 'A Mono';
+  src: url(./a.woff2);
+}`
+    expect(fontFaceFamilies(css)).toEqual(['B Sans', 'A Mono'])
   })
 })
 

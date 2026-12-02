@@ -103,8 +103,10 @@ describe('web e2e: sidebar multi-selection archives and restores rows together',
     onTestFailed(() => saveFailureShot(page, 'web-e2e-session-multiselect-project'))
     await projectRow().click({ button: 'right' })
     await page.getByRole('menuitem', { name: 'Archive chats' }).click()
+    // The project action states the count and asks before archiving.
+    await page.getByRole('dialog').getByRole('button', { name: 'Archive chats', exact: true }).click()
     await expect.poll(archived, { timeout: 10_000 }).toEqual([...IDS])
-    await expect.poll(() => page.getByText('4 sessions archived', { exact: false }).count(), { timeout: 10_000 }).toBe(1)
+    await expect.poll(() => page.getByText('4 chats archived', { exact: false }).count(), { timeout: 10_000 }).toBe(1)
     // Archive keeps every Session log.
     const stored = (await scaffold.ctx.sessionPersistence.list()).map(snapshot => snapshot.header.id)
     for (const id of IDS) expect(stored).toContain(brandString<SessionId>(id))

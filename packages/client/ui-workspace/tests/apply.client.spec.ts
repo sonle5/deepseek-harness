@@ -1361,7 +1361,7 @@ describe('multi-selection archive', () => {
     const archived = b.slots.entries('workspace.toast').find(row => row.options.key === 'archivedMany')!
     const display = (faceOf(archived) as ArchiveToastInjected).display(
       { kind: 'archivedMany', sessionIds: [sid('two'), sid('one'), sid('three')], seq: 1 }, b.locale.bind('workspace'), b.toast.dismissToast)
-    expect(display.text).toBe('已归档 3 个会话，可')
+    expect(display.text).toBe('已归档 3 个对话，可')
     display.actions![0]!.onClick()
     expect(unarchiveSession.mock.calls.map(call => call[0])).toEqual(['two', 'one', 'three'])
 
@@ -1425,41 +1425,6 @@ describe('multi-selection archive', () => {
       warn.mockRestore()
     }
   })
-})
-
-it('offers Archive chats for a project with archivable sessions and archives them together', async () => {
-  const b = await bench()
-  b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two', 'old', 'blank', 'child', 'gone', 'denied'])], [sid('old')]))
-  b.setSessions(sessionState([
-    summary('one', 5), summary('two', 4), summary('old', 3), { ...summary('blank', 2), blank: true },
-    { ...summary('child', 1), origin: 'subagent' }, summary('denied', 0),
-  ]))
-  b.accessSource.mockImplementation((_kind, id, action) => createSnapshotStore(!(id === 'denied' && action === 'workspace/archiveSession')))
-  declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-  await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
-  const archiveSession = vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockResolvedValue(undefined)
-  const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
-  const target = { kind: 'workspace' as const, value: { workspaceId: 'alpha' as WorkspaceId, path: '/projects/alpha', displayTitle: 'Alpha' } }
-  const menu = b.ctx.contextMenus.resolve(target)
-  await menu.ready
-  expect(menu.source.getSnapshot().map(item => item.id)).toEqual([
-    'workspace.rename/rename', 'workspace.archive-sessions/archive-sessions', 'workspace.section/move', 'workspace.delete/delete',
-  ])
-  expect(menu.source.getSnapshot()[1]).toMatchObject({ label: '归档对话' })
-  menu.select('workspace.archive-sessions/archive-sessions')
-  await vi.waitFor(() => { expect(archiveSession.mock.calls.map(call => call[0])).toEqual(['one', 'two']) })
-  await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archivedMany', sessionIds: ['one', 'two'], seq: 1 }) })
-
-  // Nothing left to archive, or an unknown project, withdraws the entry.
-  b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two'])], [sid('one'), sid('two')]))
-  const empty = b.ctx.contextMenus.resolve(target)
-  await empty.ready
-  expect(empty.source.getSnapshot().map(item => item.id)).not.toContain('workspace.archive-sessions/archive-sessions')
-  empty.dispose()
-  const unknown = b.ctx.contextMenus.resolve({ ...target, value: { ...target.value, workspaceId: 'beta' as WorkspaceId } })
-  await unknown.ready
-  expect(unknown.source.getSnapshot().map(item => item.id)).not.toContain('workspace.archive-sessions/archive-sessions')
-  unknown.dispose()
 })
 
 it('pins projects in the viewing store, marks the project read, and archives its idle chats after a counted confirmation', async () => {

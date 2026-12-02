@@ -28,7 +28,7 @@ jobs:
         run: |
           git fetch --no-tags origin pull/154/head develop
           if [ "${{ matrix.label }}" = before ]; then
-            git checkout --detach "$(git merge-base FETCH_HEAD 58e8dede64336ef0b6978ca4ce9c1f84de9b1c1e)"
+            git checkout --detach "$(git merge-base FETCH_HEAD 58e8dede64a039e589c98e19e562b069472bfcb1)"
           else
             git checkout --detach FETCH_HEAD
           fi

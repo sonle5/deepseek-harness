@@ -1,0 +1,58 @@
+name: Wordmark evidence · Intel (Issue 151, temporary)
+
+on:
+  pull_request:
+    branches: [agent/onenexus-sidebar-wordmark-feafe6871f05]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wordmark-evidence-intel
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: macos-15-intel
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Keep the capture scripts
+        run: cp -R .github/wordmark-evidence "$RUNNER_TEMP/scripts"
+      - name: Select source
+        run: |
+          git checkout --detach "$GITHUB_SHA"
+          git log --oneline -1
+          mkdir -p "$RUNNER_TEMP/evidence"
+          git rev-parse HEAD > "$RUNNER_TEMP/evidence/source-sha.txt"
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+      - run: pnpm install --frozen-lockfile
+      - name: Install the capture browser driver
+        run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright --version
+      - name: Package unsigned x64 app with Composer
+        env:
+          # Read-only token for the private Composer release pinned in apps/desktop/scripts/composer/lock.json.
+          DSH_DESKTOP_COMPOSER_TOKEN: ${{ secrets.COMPOSER_BUILDS_TOKEN }}
+        run: pnpm run package:desktop:mac:x64:unsigned
+      - name: Capture the sidebar header
+        if: always()
+        run: bash "$RUNNER_TEMP/scripts/capture.sh" after-intel "$RUNNER_TEMP/evidence" "$RUNNER_TEMP/scripts"
+      - uses: actions/upload-artifact@v7.0.1
+        if: always()
+        with:
+          name: wordmark-evidence-after-intel
+          path: ${{ runner.temp }}/evidence
+          if-no-files-found: warn
+          retention-days: 7

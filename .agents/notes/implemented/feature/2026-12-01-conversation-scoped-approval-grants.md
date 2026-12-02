@@ -16,7 +16,7 @@ The seam adds one answerer decision, `allowed-session`, and an optional `grantKe
 
 Askers choose keys narrowly:
 
-- Sandbox escalation uses `sandbox-escalation:<tool>:<effective mode>-><requested mode>`, offered by bash, pwsh, the filesystem tools and PTC programs. Plugin installation does not offer it, because those changes persist outside the Session.
+- Sandbox escalation uses `sandbox-escalation:<tool>:<effective mode>-><requested mode>:<digest>`, offered by bash, pwsh, the filesystem tools and PTC programs. The digest is a SHA-256 of the call's arguments without `justification` and `description`, so the grant covers only the same command, file operation or program between the same modes. A tool-and-mode key would let one answer for one command allow every later command from that tool at the wider mode, including `danger-full-access`, which the card does not show. Plugin installation does not offer a grant, because those changes persist outside the Session.
 - A `tools/pre-execute` `ask` uses the tool name and a SHA-256 digest of the exact arguments, so the grant covers only identical calls.
 
 The Web card shows **Allow for this conversation** only for a request with a key. Enter keeps the one-time answer. The ACP bridge and SDK server still offer one-time choices.

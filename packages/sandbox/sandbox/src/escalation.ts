@@ -16,6 +16,7 @@
  * @module dsh-sandbox/escalation
  */
 
+import { createHash } from 'node:crypto'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { escalationDisplayReason } from './locales.ts'
@@ -183,11 +184,12 @@ export interface EscalationApproval<A = object, C = string> {
   /** The tool-execution abort signal the approval request rides, when present. */
   signal?: AbortSignal
   /**
-   * Whether the user may allow this tool's escalation from the effective mode
-   * to the requested mode for the rest of the Session. Omitted or `false`
-   * limits every approval to the call that asked.
+   * The escalating call's arguments. When present, the user may allow this
+   * tool's escalation between the same two modes for the rest of the Session,
+   * but only for later calls with the same arguments; `justification` and
+   * `description` are ignored. Omitted limits every approval to the call that asked.
    */
-  sessionGrant?: boolean
+  grantArguments?: object
 }
 
 /** One escalation request, as {@link approveEscalation} judges it. */
@@ -203,21 +205,24 @@ export interface EscalationRequest {
 }
 
 /**
- * Session grant identity of one tool's escalation between two modes.
+ * Session grant identity of one tool call's escalation between two modes.
  * @param toolName - the escalating tool.
  * @param effectiveMode - the call's effective mode.
  * @param requestedMode - the strictly wider requested mode.
- * @returns the grant key that equal escalations share.
+ * @param args - the call's arguments; `justification` and `description` are excluded.
+ * @returns the grant key that equal escalations of the same arguments share.
  */
-function escalationGrantKey(toolName: string, effectiveMode: SandboxMode, requestedMode: SandboxMode): string {
-  return `sandbox-escalation:${toolName}:${effectiveMode}->${requestedMode}`
+function escalationGrantKey(toolName: string, effectiveMode: SandboxMode, requestedMode: SandboxMode, args: object): string {
+  const action = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'justification' && key !== 'description'))
+  const digest = createHash('sha256').update(JSON.stringify(action)).digest('hex')
+  return `sandbox-escalation:${toolName}:${effectiveMode}->${requestedMode}:${digest}`
 }
 
 /**
  * Resolve a sandbox permission request before execution. Repeating the call's
  * effective mode returns it without approval. A strictly wider mode requires
- * approval and applies only to this call, unless `approval.sessionGrant`
- * lets the user allow the same escalation of the same tool for the Session. Narrower or unsupported targets,
+ * approval and applies only to this call, unless `approval.grantArguments`
+ * lets the user allow the same escalation of the same tool call for the Session. Narrower or unsupported targets,
  * missing approval services or agents for widening, and non-grant outcomes
  * throw {@link SandboxEscalationError} before execution; a `cancelled`
  * outcome while `approval.signal` is aborted rethrows the signal's reason.
@@ -257,7 +262,9 @@ export async function approveEscalation<A, C>(request: EscalationRequest, approv
     callId: approval.callId,
     reason: `escalate sandbox to ${mode}: ${justification}`,
     displayReason: escalationDisplayReason(mode, justification),
-    ...approval.sessionGrant === true ? { grantKey: escalationGrantKey(approval.toolName, effectiveMode, mode as SandboxMode) } : {},
+    ...approval.grantArguments !== undefined
+      ? { grantKey: escalationGrantKey(approval.toolName, effectiveMode, mode as SandboxMode, approval.grantArguments) }
+      : {},
     ...approval.signal ? { signal: approval.signal } : {},
   })
   switch (outcome) {

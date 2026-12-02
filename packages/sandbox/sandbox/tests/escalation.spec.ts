@@ -114,17 +114,26 @@ describe('approveEscalation', () => {
     expect(seen[0]).not.toHaveProperty('grantKey')
   })
 
-  it('offers a Session grant for the tool and mode pair only when the tool opts in', async () => {
+  it('offers a Session grant for one tool, mode pair and set of arguments only when the tool passes them', async () => {
     const seen: { grantKey?: string }[] = []
     const record = approver('allowed-once', r => seen.push(r as { grantKey?: string }))
-    await approveEscalation(req(), ingredients({ approver: record, sessionGrant: true }))
-    await approveEscalation(req({ requestedMode: 'danger-full-access' }), ingredients({ approver: record, toolName: 'write', sessionGrant: true }))
-    await approveEscalation(req(), ingredients({ approver: record, sessionGrant: false }))
-    expect(seen.map(r => r.grantKey)).toEqual([
-      'sandbox-escalation:bash:read-only->workspace-write',
-      'sandbox-escalation:write:read-only->danger-full-access',
-      undefined,
-    ])
+    const call = { command: 'echo hello > notes.txt', description: 'Write notes', justification: 'the user asked' }
+    const ask = (overrides: Partial<Parameters<typeof ingredients>[0]> = {}, request = req()) =>
+      approveEscalation(request, ingredients({ approver: record, ...overrides }))
+    await ask({ grantArguments: call })
+    // Reworded description and justification name the same action.
+    await ask({ grantArguments: { ...call, description: 'Write the notes file', justification: 'needed again' } })
+    await ask({ grantArguments: { ...call, command: 'rm -rf ~' } })
+    await ask({ grantArguments: call }, req({ requestedMode: 'danger-full-access' }))
+    await ask({ grantArguments: call, toolName: 'pwsh' })
+    await ask()
+    const keys = seen.map(r => r.grantKey)
+    expect(keys[0]).toMatch(/^sandbox-escalation:bash:read-only->workspace-write:[0-9a-f]{64}$/)
+    expect(keys[1]).toBe(keys[0])
+    expect(new Set(keys.slice(0, 5)).size).toBe(4)
+    expect(keys[3]).toMatch(/^sandbox-escalation:bash:read-only->danger-full-access:/)
+    expect(keys[4]).toMatch(/^sandbox-escalation:pwsh:read-only->workspace-write:/)
+    expect(keys[5]).toBeUndefined()
   })
 
   it.each(ESCALATION_TARGETS)('repeating %s succeeds without asking for approval', async (mode) => {

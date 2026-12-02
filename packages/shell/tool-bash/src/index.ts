@@ -271,6 +271,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   const approveBashEscalation = (
     mode: string,
     justification: string,
+    args: BashToolArgs,
     exec: ToolExecution,
     standingPolicy: SandboxExecutionPolicy | undefined,
   ): Promise<SandboxMode> => {
@@ -283,7 +284,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         callId: exec.callId,
         toolName: 'bash',
         signal: exec.signal,
-        sessionGrant: true,
+        grantArguments: args,
       },
     )
   }
@@ -527,7 +528,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         const standingPolicy = resolveSandboxPolicy(exec)
         validateBashArgs(args, standingPolicy?.mode, { escalation: escalationModes.length > 0, background: backgroundEnabled })
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
-          ? await approveBashEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)
+          ? await approveBashEscalation(args.sandbox_permissions, args.justification, args, exec, standingPolicy)
           : undefined
         const policy = approvedMode === undefined
           ? standingPolicy

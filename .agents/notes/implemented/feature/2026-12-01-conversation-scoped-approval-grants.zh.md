@@ -16,7 +16,7 @@ seam 新增一个应答者决定 `allowed-session`，并在 `ApprovalRequest` �
 
 请求方按最窄范围选择授权键：
 
-- 沙箱提权使用 `sandbox-escalation:<tool>:<effective mode>-><requested mode>`，由 bash、pwsh、文件系统工具和 PTC 程序提供。插件安装不提供该选项，因为其改动会持久保存在会话之外。
+- 沙箱提权使用 `sandbox-escalation:<tool>:<effective mode>-><requested mode>:<digest>`，由 bash、pwsh、文件系统工具和 PTC 程序提供。摘要是调用参数去掉 `justification` 和 `description` 后的 SHA-256，因此授权只覆盖在相同两种模式之间的同一命令、文件操作或程序。如果只按工具和模式生成授权键，用户对一条命令的一次回答会放行该工具之后在更宽模式下的所有命令，包括 `danger-full-access`，而卡片并未展示这一点。插件安装不提供授权，因为其改动会持久保存在会话之外。
 - `tools/pre-execute` 的 `ask` 使用工具名和完整参数的 SHA-256 摘要，因此授权只覆盖完全相同的调用。
 
 Web 卡片仅对带授权键的请求显示 **本对话中允许**。Enter 仍为单次允许。ACP 桥接层和 SDK 服务器仍只提供单次选项。

@@ -11,13 +11,14 @@
 - button "Copy"
 - status: Completed · 1 failed tool call
 - button "Completed in {{duration}} · 1 failed tool call" [expanded]
-- button "Called tools, ran code, ran commands" [expanded]
+- button "Analysis completed" [expanded]
 - button "Think The user wants one run_code program that:"
 - text: Failed
 - 'button "Code Error: code run failed (exception): AFTER_PRESENT"'
 - button "Present files Delivery failed missing.txt"
 - button "Bash Write DELIVERED_REPORT and DELIVERED_NOTE to files"
 - button "Present files Delivered report.txt, 说明.txt"
+- button "Analysis completed" [expanded]
 - button "Think The program ran as intended:"
 - paragraph:
   - text: "The single program ran exactly as ordered:"

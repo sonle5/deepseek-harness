@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import clsx from 'clsx'
-import { IconCloseOutlineRegular, IconPanelLeftOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconCloseOutlineRegular, IconPanelLeftOutlineRegular, prefersReducedMotion, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DockIntents, DockLabels, TabRenderer } from '../contract/adapter.ts'
 import type { FloatRect, LayoutState, PaneId, TabId, TabRecord } from '../contract/types.ts'
 import { FLOAT_MIN_SIZE } from '../engine/constraints.ts'
@@ -84,11 +84,6 @@ function floatBounds(): FloatBounds {
   const caption = windows && !root.hasAttribute('data-fullscreen')
     ? Number.parseFloat(root.style.getPropertyValue('--dsh-windows-titlebar-height')) : 0
   return { top: windows ? (Number.isFinite(caption) ? caption : 0) + 20 : 0, width: window.innerWidth, height: window.innerHeight }
-}
-
-/** Whether the platform asks for reduced motion; environments without `matchMedia` (jsdom) report no preference. */
-function reducedMotion(): boolean {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 /** How much recent drawing history the release velocity is measured over. */
@@ -265,7 +260,7 @@ export function useFloatGestures(state: LayoutState, intents: DockIntents) {
     const drawn = settling.current?.paneId === paneId ? preview?.rect : undefined
     if (cancelSettling() && drawn === undefined) setPreview(undefined)
     area.current = floatBounds()
-    const reduce = reducedMotion()
+    const reduce = prefersReducedMotion()
     const shown = drawn ?? legalFloatRect(floatRect(getPane(state, paneId)), area.current)
     const rect = mode === 'move' && !reduce ? unresistedRect(shown, area.current) : shown
     const start: FloatDrag = { mode, originX: event.clientX, originY: event.clientY, rect }

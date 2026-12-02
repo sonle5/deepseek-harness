@@ -28,6 +28,7 @@ import { SessionRenameDialog } from '../src/client/session-actions/RenameSession
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
 import type { ArchiveToastInjected, ToastDisplayInjected } from '../src/client/contract/toast.ts'
 import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
+import type { AutoArchiveRowInjected } from '../src/client/settings/AutoArchiveRow.tsx'
 import { SECTION_HOOK_CONTEXT, SECTION_INJECT } from './section-scroller.client.ts'
 import { provideSessionStatus } from './session-status.client.ts'
 
@@ -182,7 +183,7 @@ type HoleName = 'sidebar.workspaces' | 'conversation.hero.workspace' | 'conversa
 
 const MENU_ITEM = 'sidebar.workspaces.session.menu.item'
 const ROW_ACTION = 'sidebar.workspaces.session.row.action'
-type RowListName = typeof MENU_ITEM | typeof ROW_ACTION | 'shell.overlay'
+type RowListName = typeof MENU_ITEM | typeof ROW_ACTION | 'shell.overlay' | 'settings.general.item'
 
 /** Declare any subset of the holes with a single root registration ('root' is a single slot); the overlay is a list. */
 function declare(slots: SlotRegistry, ...names: HoleName[]): () => void {
@@ -614,6 +615,45 @@ describe('ui-workspace apply', () => {
     await vi.waitFor(() => { expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'unpinFailed', seq: 2 }) })
     expect(view.getSnapshot().sessionOrderByAccount).toEqual({})
     expect(view.getSnapshot().pinnedSessionOrder).toBeUndefined()
+  })
+
+  it('archives inactive Sessions per the synced setting and edits that setting from General Settings', async () => {
+    const b = await bench()
+    const now = Date.now()
+    b.setSessions(sessionState([summary('idle', now - 8 * 24 * 60 * 60 * 1000), summary('fresh', now)]))
+    b.setWorkspaces(workspaceState([]))
+    const archiveSession = vi.spyOn(b.ctx.get('workspaces')!, 'archiveSession')
+    const form = { getSnapshot: vi.fn(), subscribe: vi.fn(), set: vi.fn(async () => true) }
+    b.ctx.provide('configForms', { get: vi.fn(() => form) } as never)
+    b.slots.register({ name: 'root', children: { 'settings.general.item': { kind: 'list', scope: 'root' } } } as never, () => null)
+    const plugin = b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10, autoArchiveDays: 7 }))
+    await plugin.await()
+    await vi.waitFor(() => { expect(archiveSession).toHaveBeenCalledTimes(1) })
+    expect(archiveSession).toHaveBeenCalledWith('idle', {})
+
+    const row = entry(b.slots, 'settings.general.item', 'auto-archive')
+    expect(row.options).toMatchObject({ order: 18 })
+    expect(row.locale).toBe('workspace')
+    const face = faceOf(row) as AutoArchiveRowInjected
+    expect(face.hooks.autoArchiveDays.getSnapshot()).toBe(7)
+    face.setAutoArchiveDays(30)
+    expect(form.set).toHaveBeenCalledWith('autoArchiveDays', 30)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    form.set.mockRejectedValueOnce(new Error('offline'))
+    face.setAutoArchiveDays(0)
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith('automatic archive setting was not saved:', expect.any(Error)) })
+    await plugin.dispose()
+    expect(b.slots.entries('settings.general.item')).toEqual([])
+  })
+
+  it('reads an unsent automatic-archive setting as off', async () => {
+    const b = await bench()
+    b.ctx.provide('configForms', { get: vi.fn(() => ({})) } as never)
+    b.slots.register({ name: 'root', children: { 'settings.general.item': { kind: 'list', scope: 'root' } } } as never, () => null)
+    await b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    const face = faceOf(entry(b.slots, 'settings.general.item', 'auto-archive')) as AutoArchiveRowInjected
+    expect(face.hooks.autoArchiveDays.getSnapshot()).toBe(0)
+    expect(face.hooks.autoArchiveDays.subscribe(() => {})).toBeTypeOf('function')
   })
 
   it('archives through the navigation service and raises the archived notice; Host rejections are console diagnostics', async () => {

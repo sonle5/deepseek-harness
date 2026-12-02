@@ -1,6 +1,7 @@
 import { IconEditOutlineRegular, IconTrashOutlineRegular, IconPinFillRegular, IconPinOutlineRegular, IconUnarchiveOutlineRegular, IconArchiveOutlineRegular, IconBranchOutlineRegular, IconCopyOutlineRegular, IconLinkOutlineRegular, IconMailReadOutlineRegular, IconMailUnreadOutlineRegular, IconLayersOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { SessionMenu } from './session-actions/SessionMenu.tsx'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 /**
  * Workspace plugin, browser half. Two registrations: WorkspaceBrowser fills
  * the sidebar shell's `sidebar.workspaces` hole (the whole browsing region),
@@ -28,7 +29,7 @@ import type {
   IWorkspaces, SessionActivity, WorkspaceArchiveError, WorkspaceId, WorkspaceSnapshot,
 } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { HostObservable, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -59,6 +60,8 @@ import { SessionSearchAction } from './rows/SessionSearchAction.tsx'
 import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
 import { derive } from './session-actions/derived.ts'
+import { startAutoArchive } from './auto-archive.ts'
+import { AutoArchiveRow, type AutoArchiveRowInjected } from './settings/AutoArchiveRow.tsx'
 import { registerSessionMenus } from './session-actions/context-menus.tsx'
 import { PinSessionRowButton } from './session-actions/PinSession.tsx'
 import { SessionRenameDialog } from './session-actions/RenameSession.tsx'
@@ -134,6 +137,8 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'workspace'
+/** Host settings namespace of this plugin's Config. */
+const SETTINGS_NAMESPACE = 'ui-workspace'
 
 /**
  * Required services (cordis fiber inject). The target slots are declared by
@@ -556,6 +561,33 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     inject: pickerInjected(factoryFlowSource),
     locale: NS,
   }, WorkspacePickerFactory)
+
+  ctx.effect(() => startAutoArchive({
+    sessions: sessions.list,
+    workspaces: workspaces.list,
+    days: config.autoArchiveDays,
+    allowed: sessionId => ctx.remoteAccess.source('session', sessionId, 'workspace/archiveSession').getSnapshot(),
+    archive: sessionId => uiWorkspace.archiveSession(sessionId),
+  }), 'ui-workspace: automatic archive')
+  // The row writes this plugin's own settings namespace; compositions without settings forms show no row.
+  ctx.inject(['configForms'], (scope) => {
+    const form = scope.configForms.get<{ autoArchiveDays: number }>(SETTINGS_NAMESPACE)
+    const autoArchiveDays: ObservableSnapshot<number> = {
+      getSnapshot: () => config.autoArchiveDays.getSnapshot() ?? 0,
+      subscribe: listener => config.autoArchiveDays.subscribe(listener),
+    }
+    scope.slots.inject('settings.general.item', () => scope.slots.register({
+      name: 'settings.general.item', id: 'auto-archive', order: 18, locale: NS,
+      inject: (): AutoArchiveRowInjected => ({
+        hooks: { autoArchiveDays },
+        setAutoArchiveDays: (days) => {
+          void form.set('autoArchiveDays', days).catch((error: unknown) => {
+            console.warn('automatic archive setting was not saved:', error)
+          })
+        },
+      }),
+    }, AutoArchiveRow))
+  })
 }
 
 /**

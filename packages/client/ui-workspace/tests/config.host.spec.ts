@@ -18,6 +18,13 @@ describe('ui-workspace host', () => {
     expect(() => Config({ recentSessionLimit: 2.5 })).toThrow()
   })
 
+  it('keeps automatic archive off by default and rejects a negative or fractional day count', () => {
+    expect(Config({}).autoArchiveDays?.get()).toBe(0)
+    expect(Config({ autoArchiveDays: 30 }).autoArchiveDays?.get()).toBe(30)
+    expect(() => Config({ autoArchiveDays: -1 })).toThrow()
+    expect(() => Config({ autoArchiveDays: 1.5 })).toThrow()
+  })
+
   it('loads as an inert Loader entry that only declares its synced Config', async () => {
     const ctx = new Context()
     onTestFinished(() => ctx.fiber.dispose())

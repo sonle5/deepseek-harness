@@ -1,9 +1,9 @@
 /**
  * Font-size preference row: title + role description + stepper pill (centered value; hover
  * reveals the up/down arrow column anchored to the pill's right edge) + a px
- * unit label after the pill. The text row is registered into the General
- * section item slot; the code and terminal rows render inside the font
- * settings group. The displayed value follows the persisted setting, never the
+ * unit label after the pill. The font settings group renders the text and
+ * code rows in the General section and the terminal row inside its expanded
+ * region. The displayed value follows the persisted setting, never the
  * click echo.
  */
 import {
@@ -80,7 +80,7 @@ export function FontSizeRow({ t, role, setFontSize, useStore, expander }: FontSi
           </span>
         </div>
         <span className={css.unit}>{t('fontSize.unit')}</span>
-        {expander !== undefined && (
+        {expander === undefined ? <span className={css.expanderSpace} aria-hidden="true" /> : (
           <button
             type="button"
             className={css.expander}

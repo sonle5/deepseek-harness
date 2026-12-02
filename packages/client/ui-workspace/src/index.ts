@@ -14,6 +14,7 @@ export type Config = WorkspaceNavigationConfig
 export const Config = z.object({
   recentViewLimit: z.natural().default(10).volatile(),
   recentSessionLimit: z.natural().default(5).volatile(),
+  autoArchiveDays: z.natural().default(0).volatile(),
 })
 
 /** Register the browser plugin without Host behavior. */

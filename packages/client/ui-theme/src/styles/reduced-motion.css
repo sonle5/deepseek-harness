@@ -1,0 +1,18 @@
+/* Reduce motion set to `on` in Settings: ui-layout's presenter (and the boot
+ * script before first paint) puts data-dsh-reduced-motion on the root element.
+ * Non-essential CSS animations and transitions settle at their end state, as
+ * the per-component prefers-reduced-motion rules do when the OS asks for it.
+ * `!important` overrides component durations, which carry the same or higher
+ * specificity; spinners and other progress indicators stay legible because
+ * their reduced-motion rules already show a static frame. */
+html[data-dsh-reduced-motion],
+html[data-dsh-reduced-motion] *,
+html[data-dsh-reduced-motion] *::before,
+html[data-dsh-reduced-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}

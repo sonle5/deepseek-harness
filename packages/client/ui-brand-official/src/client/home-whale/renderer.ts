@@ -1,4 +1,5 @@
 /** Alternating dot and code breaches sharing one bundled animation atlas. */
+import { prefersReducedMotion } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { WhaleArtwork } from './artwork.ts'
 import { createCodeFill } from './code-fill.ts'
 
@@ -47,7 +48,7 @@ export function attachPixelWhale(canvas: HTMLCanvasElement, options: WhaleArtwor
   let fill: 'pixels' | 'code' = 'code'
   let code: ReturnType<typeof createCodeFill> | undefined
 
-  const moving = () => !media.matches
+  const moving = () => !prefersReducedMotion()
   const drawable = () => !disposed && !document.hidden && visible && width > 0 && height > 0
 
   function clear(): void {

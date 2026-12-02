@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular,
+  IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, prefersReducedMotion,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './AttachmentRail.module.css'
 
@@ -30,10 +30,7 @@ const WHEEL_LINE_PX = 16
 
 /** Smooth paging unless the user asked for reduced motion. */
 function pageBehavior(): ScrollBehavior {
-  // jsdom (the unit lane) implements no matchMedia despite lib.dom's
-  // non-optional typing; the optional call keeps that lane on the default.
-  const matchMedia = (window as { matchMedia?: Window['matchMedia'] }).matchMedia
-  return matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+  return prefersReducedMotion() ? 'auto' : 'smooth'
 }
 
 /**

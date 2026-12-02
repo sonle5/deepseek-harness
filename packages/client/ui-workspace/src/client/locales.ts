@@ -170,6 +170,10 @@ export const zh = {
   'time.months': '{n}个月',
   'time.years': '{n}年',
   'time.ago': '{t}前',
+  'settings.autoArchive.title': '自动归档不活跃的会话',
+  'settings.autoArchive.description': '未置顶的会话在指定天数内没有活动后自动归档',
+  'settings.autoArchive.off': '关闭',
+  'settings.autoArchive.days': '{n} 天',
 } satisfies Record<string, string>
 
 /** The workspace namespace key union. */
@@ -341,6 +345,10 @@ export const en = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': '{t} ago',
+  'settings.autoArchive.title': 'Automatically archive inactive sessions',
+  'settings.autoArchive.description': 'Archive sessions that are not pinned after this many days without activity',
+  'settings.autoArchive.off': 'Off',
+  'settings.autoArchive.days': '{n} days',
 } satisfies Record<WorkspaceKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -509,6 +517,10 @@ export const ja = {
   'time.months': '{n}か月',
   'time.years': '{n}年',
   'time.ago': '{t}前',
+  'settings.autoArchive.title': '非アクティブなチャットを自動アーカイブ',
+  'settings.autoArchive.description': 'ピン留めされていないセッションを、指定日数アクティビティがなければアーカイブします',
+  'settings.autoArchive.off': 'オフ',
+  'settings.autoArchive.days': '{n}日',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -677,6 +689,10 @@ export const es = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': 'Hace {t}',
+  'settings.autoArchive.title': 'Archivar automáticamente los chats inactivos',
+  'settings.autoArchive.description': 'Archiva las sesiones no fijadas tras este número de días sin actividad',
+  'settings.autoArchive.off': 'Desactivado',
+  'settings.autoArchive.days': '{n} días',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -845,6 +861,10 @@ export const fr = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': 'Il y a {t}',
+  'settings.autoArchive.title': 'Archiver automatiquement les discussions inactives',
+  'settings.autoArchive.description': 'Archive les sessions non épinglées après ce nombre de jours sans activité',
+  'settings.autoArchive.off': 'Désactivé',
+  'settings.autoArchive.days': '{n} jours',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -1013,6 +1033,10 @@ export const de = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': 'Vor {t}',
+  'settings.autoArchive.title': 'Inaktive Chats automatisch archivieren',
+  'settings.autoArchive.description': 'Nicht angeheftete Sitzungen nach so vielen Tagen ohne Aktivität archivieren',
+  'settings.autoArchive.off': 'Aus',
+  'settings.autoArchive.days': '{n} Tage',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -1181,6 +1205,10 @@ export const ru = {
   'time.months': '{n}mo',
   'time.years': '{n}y',
   'time.ago': '{t} назад',
+  'settings.autoArchive.title': 'Автоматически архивировать неактивные чаты',
+  'settings.autoArchive.description': 'Архивировать незакреплённые сеансы после указанного числа дней без активности',
+  'settings.autoArchive.off': 'Выкл.',
+  'settings.autoArchive.days': '{n} дн.',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1349,4 +1377,8 @@ export const pt = {
   'time.months': '{n} mês',
   'time.years': '{n}s',
   'time.ago': '{t} atrás',
+  'settings.autoArchive.title': 'Arquivar automaticamente conversas inativas',
+  'settings.autoArchive.description': 'Arquiva sessões não fixadas após este número de dias sem atividade',
+  'settings.autoArchive.off': 'Desativado',
+  'settings.autoArchive.days': '{n} dias',
 } satisfies Record<keyof typeof en, string>

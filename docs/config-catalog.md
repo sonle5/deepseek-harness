@@ -862,10 +862,15 @@ export interface Config {
   codeFontFamily: Volatile<string>
   /** Sidebar terminal font list; `''` keeps the built-in stack. */
   terminalFontFamily: Volatile<string>
+  /** Whether non-essential motion follows the OS (`system`) or is always reduced (`on`). */
+  reduceMotion: Volatile<ReduceMotionPreference>
 }
 
 /** Theme preference persisted by the product Appearance row. */
 export type ThemePreference = typeof THEME_PREFERENCES[number]
+
+/** Motion preference persisted by the Reduce motion row. */
+export type ReduceMotionPreference = typeof REDUCE_MOTION_PREFERENCES[number]
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-theme -->
 

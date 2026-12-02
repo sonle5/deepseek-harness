@@ -11,7 +11,7 @@ export const zh = {
   'fontSize.text.increase': '增大字号',
   'fontSize.text.decrease': '减小字号',
   'fontSize.code.title': '代码字号',
-  'fontSize.code.description': '用于代码块、行内代码与工具输出',
+  'fontSize.code.description': '用于代码块、行内代码、差异与终端输出',
   'fontSize.code.increase': '增大代码字号',
   'fontSize.code.decrease': '减小代码字号',
   'fontSize.terminal.title': '终端字号',
@@ -27,6 +27,8 @@ export const zh = {
   'fontFamily.terminal.description': '用于侧栏终端。多个字体用逗号分隔，留空使用默认字体',
   'fontFamily.placeholder': '默认',
   'fontSize.more': '更多字体设置',
+  'motion.title': '减少动态效果',
+  'motion.description': '关闭非必要的动画与过渡。关闭时跟随系统设置',
 } satisfies Record<string, string>
 
 /** The settings.theme namespace key union. */
@@ -43,7 +45,7 @@ export const en = {
   'fontSize.text.increase': 'Increase font size',
   'fontSize.text.decrease': 'Decrease font size',
   'fontSize.code.title': 'Code font size',
-  'fontSize.code.description': 'Used for code blocks, inline code, and tool output',
+  'fontSize.code.description': 'Used for code blocks, inline code, diffs, and terminal output',
   'fontSize.code.increase': 'Increase code font size',
   'fontSize.code.decrease': 'Decrease code font size',
   'fontSize.terminal.title': 'Terminal font size',
@@ -59,6 +61,8 @@ export const en = {
   'fontFamily.terminal.description': 'Used for the sidebar terminal. Separate fonts with commas; leave empty for the default',
   'fontFamily.placeholder': 'Default',
   'fontSize.more': 'More font settings',
+  'motion.title': 'Reduce motion',
+  'motion.description': 'Turn off non-essential animations and transitions. When off, follows the system setting',
 } satisfies Record<ThemeKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -72,7 +76,7 @@ export const ja = {
   'fontSize.text.increase': 'フォントサイズを大きくする',
   'fontSize.text.decrease': 'フォントサイズを小さくする',
   'fontSize.code.title': 'コードのフォントサイズ',
-  'fontSize.code.description': 'コードブロック、インラインコード、ツール出力に使用',
+  'fontSize.code.description': 'コードブロック、インラインコード、差分、ターミナル出力に使用',
   'fontSize.code.increase': 'コードのフォントサイズを大きくする',
   'fontSize.code.decrease': 'コードのフォントサイズを小さくする',
   'fontSize.terminal.title': 'ターミナルのフォントサイズ',
@@ -88,6 +92,8 @@ export const ja = {
   'fontFamily.terminal.description': 'サイドバーのターミナルに使用します。フォントはカンマで区切ります。空欄の場合はデフォルトを使用',
   'fontFamily.placeholder': 'デフォルト',
   'fontSize.more': 'その他のフォント設定',
+  'motion.title': '視差効果を減らす',
+  'motion.description': '不要なアニメーションとトランジションをオフにします。オフのときはシステム設定に従います',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -101,7 +107,7 @@ export const es = {
   'fontSize.text.increase': 'Aumentar el tamaño de fuente',
   'fontSize.text.decrease': 'Disminuir el tamaño de fuente',
   'fontSize.code.title': 'Tamaño de fuente del código',
-  'fontSize.code.description': 'Se utiliza para bloques de código, código en línea y salida de herramientas.',
+  'fontSize.code.description': 'Se utiliza para bloques de código, código en línea, diferencias y salida de terminal',
   'fontSize.code.increase': 'Aumentar el tamaño de fuente del código',
   'fontSize.code.decrease': 'Disminuir el tamaño de fuente del código',
   'fontSize.terminal.title': 'Tamaño de fuente del terminal',
@@ -117,6 +123,8 @@ export const es = {
   'fontFamily.terminal.description': 'Se utiliza para el terminal de la barra lateral. Separe las fuentes con comas; dejar vacío por defecto',
   'fontFamily.placeholder': 'Predeterminado',
   'fontSize.more': 'Más configuraciones de fuente',
+  'motion.title': 'Reducir movimiento',
+  'motion.description': 'Desactiva las animaciones y transiciones no esenciales. Si está desactivado, sigue la configuración del sistema',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -130,7 +138,7 @@ export const fr = {
   'fontSize.text.increase': 'Augmenter la taille de la police',
   'fontSize.text.decrease': 'Diminuer la taille de la police',
   'fontSize.code.title': 'Taille de la police du code',
-  'fontSize.code.description': "Utilisé pour les blocs de code, le code en ligne et la sortie de l'outil",
+  'fontSize.code.description': 'Utilisé pour les blocs de code, le code en ligne, les diffs et la sortie du terminal',
   'fontSize.code.increase': 'Augmenter la taille de la police du code',
   'fontSize.code.decrease': 'Diminuer la taille de la police du code',
   'fontSize.terminal.title': 'Taille de la police du terminal',
@@ -146,6 +154,8 @@ export const fr = {
   'fontFamily.terminal.description': 'Utilisé pour le terminal de la barre latérale. Séparez les polices par des virgules ; laisser vide pour la valeur par défaut',
   'fontFamily.placeholder': 'Par défaut',
   'fontSize.more': 'Plus de paramètres de police',
+  'motion.title': 'Réduire les animations',
+  'motion.description': 'Désactive les animations et transitions non essentielles. Désactivé, suit le réglage du système',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -159,7 +169,7 @@ export const de = {
   'fontSize.text.increase': 'Schriftgröße erhöhen',
   'fontSize.text.decrease': 'Schriftgröße verringern',
   'fontSize.code.title': 'Code-Schriftgröße',
-  'fontSize.code.description': 'Wird für Codeblöcke, Inline-Code und Tool-Ausgabe verwendet',
+  'fontSize.code.description': 'Wird für Codeblöcke, Inline-Code, Diffs und Terminalausgabe verwendet',
   'fontSize.code.increase': 'Erhöhen Sie die Schriftgröße des Codes',
   'fontSize.code.decrease': 'Verringern Sie die Schriftgröße des Codes',
   'fontSize.terminal.title': 'Terminal-Schriftgröße',
@@ -175,6 +185,8 @@ export const de = {
   'fontFamily.terminal.description': 'Wird für das Sidebar-Terminal verwendet. Trennen Sie Schriftarten durch Kommas. Für die Standardeinstellung leer lassen',
   'fontFamily.placeholder': 'Standard',
   'fontSize.more': 'Weitere Schriftarteinstellungen',
+  'motion.title': 'Bewegung reduzieren',
+  'motion.description': 'Schaltet nicht notwendige Animationen und Übergänge aus. Wenn deaktiviert, gilt die Systemeinstellung',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -188,7 +200,7 @@ export const ru = {
   'fontSize.text.increase': 'Увеличить размер шрифта',
   'fontSize.text.decrease': 'Уменьшить размер шрифта',
   'fontSize.code.title': 'Размер шрифта кода',
-  'fontSize.code.description': 'Используется для блоков кода, встроенного кода и выходных данных инструмента.',
+  'fontSize.code.description': 'Используется для блоков кода, встроенного кода, различий и вывода терминала',
   'fontSize.code.increase': 'Увеличить размер шрифта кода',
   'fontSize.code.decrease': 'Уменьшить размер шрифта кода',
   'fontSize.terminal.title': 'Размер шрифта терминала',
@@ -204,6 +216,8 @@ export const ru = {
   'fontFamily.terminal.description': 'Используется для терминала боковой панели. Разделяйте шрифты запятыми; оставьте пустым по умолчанию',
   'fontFamily.placeholder': 'По умолчанию',
   'fontSize.more': 'Дополнительные настройки шрифта',
+  'motion.title': 'Уменьшить движение',
+  'motion.description': 'Отключает необязательные анимации и переходы. Если выключено, используется системная настройка',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -217,7 +231,7 @@ export const pt = {
   'fontSize.text.increase': 'Aumentar o tamanho da fonte',
   'fontSize.text.decrease': 'Diminuir o tamanho da fonte',
   'fontSize.code.title': 'Tamanho da fonte do código',
-  'fontSize.code.description': 'Usado para blocos de código, código embutido e saída de ferramenta',
+  'fontSize.code.description': 'Usado para blocos de código, código embutido, diffs e saída do terminal',
   'fontSize.code.increase': 'Aumentar o tamanho da fonte do código',
   'fontSize.code.decrease': 'Diminuir o tamanho da fonte do código',
   'fontSize.terminal.title': 'Tamanho da fonte do terminal',
@@ -233,4 +247,6 @@ export const pt = {
   'fontFamily.terminal.description': 'Usado para o terminal da barra lateral. Separe as fontes com vírgulas; deixe em branco para o padrão',
   'fontFamily.placeholder': 'Padrão',
   'fontSize.more': 'Mais configurações de fonte',
+  'motion.title': 'Reduzir movimento',
+  'motion.description': 'Desativa animações e transições não essenciais. Quando desativado, segue a configuração do sistema',
 } satisfies Record<keyof typeof en, string>

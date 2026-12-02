@@ -68,6 +68,25 @@ export const DEFAULT_FONT_SIZES: FontSizes = Object.freeze({
   text: FONT_SIZE_SPECS.text.default, code: FONT_SIZE_SPECS.code.default, terminal: FONT_SIZE_SPECS.terminal.default,
 })
 
+/** Motion preferences: `system` follows `prefers-reduced-motion`; `on` reduces motion regardless of the OS. */
+export const REDUCE_MOTION_PREFERENCES = ['system', 'on'] as const
+
+/** Motion preference persisted by the Reduce motion row. */
+export type ReduceMotionPreference = typeof REDUCE_MOTION_PREFERENCES[number]
+
+/** Settings field carrying the motion preference. */
+export const REDUCE_MOTION_FIELD = 'reduceMotion'
+
+/** Motion preference when the user-settings document has no override. */
+export const DEFAULT_REDUCE_MOTION: ReduceMotionPreference = 'system'
+
+/**
+ * Root attribute present while the user reduces motion regardless of the OS.
+ * The theme stylesheet stops CSS animations and transitions under it, and the
+ * ui-primitives `prefersReducedMotion()` check reads it beside the media query.
+ */
+export const REDUCED_MOTION_ATTRIBUTE = 'data-dsh-reduced-motion'
+
 /** Settings field carrying each role's font-family list. */
 export const FONT_FAMILY_FIELDS = {
   text: 'textFontFamily',
@@ -104,6 +123,8 @@ export interface ThemeSettings {
   codeFontFamily: string
   /** Sidebar terminal fonts placed before the built-in terminal stack; `''` keeps the built-in stack. */
   terminalFontFamily: string
+  /** Whether non-essential motion follows the OS or is always reduced. */
+  reduceMotion: ReduceMotionPreference
 }
 
 /**
@@ -144,7 +165,16 @@ export const ThemeSettingsSchema: z<ThemeSettings> = z.object({
   [FONT_FAMILY_FIELDS.text]: z.string().default(''),
   [FONT_FAMILY_FIELDS.code]: z.string().default(''),
   [FONT_FAMILY_FIELDS.terminal]: z.string().default(''),
+  [REDUCE_MOTION_FIELD]: reduceMotionSchema(),
 })
+
+/**
+ * Motion preference schema.
+ * @returns the validated union schema with its default.
+ */
+export function reduceMotionSchema(): z<ReduceMotionPreference> {
+  return z.union([...REDUCE_MOTION_PREFERENCES]).default(DEFAULT_REDUCE_MOTION)
+}
 
 /** CSS Fonts generic and system family keywords, which must stay unquoted. */
 const GENERIC_FAMILIES = new Set([
@@ -175,4 +205,13 @@ export function normalizeFontFamily(value: string): string {
  */
 export function isThemePreference(value: unknown): value is ThemePreference {
   return THEME_PREFERENCES.some(preference => preference === value)
+}
+
+/**
+ * Narrow one wire value to a motion preference.
+ * @param value - value crossing the settings boundary.
+ * @returns whether the value is a motion preference.
+ */
+export function isReduceMotionPreference(value: unknown): value is ReduceMotionPreference {
+  return REDUCE_MOTION_PREFERENCES.some(preference => preference === value)
 }

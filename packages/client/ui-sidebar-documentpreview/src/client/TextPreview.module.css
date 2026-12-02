@@ -98,6 +98,8 @@
   font-family: var(--dsw-font-mono, ui-monospace, monospace);
   line-height: 1.6;
   white-space: pre;
+  /* Spaces keep the monospace advance, so columns aligned with spaces stay aligned. */
+  word-spacing: normal;
 }
 
 /* Keep the scrollbar track 2px clear of the body's ends. WebKit-only: the

@@ -181,6 +181,17 @@ pnpm applies local patches to the following packages at install time, so shipped
 - `micromark-extension-gfm-autolink-literal@2.1.0` — [`patches/micromark-extension-gfm-autolink-literal@2.1.0.patch`](patches/micromark-extension-gfm-autolink-literal@2.1.0.patch)
 - `node-pty@1.2.0-beta.15` — [`patches/node-pty@1.2.0-beta.15.patch`](patches/node-pty@1.2.0-beta.15.patch)
 
+## Bundled fonts
+
+The Web and Desktop builds ship these typefaces as local WOFF2 subsets declared in [`brand-font.css`](packages/client/ui-theme/src/styles/brand-font.css); no font loads from a remote host. Each license file travels with the fonts in every build.
+
+| Typeface | License | License file |
+| --- | --- | --- |
+| [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | OFL-1.1 | [`Space-Grotesk-OFL.txt`](packages/client/ui-theme/src/styles/Space-Grotesk-OFL.txt) |
+| [IBM Plex Serif](https://github.com/IBM/plex) | OFL-1.1 | [`IBM-Plex-Serif-OFL.txt`](packages/client/ui-theme/src/styles/IBM-Plex-Serif-OFL.txt) |
+| [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) | OFL-1.1 | [`Plus-Jakarta-Sans-OFL.txt`](packages/client/ui-theme/src/styles/Plus-Jakarta-Sans-OFL.txt) |
+| [Inter](https://github.com/rsms/inter) | OFL-1.1 | [`Inter-OFL.txt`](packages/client/ui-theme/src/styles/Inter-OFL.txt) |
+
 ## Chrome DevTools frontend
 
 The optional experimental Inspector distributes a locally compiled copy of [chrome-devtools-frontend 1.0.1638082](https://www.npmjs.com/package/chrome-devtools-frontend/v/1.0.1638082), from upstream revision [0e1186138ed519d9659c1874bf6375eca4483c72](https://chromium.googlesource.com/devtools/devtools-frontend/+/0e1186138ed519d9659c1874bf6375eca4483c72). The build includes the Chromium [BSD-3-Clause license](packages/experimental/inspector/assets/devtools/LICENSE) and the third-party license and notice files supplied by the npm source. The Chromium root license does not replace those dependencies' licenses.

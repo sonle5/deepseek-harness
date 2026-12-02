@@ -8,6 +8,7 @@
   border: none;
   border-radius: var(--dsw-radius-md);
   cursor: pointer;
+  font-family: var(--dsw-font-family-label);
   font-size: 14px;
   line-height: 22px;
   color: var(--dsw-alias-label-primary);

@@ -11,7 +11,7 @@
   align-items: center;
   white-space: nowrap;
   color: var(--dsw-alias-label-primary);
-  font-family: var(--dsw-font-family);
+  font-family: var(--dsw-font-family-brand);
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;

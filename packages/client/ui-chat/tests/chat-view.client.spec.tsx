@@ -2898,6 +2898,26 @@ describe('ChatView', () => {
     expect(view.container.querySelector('[data-chat-flow-key="fixture:tool:ok"]')?.closest('[hidden]')).not.toBeNull()
   })
 
+  it('reports a refused Tool call as denied and stops the Turn it leaves incomplete', () => {
+    const refused: ToolResultNode = {
+      ...toolResult(4, 'refused', 'bash'),
+      content: [{ type: 'text', text: 'the user rejected tool "bash"' }],
+      isError: true,
+      error: { name: 'ApprovalError', code: 'APPROVAL_REJECTED' },
+    }
+    const h = makeHarness({
+      nodes: [user(1, 'question'), reasoningAssistant(2, 'plan the command'), refused, assistant(5, 'Understood.', 1, 2)],
+      turnTimings: new Map([[1, { startTime: 1_000, endTime: 5_000 }]]),
+      turnEnds: new Map([[1, 6]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    // The Turn's final answer still stands, so the control keeps its duration beside the refusal.
+    const toggle = view.getByRole('button', { name: /^已停止4秒 · 1 次工具调用被拒绝$/ })
+    expect(toggle.getAttribute('data-turn-process-failed-tool-calls')).toBe('0')
+    expect(toggle.getAttribute('data-turn-process-denied-tool-calls')).toBe('1')
+    expect(view.getByRole('status').textContent).toBe('已停止 · 1 次工具调用被拒绝')
+  })
+
   it('folds Think and Tool rows around visible replies without unmounting them', () => {
     const first = {
       ...assistant(2, 'earlier reply', 1, 1),

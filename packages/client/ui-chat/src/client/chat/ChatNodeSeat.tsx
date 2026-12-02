@@ -103,9 +103,11 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     : {
       spec: processSpec,
       foldable,
-      hasContent: !interleavedInput && (processSpec.inlineReasoning || (keepReplies
-        ? processPresentation?.hasNonReplyProcess === true
-        : processPresentation?.hasExternalProcess === true)),
+      // A failed row stays visible outside the fold, so it alone leaves nothing to collapse.
+      hasContent: !interleavedInput && (processSpec.inlineReasoning || processSpec.failedToolCallCount > 0
+        || (keepReplies
+          ? processPresentation?.hasNonReplyProcess === true
+          : processPresentation?.hasExternalProcess === true)),
       open: processOpen,
       setOpen,
     }, [

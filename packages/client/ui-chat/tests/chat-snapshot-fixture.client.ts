@@ -17,7 +17,7 @@ import { orderedVisibleChatNodes } from '../src/client/conversation-nodes/chat-s
 import { ChatTurnProcessProjector } from '../src/client/conversation-nodes/turn-process-presentation.ts'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
 import {
-  isFailedToolResult, isSubagentDelegationTool, sameTurnProcessSpec,
+  isFailedToolResult, isSubagentDelegationTool, sameTurnProcessSpec, toolResultOutcome,
   type TurnProcessSpec,
 } from '../src/client/contract/turn-process.ts'
 import { isAtOrOutside, type ChatGroupTree } from '../src/client/contract/group-tree.ts'
@@ -297,7 +297,8 @@ function settledNode(
         key: `fixture:tool:${node.callId}`,
         kind: 'tool-call',
         data: { root: node },
-        groupTree: isFailedToolResult(node.isError, node.error?.code) ? 'turn' : undefined,
+        groupTree: node.kind === 'tool-result'
+          && isFailedToolResult(node.isError, node.error?.code, turn?.end?.data.reason) ? 'turn' : undefined,
       }
     case 'model-retry':
       return { ...base, key: 'fixture:model-retry', kind: 'model-retry', data: { attempts: [node], current: node } }
@@ -469,7 +470,10 @@ export function chatSnapshotFixture(input: {
         const name = toolCallName(call)
         return name !== null && isSubagentDelegationTool(name)
       }).length,
-      failedToolCallCount: toolCalls.filter(call => 'kind' in call && isFailedToolResult(call.isError, call.error?.code)).length,
+      failedToolCallCount: toolCalls.filter(call =>
+        'kind' in call && isFailedToolResult(call.isError, call.error?.code, turn?.end?.data.reason)).length,
+      deniedToolCallCount: toolCalls.filter(call =>
+        'kind' in call && toolResultOutcome(call.isError, call.error?.code, turn?.end?.data.reason) === 'denied').length,
     }
     const previousSpec = dataStore.get('turn-process')
     const spec = previousSpec !== undefined && sameTurnProcessSpec(previousSpec, candidate)

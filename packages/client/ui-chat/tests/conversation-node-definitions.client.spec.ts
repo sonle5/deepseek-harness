@@ -555,7 +555,28 @@ describe('built-in conversation node Definitions', () => {
     })
   })
 
-  it('keeps cancelled and aborted questions folded and out of the failed Tool call count', () => {
+  it('keeps a failed call outside whole-Turn folding but inside its process group', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'tool/call', { turn: 1, step: 1, callId: 'first', name: 'read', arguments: '{}' }),
+      at(4, 'tool/result', { turn: 1, step: 1, message: toolResult('first', 'ok') }, { surfaceOp: 'append' }),
+      at(5, 'tool/call', { turn: 1, step: 1, callId: 'denied', name: 'write', arguments: '{}' }),
+      at(6, 'tool/result', {
+        turn: 1, step: 1, message: toolResult('denied', 'denied', true),
+        error: { name: 'FsError', code: 'FS_SANDBOX_DENIED' },
+      }, { surfaceOp: 'append' }),
+      at(7, 'step/end', { turn: 1, step: 1 }),
+      at(8, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ])
+    const settled = snapshot(value)
+    expect(settled.timeline.turns.get(1)?.data.get('turn-process')).toMatchObject({ failedToolCallCount: 1 })
+    const written = [...settled.nodes.values()]
+      .filter(chat => chat.kind === 'tool-call' && (chat.data as ToolChatData).root.callId === 'denied')
+    expect(written.map(chat => chat.groupTree)).toEqual(['turn'])
+  })
+
+  it('counts no failed Tool call for cancelled or aborted questions', () => {
     const value = assembler([
       at(1, 'turn/start', { turn: 1 }),
       at(2, 'step/start', { turn: 1, step: 1 }),
@@ -572,9 +593,48 @@ describe('built-in conversation node Definitions', () => {
     ])
     const settled = snapshot(value)
     expect(settled.timeline.turns.get(1)?.data.get('turn-process')).toMatchObject({ failedToolCallCount: 0 })
-    const questions = [...settled.nodes.values()].filter(chat => chat.kind === 'tool-call')
-    expect(questions).toHaveLength(2)
-    expect(questions.map(chat => chat.groupTree)).toEqual([undefined, undefined])
+  })
+
+  it('reports a refused call as denied rather than failed', () => {
+    const value = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'tool/call', { turn: 1, step: 1, callId: 'probe', name: 'bash', arguments: '{}' }),
+      at(4, 'tool/result', {
+        turn: 1, step: 1, message: toolResult('probe', 'the user rejected tool "probe"', true),
+        error: { name: 'ApprovalError', code: 'APPROVAL_REJECTED' },
+      }, { surfaceOp: 'append' }),
+      at(5, 'step/end', { turn: 1, step: 1 }),
+      at(6, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ])
+    expect(snapshot(value).timeline.turns.get(1)?.data.get('turn-process'))
+      .toMatchObject({ failedToolCallCount: 0, deniedToolCallCount: 1 })
+  })
+
+  it('counts no failed Tool call for a stopped Turn or an unresolved fork placeholder', () => {
+    const stopped = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'tool/call', { turn: 1, step: 1, callId: 'cut', name: 'bash', arguments: '{}' }),
+      at(4, 'tool/result', {
+        turn: 1, step: 1, message: toolResult('cut', 'aborted', true), error: { name: 'AbortError', code: 'ABORTED' },
+      }, { surfaceOp: 'append' }),
+      at(5, 'step/end', { turn: 1, step: 1 }),
+      at(6, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } }),
+    ])
+    expect(snapshot(stopped).timeline.turns.get(1)?.data.get('turn-process')).toMatchObject({ failedToolCallCount: 0 })
+    const forked = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'tool/call', { turn: 1, step: 1, callId: 'read', name: 'read', arguments: '{}' }),
+      at(4, 'tool/result', {
+        turn: 1, step: 1, message: toolResult('read', 'outcome unknown', true),
+        error: { name: 'ToolOutcomeUnknownError', code: 'TOOL_OUTCOME_UNKNOWN' },
+      }, { surfaceOp: 'append' }),
+      at(5, 'step/end', { turn: 1, step: 1 }),
+      at(6, 'turn/end', { turn: 1, reason: { kind: 'forked' } }),
+    ])
+    expect(snapshot(forked).timeline.turns.get(1)?.data.get('turn-process')).toMatchObject({ failedToolCallCount: 0 })
   })
 
   it('orders the opening User before its process control and later steering', () => {

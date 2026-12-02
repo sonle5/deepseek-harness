@@ -10,9 +10,8 @@
     - tab "Trajectory"
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools" [expanded]
+- status: Completed · 2 failed tool calls
+- button "Completed in {{duration}} · 2 failed tool calls" [expanded]
 - text: Failed
 - 'button "Tool call Error: the user rejected tool \"mystery\""'
 - text: Failed
@@ -36,9 +35,8 @@
     - tab "Trajectory"
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools" [expanded]
+- status: Completed · 2 failed tool calls
+- button "Completed in {{duration}} · 2 failed tool calls" [expanded]
 - text: Failed
 - 'button "Tool call Error: the user rejected tool \"mystery\"" [expanded]'
 - text: "IN { \"target\": \"old-build.log\" } OUT Error: the user rejected tool \"mystery\""

@@ -54,9 +54,25 @@ it.each(['turn-tail-actions', 'goal-multi-turn-actions', 'present'] as const)(
         const { top, bottom } = seat.getBoundingClientRect()
         return { top, bottom }
       })
-      const processBottom = await process.evaluate(element => element.getBoundingClientRect().bottom)
-      // Hidden process rows separate the folded control from the first visible reply, so it keeps the 12px reply gap.
       const lead = scenario === 'present' ? answer : page.getByText('Reading the workspace now.', { exact: true })
+      // A failed row stays visible outside the fold and stands between the control and the reply, so the
+      // reply gap measures from the last row before the reply's own seat.
+      const leadAnchor = await lead.evaluate((element) => {
+        let current: Element | null = element
+        while (current !== null && current.parentElement !== null
+          && current.parentElement.getAttribute('data-slot') !== 'conversation.chat.flow') {
+          current = current.parentElement
+        }
+        return current?.getAttribute('data-chat-flow-key') ?? null
+      })
+      const processBottom = await page.evaluate((anchor) => {
+        const flow = document.querySelector('[data-slot="conversation.chat.flow"]')
+        const rows = [...(flow?.children ?? [])]
+        const index = rows.findIndex(row => row.getAttribute('data-chat-flow-key') === anchor)
+        return (index < 0 ? [] : rows.slice(0, index))
+          .filter(row => row.getClientRects().length > 0).at(-1)?.getBoundingClientRect().bottom ?? 0
+      }, leadAnchor)
+      // Hidden process rows separate the folded control from the first visible reply, so it keeps the 12px reply gap.
       const leadTop = await lead.evaluate((element) => {
         const seat = element.closest('[data-chat-flow-kind="assistant-step"]')
         if (seat === null) throw new Error('first visible reply has no Chat seat')

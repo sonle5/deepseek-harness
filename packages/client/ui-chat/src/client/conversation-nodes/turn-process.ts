@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-tool-executor-ptc/client'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import type { AssistantChatData, ChatNode, FinalAssistantChatData, TurnProcessChatData } from '../contract/chat-nodes.ts'
 import {
-  isFailedToolResult, isSubagentDelegationTool, sameTurnProcessSpec, type TurnProcessSpec,
+  isSubagentDelegationTool, sameTurnProcessSpec, toolResultOutcome, type TurnProcessSpec,
 } from '../contract/turn-process.ts'
 import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode } from './common.ts'
 import { toAssistantBlocks } from './event-projection.ts'
@@ -37,6 +37,7 @@ interface TurnProcessState {
   readonly toolCallCount: number
   readonly subagentCount: number
   readonly failedToolCallCount: number
+  readonly deniedToolCallCount: number
 }
 
 type ConversationEvent = Parameters<ConversationNodeDefinition['match']>[0]
@@ -145,6 +146,7 @@ function fallbackState(context: ConversationNodeContext<TurnProcessState>): Turn
     toolCallCount: 0,
     subagentCount: 0,
     failedToolCallCount: 0,
+    deniedToolCallCount: 0,
   }
   for (const match of context.matches) state = updateProcessState(state, match.event)
   return state
@@ -176,6 +178,7 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
     toolCallCount: state.toolCallCount,
     subagentCount: state.subagentCount,
     failedToolCallCount: state.failedToolCallCount,
+    deniedToolCallCount: state.deniedToolCallCount,
   }
   if (answer === null) {
     return {
@@ -218,6 +221,7 @@ function sameOpenControl(data: TurnProcessChatData, state: TurnProcessState): bo
     && data.toolCallCount === state.toolCallCount
     && data.subagentCount === state.subagentCount
     && data.failedToolCallCount === state.failedToolCallCount
+    && data.deniedToolCallCount === state.deniedToolCallCount
 }
 
 function updateProcessState(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
@@ -237,9 +241,10 @@ function updateProcessState(state: TurnProcessState, event: ConversationEvent): 
       subagentCount: current.subagentCount + (subagent ? 1 : 0),
     }
   }
-  if (event.type === 'tool/result' && event.surfaceOp === 'append'
-    && isFailedToolResult(event.data.message.isError, event.data.error?.code)) {
-    current = { ...current, failedToolCallCount: current.failedToolCallCount + 1 }
+  if (event.type === 'tool/result' && event.surfaceOp === 'append') {
+    const outcome = toolResultOutcome(event.data.message.isError, event.data.error?.code, undefined)
+    if (outcome === 'failed') current = { ...current, failedToolCallCount: current.failedToolCallCount + 1 }
+    if (outcome === 'denied') current = { ...current, deniedToolCallCount: current.deniedToolCallCount + 1 }
   }
   const evidence = processEvidence(event)
   if (evidence === undefined) return current
@@ -292,6 +297,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       toolCallCount: 0,
       subagentCount: 0,
       failedToolCallCount: 0,
+      deniedToolCallCount: 0,
     }
   },
   update: (context, match) => updateProcessState(context.state, match.event),

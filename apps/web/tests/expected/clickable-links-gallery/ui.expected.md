@@ -8,9 +8,9 @@
     - tab "Trajectory"
 - text: "Assemble the link gallery: write the report and styles, inspect the sources, and summarize. {{clock}}"
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Wrote files, ran commands, called tools, etc." [expanded]
+- status: Completed · 1 failed tool call
+- button "Completed in {{duration}} · 1 failed tool call" [expanded]
+- button "Wrote files, edited files, called tools" [expanded]
 - button "Write site/report.html 1KB +1 -0":
   - text: Write
   - button "site/report.html"
@@ -47,6 +47,7 @@
 - button "Inspect"
 - text: Failed
 - 'button "Write permission denied: c/broken.css"'
+- button "Ran commands, searched code, read files, etc." [expanded]
 - button "Read docs/guide.md" [expanded]:
   - text: Read
   - button "docs/guide.md"

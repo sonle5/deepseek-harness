@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, PreparingToolCall, StartedToolCall,
   ToolCallBlock, ToolResultNode,
@@ -271,6 +272,11 @@ function sameReferences<T>(left: readonly T[], right: readonly T[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
+function nodeTurnEnd(context: ConversationNodeContext<ToolState>): TurnEndReason | undefined {
+  const location = context.start?.location
+  return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.end?.data.reason : undefined
+}
+
 function interruption(context: ConversationNodeContext<ToolState>): { seq: number; time: number } | undefined {
   const location = context.start?.location
   if (location?.kind === 'step' && location.step.status === 'closed') return location.step.end
@@ -347,8 +353,9 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     const visibility = preparing && interruptedAt !== undefined ? 'hidden' : 'visible'
     const location = contextLocation(context)
     const data = current?.data.root === projected ? current.data : { root: projected } satisfies ToolChatData
-    // A failed call stays outside group and whole-Turn folding; interruptions and cancellations stay folded.
-    const groupTree = 'kind' in projected && isFailedToolResult(projected.isError, projected.error?.code)
+    // A failed settled call stands outside whole-Turn folding, so it stays visible while its Turn folds.
+    const groupTree = 'kind' in projected
+      && isFailedToolResult(projected.isError, projected.error?.code, nodeTurnEnd(context))
       ? 'turn' : undefined
     if (current?.data === data && current.anchorSeq === anchor && current.groupTree === groupTree
       && current.visibility === visibility && current.location === location) return current

@@ -17,7 +17,7 @@ import { orderedVisibleChatNodes } from '../src/client/conversation-nodes/chat-s
 import { ChatTurnProcessProjector } from '../src/client/conversation-nodes/turn-process-presentation.ts'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
 import {
-  isSubagentDelegationTool, sameTurnProcessSpec,
+  isFailedToolResult, isSubagentDelegationTool, sameTurnProcessSpec, toolResultOutcome, toolResultOutsideFold,
   type TurnProcessSpec,
 } from '../src/client/contract/turn-process.ts'
 import { isAtOrOutside, type ChatGroupTree } from '../src/client/contract/group-tree.ts'
@@ -292,7 +292,15 @@ function settledNode(
     case 'assistant':
       return { ...base, kind: 'assistant-step', data: assistantData(node) }
     case 'tool-result':
-      return { ...base, key: `fixture:tool:${node.callId}`, kind: 'tool-call', data: { root: node } }
+      return {
+        ...base,
+        key: `fixture:tool:${node.callId}`,
+        kind: 'tool-call',
+        data: { root: node },
+        groupTree: node.kind === 'tool-result'
+          && toolResultOutsideFold(toolResultOutcome(node.isError, node.error?.code, turn?.end?.data.reason))
+          ? 'turn' : undefined,
+      }
     case 'model-retry':
       return { ...base, key: 'fixture:model-retry', kind: 'model-retry', data: { attempts: [node], current: node } }
     default:
@@ -463,6 +471,10 @@ export function chatSnapshotFixture(input: {
         const name = toolCallName(call)
         return name !== null && isSubagentDelegationTool(name)
       }).length,
+      failedToolCallCount: toolCalls.filter(call =>
+        'kind' in call && isFailedToolResult(call.isError, call.error?.code, turn?.end?.data.reason)).length,
+      deniedToolCallCount: toolCalls.filter(call =>
+        'kind' in call && toolResultOutcome(call.isError, call.error?.code, turn?.end?.data.reason) === 'denied').length,
     }
     const previousSpec = dataStore.get('turn-process')
     const spec = previousSpec !== undefined && sameTurnProcessSpec(previousSpec, candidate)

@@ -8,14 +8,15 @@
     - tab "Trajectory"
 - text: Use the web_fetch tool exactly once to fetch http://public.test:43117/menu.html, then reply with exactly DONE. Do not describe the content. 7/26 {{clock}}
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Visited web pages" [expanded]
+- status: Completed · 1 failed tool call
+- button "Completed in {{duration}} · 1 failed tool call" [expanded]
+- button "Analysis completed" [expanded]
 - button "Think The user wants me to use the web_fetch tool exactly once to fetch http://public.test:43117/menu.html, then reply with exactly \"DONE\". Let me do that."
 - text: Failed
 - button "Fetch Connection interrupted. Try again later." [expanded]
 - text: "OUT Error: web fetch failed: the connection was interrupted (UND_ERR_SOCKET): other side closed"
 - button "Inspect"
+- button "Analysis completed" [expanded]
 - button "Think The user asked me to fetch the URL, then reply with exactly \"DONE\". I've fetched it. Now I just reply with \"DONE\"."
 - paragraph: DONE
 - button "Copy"

@@ -4,11 +4,12 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-llm-retry/types'
 import type { StreamChunk } from '@deepseek-ai/dsh-llm'
+import type { TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-tool-executor-ptc/client'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
-import type { AssistantChatData, ChatNode, FinalAssistantChatData } from '../contract/chat-nodes.ts'
+import type { AssistantChatData, ChatNode, FinalAssistantChatData, TurnProcessChatData } from '../contract/chat-nodes.ts'
 import {
-  isSubagentDelegationTool, sameTurnProcessSpec, type TurnProcessSpec,
+  isSubagentDelegationTool, sameTurnProcessSpec, toolResultOutcome, type TurnProcessSpec,
 } from '../contract/turn-process.ts'
 import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode } from './common.ts'
 import { toAssistantBlocks } from './event-projection.ts'
@@ -36,6 +37,10 @@ interface TurnProcessState {
   readonly messageCount: number
   readonly toolCallCount: number
   readonly subagentCount: number
+  /** Recorded error codes of this Turn's Tool results, in order. */
+  readonly toolResultCodes: readonly (readonly [boolean | undefined, string | undefined])[]
+  /** How the Turn ended, once recorded. */
+  readonly turnEnd: TurnEndReason | undefined
 }
 
 type ConversationEvent = Parameters<ConversationNodeDefinition['match']>[0]
@@ -143,6 +148,8 @@ function fallbackState(context: ConversationNodeContext<TurnProcessState>): Turn
     messageCount: 0,
     toolCallCount: 0,
     subagentCount: 0,
+    toolResultCodes: [],
+    turnEnd: undefined,
   }
   for (const match of context.matches) state = updateProcessState(state, match.event)
   return state
@@ -173,6 +180,7 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
         .reduce((total, [, count]) => total + count, 0),
     toolCallCount: state.toolCallCount,
     subagentCount: state.subagentCount,
+    ...countOutcomes(state),
   }
   if (answer === null) {
     return {
@@ -207,6 +215,29 @@ function processSpec(state: TurnProcessState, turn: TurnLocation): TurnProcessSp
   }
 }
 
+/** Count this Turn's Tool outcomes against its recorded end, so the counts match the rows' placement. */
+function countOutcomes(state: TurnProcessState): Pick<TurnProcessChatData, 'failedToolCallCount' | 'deniedToolCallCount'> {
+  let failedToolCallCount = 0
+  let deniedToolCallCount = 0
+  for (const [isError, code] of state.toolResultCodes) {
+    const outcome = toolResultOutcome(isError, code, state.turnEnd)
+    if (outcome === 'failed') failedToolCallCount++
+    if (outcome === 'denied') deniedToolCallCount++
+  }
+  return { failedToolCallCount, deniedToolCallCount }
+}
+
+/** Whether an unanswered published control still matches the State's anchor and counts. */
+function sameOpenControl(data: TurnProcessChatData, state: TurnProcessState): boolean {
+  return data.answerAnchorSeq === null
+    && data.controlAnchorSeq === state.controlAnchorSeq
+    && data.messageCount === state.messageCount
+    && data.toolCallCount === state.toolCallCount
+    && data.subagentCount === state.subagentCount
+    && data.failedToolCallCount === countOutcomes(state).failedToolCallCount
+    && data.deniedToolCallCount === countOutcomes(state).deniedToolCallCount
+}
+
 function updateProcessState(state: TurnProcessState, event: ConversationEvent): TurnProcessState {
   let current = state
   if (event.type === 'assistant/message'
@@ -224,6 +255,13 @@ function updateProcessState(state: TurnProcessState, event: ConversationEvent): 
       subagentCount: current.subagentCount + (subagent ? 1 : 0),
     }
   }
+  if (event.type === 'tool/result' && event.surfaceOp === 'append') {
+    current = {
+      ...current,
+      toolResultCodes: [...current.toolResultCodes, [event.data.message.isError, event.data.error?.code]],
+    }
+  }
+  if (event.type === 'turn/end') current = { ...current, turnEnd: event.data.reason }
   const evidence = processEvidence(event)
   if (evidence === undefined) return current
   if (evidence.kind === 'other') {
@@ -274,6 +312,8 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       messageCount: 0,
       toolCallCount: 0,
       subagentCount: 0,
+      toolResultCodes: [],
+      turnEnd: undefined,
     }
   },
   update: (context, match) => updateProcessState(context.state, match.event),
@@ -295,11 +335,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
     if (previous?.kind === 'turn'
       && previous.key === 'turn-process'
       && current?.kind === 'turn-process'
-      && current.data.answerAnchorSeq === null
-      && current.data.controlAnchorSeq === state.controlAnchorSeq
-      && current.data.messageCount === state.messageCount
-      && current.data.toolCallCount === state.toolCallCount
-      && current.data.subagentCount === state.subagentCount
+      && sameOpenControl(current.data, state)
       && turn.status !== 'closed'
       && latestStep?.status !== 'closed') return previous
     const spec = processSpec(state, turn)
@@ -323,11 +359,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
     const state = context.state
     if (current?.kind === 'turn-process'
       && state !== undefined
-      && current.data.answerAnchorSeq === null
-      && current.data.controlAnchorSeq === state.controlAnchorSeq
-      && current.data.messageCount === state.messageCount
-      && current.data.toolCallCount === state.toolCallCount
-      && current.data.subagentCount === state.subagentCount
+      && sameOpenControl(current.data, state)
       && turn.status !== 'closed'
       && turn.steps.at(-1)?.status !== 'closed'
       && current.location === (context.start?.location ?? context.matches[0]?.location)) return current

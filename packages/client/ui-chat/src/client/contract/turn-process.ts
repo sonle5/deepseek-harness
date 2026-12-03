@@ -1,3 +1,4 @@
+import type { TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import type { ChatNode } from './chat-nodes.ts'
 
 /** Current process range and finalized answer boundary derived from one Turn. */
@@ -15,6 +16,10 @@ export interface TurnProcessSpec {
   readonly toolCallCount: number
   /** Tool calls whose configured name identifies a subagent delegation. */
   readonly subagentCount: number
+  /** Recorded Tool results of this Turn that ran and failed, including sandbox denials. */
+  readonly failedToolCallCount: number
+  /** Recorded Tool calls of this Turn that the user or Auto review refused before they ran. */
+  readonly deniedToolCallCount: number
 }
 
 /**
@@ -33,6 +38,75 @@ export function sameTurnProcessSpec(left: TurnProcessSpec, right: TurnProcessSpe
     && left.messageCount === right.messageCount
     && left.toolCallCount === right.toolCallCount
     && left.subagentCount === right.subagentCount
+    && left.failedToolCallCount === right.failedToolCallCount
+    && left.deniedToolCallCount === right.deniedToolCallCount
+}
+
+/**
+ * Recorded error codes of Tool results that neither ran nor failed: a cancelled or aborted call, a
+ * user stop that overtakes dispatch, an unresolved fork boundary placeholder, and a question the
+ * user cancelled or a stop interrupted. Such a result keeps its existing row and is never counted.
+ */
+const CANCELLED_CODES: ReadonlySet<string> = new Set([
+  'interrupted', 'ABORTED', 'ABORTED_BEFORE_DISPATCH', 'TOOL_NOT_STARTED', 'TOOL_OUTCOME_UNKNOWN',
+  'ASK_CANCELLED', 'ASK_ABORTED',
+])
+
+/**
+ * Recorded error codes of Tool calls that were refused before they ran: the user rejected the call
+ * or the approval, or Auto review denied it. The row shows the denial, and the Turn reports it as
+ * denied rather than failed.
+ */
+const DENIED_CODES: ReadonlySet<string> = new Set([
+  'APPROVAL_REJECTED', 'APPROVAL_CANCELLED', 'AUTO_REVIEW_DENIED',
+])
+
+/** How a Turn's Tool results classify for its process control. */
+export type ToolResultOutcome = 'failed' | 'denied' | 'cancelled'
+
+/**
+ * Classify one Tool result. A sandbox denial, tool exception, or fetch error failed. A call the user
+ * or Auto review refused was denied. Cancelled work, and every result of a Turn that ended stopped
+ * or forked, neither ran nor failed.
+ * @param isError - whether the result is marked as an error.
+ * @param code - structured error code, when recorded.
+ * @param turnEnd - how the owning Turn ended, when it has ended.
+ * @returns the outcome, or undefined for a result that ran without error.
+ */
+export function toolResultOutcome(
+  isError: boolean | undefined,
+  code: string | undefined,
+  turnEnd: TurnEndReason | undefined,
+): ToolResultOutcome | undefined {
+  if (isError !== true) return undefined
+  if (code !== undefined && CANCELLED_CODES.has(code)) return 'cancelled'
+  if (turnEnd?.kind === 'aborted' || turnEnd?.kind === 'interrupted' || turnEnd?.kind === 'forked') return 'cancelled'
+  return code !== undefined && DENIED_CODES.has(code) ? 'denied' : 'failed'
+}
+
+/**
+ * Recognize a Tool result that ran and failed, such as a sandbox denial, a tool exception, or a web
+ * fetch error.
+ * @param isError - whether the result is marked as an error.
+ * @param code - structured error code, when recorded.
+ * @param turnEnd - how the owning Turn ended, when it has ended.
+ * @returns whether the result counts as a failed Tool call.
+ */
+export function isFailedToolResult(
+  isError: boolean | undefined,
+  code: string | undefined,
+  turnEnd: TurnEndReason | undefined,
+): boolean {
+  return toolResultOutcome(isError, code, turnEnd) === 'failed'
+}
+
+/**
+ * Keep a failed or refused Tool row outside whole-Turn folding, so a settled Turn never hides it.
+ * @param outcome - the result's outcome.
+ * @returns whether the row stands at group-tree position `turn`.
+ */
+export function toolResultOutsideFold(outcome: ToolResultOutcome | undefined): boolean {
+  return outcome === 'failed' || outcome === 'denied'
 }
 
 /**

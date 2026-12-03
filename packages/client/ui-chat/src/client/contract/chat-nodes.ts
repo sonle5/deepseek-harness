@@ -114,6 +114,8 @@ export interface TurnProcessChatData {
   readonly messageCount: number
   readonly toolCallCount: number
   readonly subagentCount: number
+  readonly failedToolCallCount: number
+  readonly deniedToolCallCount: number
 }
 
 /**

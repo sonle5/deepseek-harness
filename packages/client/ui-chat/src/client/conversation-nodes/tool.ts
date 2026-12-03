@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import type {
   ConversationMatch, ConversationNodeContext, ConversationNodeDefinition, PreparingToolCall, StartedToolCall,
   ToolCallBlock, ToolResultNode,
@@ -7,6 +8,7 @@ import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
 import type {} from '@deepseek-ai/dsh-tool-executor-ptc/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type { ChatNode, ToolChatData } from '../contract/chat-nodes.ts'
+import { toolResultOutsideFold, toolResultOutcome } from '../contract/turn-process.ts'
 import { CHAT_SYNTHETIC_SEQ_OFFSETS, chatNode, contextLocation } from './common.ts'
 
 declare module '../contract/chat-nodes.ts' {
@@ -270,6 +272,11 @@ function sameReferences<T>(left: readonly T[], right: readonly T[]): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index])
 }
 
+function nodeTurnEnd(context: ConversationNodeContext<ToolState>): TurnEndReason | undefined {
+  const location = context.start?.location
+  return location?.kind === 'turn' || location?.kind === 'step' ? location.turn.end?.data.reason : undefined
+}
+
 function interruption(context: ConversationNodeContext<ToolState>): { seq: number; time: number } | undefined {
   const location = context.start?.location
   if (location?.kind === 'step' && location.step.status === 'closed') return location.step.end
@@ -346,9 +353,13 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     const visibility = preparing && interruptedAt !== undefined ? 'hidden' : 'visible'
     const location = contextLocation(context)
     const data = current?.data.root === projected ? current.data : { root: projected } satisfies ToolChatData
-    if (current?.data === data && current.anchorSeq === anchor
+    // A failed or refused settled call stands outside whole-Turn folding, so it stays visible while the Turn folds.
+    const outcome = 'kind' in projected
+      ? toolResultOutcome(projected.isError, projected.error?.code, nodeTurnEnd(context)) : undefined
+    const groupTree = toolResultOutsideFold(outcome) ? 'turn' : undefined
+    if (current?.data === data && current.anchorSeq === anchor && current.groupTree === groupTree
       && current.visibility === visibility && current.location === location) return current
-    return chatNode(context, 'tool-call', anchor, data, { visibility, location })
+    return chatNode(context, 'tool-call', anchor, data, { visibility, location, groupTree })
   },
 }
 

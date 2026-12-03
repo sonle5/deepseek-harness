@@ -10,14 +10,11 @@
     - tab "Trajectory"
 - text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools, ran code, ran commands" [expanded]
+- status: Completed · 1 denied tool call
+- button "Completed in {{duration}} · 1 denied tool call" [expanded]
 - text: Failed
 - button "Tool call Rejected by Auto review"
-- button "Code Catch an Auto-denied inner call"
-- text: Failed
-- button "Bash Rejected by Auto review"
+- button "Ran code and ran commands"
 - textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto review"': Auto review
@@ -37,13 +34,13 @@
     - tab "Trajectory"
 - text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools, ran code, ran commands" [expanded]
+- status: Completed · 1 denied tool call
+- button "Completed in {{duration}} · 1 denied tool call" [expanded]
 - text: Failed
 - button "Tool call Rejected by Auto review" [expanded]
 - text: "OUT Tool was not executed. Reason: raw reason"
 - button "Inspect"
+- button "Ran code and ran commands" [expanded]
 - button "Code Catch an Auto-denied inner call"
 - text: Failed
 - button "Bash Rejected by Auto review" [expanded]

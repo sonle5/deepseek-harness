@@ -35,13 +35,15 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* Keep hover detection on a stationary box while the mark moves within it;
-   hover rules target the hitbox so a slot-occupant mark swims too. */
+/* Keep hover detection on a stationary box while the mark moves within it.
+   The sway rides the hitbox, not the mark, so any brand occupant — the
+   tiled monogram included — swims without adopting the mark's own ink. */
 .fishHitbox {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
+  transform-origin: 50% 60%;
 }
 
 /* The swim morph's curves poke slightly past the viewBox edges, so clipping
@@ -50,7 +52,6 @@
 .fish {
   display: block;
   overflow: visible;
-  transform-origin: 50% 60%;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -74,7 +75,7 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .fishHitbox:hover .fish {
+  .fishHitbox:hover {
     animation: hero-fish-swim 1.6s ease-in-out infinite;
   }
 }

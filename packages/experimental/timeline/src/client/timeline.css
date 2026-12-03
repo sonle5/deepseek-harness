@@ -5,7 +5,7 @@
 .timeline-tool-summary>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .timeline-tool-summary>span:last-child{flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
 .timeline-card-open{display:inline-flex!important;align-items:center;justify-content:center;width:24px!important;height:24px!important;padding:4px!important;border:0!important;background:none!important;color:var(--dsw-alias-label-tertiary)!important}
-.timeline-task-card{margin:6px 0 12px 22px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-specific-sidebar-fill);overflow:hidden;padding-top:12px}
+.timeline-task-card{margin:6px 0 12px 22px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);overflow:hidden;padding-top:12px}
 .timeline-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-inline:14px}
 .timeline-card-heading>strong{display:flex;align-items:center;gap:6px;min-width:0;font-size:13px;font-weight:500}
 .timeline-card-heading>strong>svg{flex:none;color:var(--dsw-alias-label-secondary)}

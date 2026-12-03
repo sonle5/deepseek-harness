@@ -173,7 +173,7 @@
 }
 
 .tabCell[data-dockkit-host='dock'][data-dockkit-column='0'] > .tabHost {
-  border-left: 0.5px solid var(--dsw-alias-border-l4);
+  border-left: 0.5px solid var(--dsw-alias-border-l1);
 }
 
 .tabHostHeader {
@@ -618,9 +618,9 @@
   inset: 0;
   z-index: 10;
   pointer-events: none;
-  /* The ground the panes sit on, not a raised layer: in dark mode `bg-layer-2`
-     is a lighter bluish step than the column's `bg-base`, which tinted the
-     whole scrim away from the content beneath it. */
+  /* The page colour the sidebar and right columns share, not a raised layer:
+     in dark mode `bg-layer-2` is a lighter step than the columns beneath it,
+     which tinted the whole scrim away from the content. */
   background: color-mix(in srgb, var(--dsw-alias-bg-base) 72%, transparent);
   backdrop-filter: blur(6px);
   animation: dockScrimIn 140ms ease-out;

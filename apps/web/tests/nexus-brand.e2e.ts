@@ -181,8 +181,8 @@ describe('Nexus Superharness in the default web profile', () => {
     expect(styles).toMatchObject({
       bodySize: '14px',
       bodyLineHeight: '20px',
-      pageGround: '#edeff3',
-      sidebar: '#e4e7ec',
+      pageGround: '#fafafa',
+      sidebar: '#fafafa',
       ink: '#15171c',
       accent: '#0e7490',
     })

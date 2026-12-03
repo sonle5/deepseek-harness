@@ -1,14 +1,14 @@
 {
   "light": {
-    "surface": "rgb(237, 239, 243)",
-    "viewport": "rgb(237, 239, 243)",
-    "underlay": "rgb(237, 239, 243)",
+    "surface": "rgb(250, 250, 250)",
+    "viewport": "rgb(250, 250, 250)",
+    "underlay": "rgb(250, 250, 250)",
     "foreground": "rgb(21, 23, 28)"
   },
   "dark": {
-    "surface": "rgb(19, 19, 22)",
-    "viewport": "rgb(19, 19, 22)",
-    "underlay": "rgb(19, 19, 22)",
+    "surface": "rgb(21, 21, 23)",
+    "viewport": "rgb(21, 21, 23)",
+    "underlay": "rgb(21, 21, 23)",
     "foreground": "rgb(244, 244, 246)"
   }
 }

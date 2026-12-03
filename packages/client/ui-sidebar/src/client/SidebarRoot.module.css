@@ -19,10 +19,9 @@
   background: var(--dsw-specific-sidebar-fill);
   color: var(--dsw-alias-label-primary);
   font-size: 14px;
-  /* The sidebar is elevated above the conversation surface, so a revealed
-     scrollbar uses the l2 pair. .quietBars hides it without changing layout. */
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  /* The sidebar is the page colour, not an elevated surface, so it keeps a
+     revealed scrollbar's l1 pair by not rebinding. .quietBars hides it without
+     changing layout. */
 }
 
 :global([data-animating]:not([data-dragging])) .root {
@@ -622,7 +621,7 @@
   inset-inline: 0;
   bottom: 0;
   height: 24px;
-  background: linear-gradient(to bottom, transparent, var(--dsw-specific-sidebar-fill));
+  background: linear-gradient(to bottom, transparent, var(--dsw-alias-bg-base));
   pointer-events: none;
 }
 

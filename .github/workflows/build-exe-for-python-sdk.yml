@@ -43,6 +43,20 @@ on:
         type: string
         required: false
         default: ''
+      ci:
+        description: >-
+          Run Python runtime CI validation for the selected targets, and route
+          node24-macos-arm64 through DSH_CI_MACOS.
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      DEEPSEEK_API_KEY_EXTERNAL:
+        description: Real DeepSeek API key for the installed-wheel real API test.
+        required: false
+      DSH_E2E_API_KEY:
+        description: Real-API e2e key; preferred over DEEPSEEK_API_KEY_EXTERNAL when set.
+        required: false
 
 concurrency:
   # Keep the called workflow distinct from its caller's concurrency group;
@@ -200,8 +214,10 @@ jobs:
   # Release macOS builds use larger GitHub runners; ordinary CI and direct
   # builder dispatches retain the standard native target matrix.
   # DSH_CI_MACOS=selfhosted routes the CI node24-macos-arm64 build to the
-  # self-hosted Mac, gated like serial-macos: only pushes and dispatches start
-  # this workflow, and Dependabot never reaches the persistent host. The x64
+  # self-hosted Mac, gated like serial-macos: only pushes, `loop-merged`
+  # dispatches, and CI dispatches (`ci: true`, such as ci-master's
+  # suite=python-runtime) reach it, and Dependabot never reaches the persistent
+  # host. A direct dispatch without `ci` keeps the hosted matrix. The x64
   # macOS target stays on the hosted Intel image, which the Mac cannot serve.
   build:
     needs: [plan, sdk-wheel]
@@ -211,7 +227,7 @@ jobs:
           || inputs.release && matrix.target == 'node24-macos-arm64' && 'macos-15-xlarge'
           || inputs.ci && !inputs.release && matrix.target == 'node24-macos-arm64'
           && vars.DSH_CI_MACOS == 'selfhosted'
-          && (github.event_name == 'push' || github.event_name == 'repository_dispatch')
+          && (github.event_name == 'push' || github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch')
           && github.actor != 'dependabot[bot]'
           && fromJSON('["self-hosted", "macOS", "ARM64"]')
           || inputs.ci && !inputs.release && matrix.target == 'node24-linux-x64'

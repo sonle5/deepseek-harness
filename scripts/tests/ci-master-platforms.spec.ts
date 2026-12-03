@@ -8,6 +8,7 @@ import { gatesForMode } from '../run-gates.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 const masterPush = "(github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')"
+const runtimeCarrier = `(${masterPush}) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'python-runtime')`
 const runtimeBuilder = './.github/workflows/build-exe-for-python-sdk.yml'
 
 interface Job {
@@ -99,14 +100,14 @@ describe('master-only platform scheduling', () => {
     }
   })
 
-  it('runs all three deferred carriers on master pushes and reports a skipped live API test', () => {
+  it('runs all three deferred carriers on master pushes and the python-runtime dispatch, and reports a skipped live API test', () => {
     const master = workflow('ci-master.yml')
     expect(master.on.push).toEqual({ branches: ['master', 'develop'] })
     expect(Object.keys(master.on).sort()).toEqual(['push', 'repository_dispatch', 'workflow_dispatch'])
     expect(master.on.repository_dispatch).toEqual({ types: ['loop-merged'] })
     const runtime = master.jobs['python-runtime']!
     expect(runtime).toMatchObject({
-      if: masterPush,
+      if: runtimeCarrier,
       uses: runtimeBuilder,
       with: { ci: true, targets: 'node24-linux-arm64,node24-macos-arm64,node24-macos-x64' },
       secrets: { DEEPSEEK_API_KEY_EXTERNAL: '${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}', DSH_E2E_API_KEY: '${{ secrets.DSH_E2E_API_KEY }}' },

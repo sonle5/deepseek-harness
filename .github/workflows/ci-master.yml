@@ -17,6 +17,7 @@ on:
         options:
           - larger-runner-benchmark
           - consolidated-runner-benchmark
+          - python-runtime
           - ssh-helper
           - wine
 
@@ -44,8 +45,10 @@ jobs:
       targets: node24-linux-x64,node24-linux-arm64,node24-macos-arm64,node24-macos-x64
 
   # These native runtime carriers are post-merge checks; release keeps all targets.
+  # An explicit suite=python-runtime dispatch runs the same carriers on any ref,
+  # so a branch proves the self-hosted Mac leg before its push lane starts.
   python-runtime:
-    if: (github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+    if: ((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'python-runtime')
     name: python runtime / macOS and Linux ARM64
     uses: ./.github/workflows/build-exe-for-python-sdk.yml
     with:

@@ -1,8 +1,7 @@
 /** Per-Session turn recorder: snapshots, captures around file-tool edits, the turn-end diff, persisted records, and review actions. */
-import { copyFile, mkdir, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, realpath, rm, utimes } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
-import { applyPatch, reversePatch } from 'diff'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import { captureFile, sameCapture, type Capture } from './capture.ts'
 import { compareText } from './compare.ts'
@@ -11,6 +10,7 @@ import {
   treeBlob, type GitRunner,
 } from './git.ts'
 import { canonicalPath, compareDisplay, displayPathOf, durablePathOf, isInside, isTemporaryPath, temporaryRoots, toPosix } from './paths.ts'
+import { revertHunkText } from './revert.ts'
 import {
   diffRecord, sessionDirectory, writeRecord, type ContentSource, type FileSources, type Repository, type TurnRecord,
 } from './records.ts'
@@ -372,22 +372,7 @@ export class TurnRecorder {
     const diff = await diffRecord(record, index, { maxFileBytes, diffTimeoutMs }, signal)
     const chosen = diff?.kind === 'text' ? diff.hunks[hunk] : undefined
     if (chosen === undefined) return { ok: false, reason: 'unavailable' }
-    let current: string
-    try {
-      if ((await stat(absolute)).size > this.env.maxFileBytes) return { ok: false, reason: 'unavailable' }
-      current = await readFile(absolute, { encoding: 'utf8', signal })
-    } catch (error: unknown) {
-      if ((error as { code?: unknown }).code === 'ENOENT') return { ok: false, reason: 'conflict' }
-      throw error
-    }
-    // Comparisons terminate the last line, so the patch applies to terminated text and the result keeps the file's own ending.
-    const terminated = current === '' || current.endsWith('\n')
-    const patch = { oldFileName: '', newFileName: '', oldHeader: undefined, newHeader: undefined, hunks: [chosen] }
-    const reverted = applyPatch(terminated ? current : `${current}\n`, reversePatch(patch))
-    if (reverted === false) return { ok: false, reason: 'conflict' }
-    signal.throwIfAborted()
-    await writeFile(absolute, terminated || !reverted.endsWith('\n') ? reverted : reverted.slice(0, -1))
-    return { ok: true }
+    return revertHunkText(chosen, absolute, maxFileBytes, signal)
   }
 
   /**

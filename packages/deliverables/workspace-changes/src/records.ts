@@ -5,9 +5,8 @@
  * Session directories.
  */
 import { createHash } from 'node:crypto'
-import { copyFile, lstat, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
-import { applyPatch, reversePatch } from 'diff'
 import z from '@deepseek-ai/schemastery'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -15,6 +14,7 @@ import type { Capture } from './capture.ts'
 import { compareText } from './compare.ts'
 import { blobText, commitIndex, gitWorkspace, restoreWorkTree, stagePaths, stagedPaths, treeBlob, type GitRunner, type GitWorkspace } from './git.ts'
 import { canonicalPath } from './paths.ts'
+import { revertHunkText } from './revert.ts'
 import type { WorkspaceActionResult, WorkspaceChangesSummary, WorkspaceFileDiff, WorkspaceReviewState } from './types.ts'
 
 /** The repository enclosing the working directory and the runner that snapshots it. */
@@ -449,22 +449,7 @@ async function revertHunk(
   if (before === OVERSIZED || after === OVERSIZED) return { ok: false, reason: 'unavailable' }
   const chosen = compareText(before, after, limits.diffTimeoutMs).hunks[hunk]
   if (chosen === undefined) return { ok: false, reason: 'unavailable' }
-  let current: string
-  try {
-    if ((await stat(file)).size > limits.maxFileBytes) return { ok: false, reason: 'unavailable' }
-    current = await readFile(file, { encoding: 'utf8', signal })
-  } catch (error: unknown) {
-    if ((error as { code?: unknown }).code === 'ENOENT') return { ok: false, reason: 'conflict' }
-    throw error
-  }
-  // Comparisons terminate the last line, so the patch applies to terminated text and the result keeps the file's own ending.
-  const terminated = current === '' || current.endsWith('\n')
-  const patch = { oldFileName: '', newFileName: '', oldHeader: undefined, newHeader: undefined, hunks: [chosen] }
-  const reverted = applyPatch(terminated ? current : `${current}\n`, reversePatch(patch))
-  if (reverted === false) return { ok: false, reason: 'conflict' }
-  signal.throwIfAborted()
-  await writeFile(file, terminated || !reverted.endsWith('\n') ? reverted : reverted.slice(0, -1))
-  return { ok: true }
+  return revertHunkText(chosen, file, limits.maxFileBytes, signal)
 }
 
 /** A snapshot side larger than the byte cap. */

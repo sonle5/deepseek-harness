@@ -36,6 +36,7 @@ import {
 } from '../input/editor/view-binding.ts'
 import { resolveSubmitMode } from '../input/submission-policy.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
+import type { AttachmentKind } from '../image-labels.ts'
 import { isImageMediaType } from '../service.ts'
 import { ContextMeter } from './ContextMeter.tsx'
 import { observeControlRow } from './control-row-layout.ts'
@@ -115,11 +116,16 @@ export const InputBar = memo(function InputBar({
   // The deployment's image-intake limits (absent while no attachment service
   // is composed — the pre-check below then defers entirely to the host).
   const imageLimits = useProjection('imageLimits')
+  const uploadFailureText = useCallback(
+    (reason: string, kind: AttachmentKind) => attachmentErrorText(t, reason, imageLimits, kind),
+    [t, imageLimits],
+  )
   // Enter while uploads hold the send explains the first failed draft; a Host refusal names its reason.
-  const failedUpload = attachments.map(attachment => uploads[attachment.id]).find(upload => upload?.status === 'error')
-  const uploadsHeldText = failedUpload?.status !== 'error'
+  const failedAttachment = attachments.find(attachment => uploads[attachment.id]?.status === 'error')
+  const failedUpload = failedAttachment === undefined ? undefined : uploads[failedAttachment.id]
+  const uploadsHeldText = failedAttachment === undefined || failedUpload?.status !== 'error'
     ? t('file.stillUploading')
-    : failedUpload.reason === undefined ? t('file.uploadFailed') : attachmentErrorText(t, failedUpload.reason, imageLimits)
+    : failedUpload.reason === undefined ? t('file.uploadFailed') : uploadFailureText(failedUpload.reason, failedAttachment.kind)
   // Prompt failures are ordinary failures (no create/attach transaction exists
   // anymore): the toast announces promptError, the draft stays in the machine,
   // and the user resubmits. A remount over a session whose machine still holds
@@ -485,7 +491,7 @@ export const InputBar = memo(function InputBar({
           onRemoveAttachment: (id) => { removeAttachment?.(id) },
           uploads,
           onRetryFile: (id) => { retryFileUpload?.(id) },
-          uploadFailureText: reason => attachmentErrorText(t, reason, imageLimits),
+          uploadFailureText,
           dropLimits: imageLimits === undefined ? undefined : {
             count: imageLimits.maxImagesPerMessage,
             size: imageSizeText(imageLimits.maxImageBytes),

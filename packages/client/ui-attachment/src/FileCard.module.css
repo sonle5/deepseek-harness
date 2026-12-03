@@ -79,6 +79,16 @@
 
 .metaFailed {
   color: var(--dsw-alias-state-error-primary);
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.refusedGlyph {
+  display: inline-flex;
+  flex: none;
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .remove {

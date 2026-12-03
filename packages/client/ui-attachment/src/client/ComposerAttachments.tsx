@@ -79,6 +79,10 @@ export function ComposerAttachments({
                       ? { progress: upload.loaded / upload.total }
                       : {}}
                     labels={fileCardLabels(t, attachment.file.name)}
+                    // A Host refusal explains itself and withholds retry, as it does for images.
+                    refusal={upload?.status === 'error' && upload.reason !== undefined
+                      ? uploadFailureText(upload.reason, 'file')
+                      : undefined}
                     onRemove={() => { onRemoveAttachment(attachment.id) }}
                     onRetry={() => { onRetryFile(attachment.id) }}
                   />
@@ -90,7 +94,7 @@ export function ComposerAttachments({
               const upload = uploads[attachment.id]
               const name = attachment.file.name || t('image.pending')
               const refusal = upload?.status === 'error' && upload.reason !== undefined
-                ? uploadFailureText(upload.reason)
+                ? uploadFailureText(upload.reason, 'image')
                 : undefined
               return (
                 <div className={css.imageItem}>

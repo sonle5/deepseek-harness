@@ -95,9 +95,11 @@ export interface ComposerAttachmentsOwnerProps {
    * Explain one upload the Host refused; such a draft cannot be retried and
    * stays until it is removed.
    * @param reason - the refusal `reason` the failed upload carries.
+   * @param kind - the refused draft's attachment kind, which selects the copy
+   * for refusal codes both kinds can raise.
    * @returns localized text naming the limit or the way out.
    */
-  uploadFailureText: (reason: string) => string
+  uploadFailureText: (reason: string, kind: 'file' | 'image') => string
   /** Display-ready limits for the drop invitation. */
   dropLimits?: { readonly count: number; readonly size: string } | undefined
 }

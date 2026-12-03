@@ -34,6 +34,25 @@ describe('attachment rejection copy', () => {
     expect(attachmentErrorText(enT, 'TOO_MANY_IMAGES', limits)).toBe('A message can include up to 20 images')
   })
 
+  it('gives each file refusal the cause and the way out it names', () => {
+    expect(attachmentErrorText(t, 'FILE_NOT_STAGED', undefined, 'file')).toBe('文件尚未上传成功，请重新添加后再试')
+    expect(attachmentErrorText(t, 'ATTACHMENT_NOT_FOUND', undefined, 'file')).toBe('文件已不存在，请重新添加')
+    expect(attachmentErrorText(t, 'ATTACHMENT_WRITE_FAILED', undefined, 'file')).toBe('未能保存文件，请检查磁盘剩余空间和写入权限')
+    expect(attachmentErrorText(t, 'ATTACHMENT_FILES_UNSUPPORTED', undefined, 'file')).toBe('当前环境不支持上传文件')
+    expect(attachmentErrorText(t, 'SUBAGENT_FILE_UNSUPPORTED', undefined, 'file')).toBe('子代理对话不支持上传文件')
+    expect(attachmentErrorText(enT, 'ATTACHMENT_WRITE_FAILED', undefined, 'file')).toBe("Couldn't save the file; check free disk space and permissions")
+  })
+
+  it('keeps the image copy for a write failure an image can raise', () => {
+    expect(attachmentErrorText(t, 'ATTACHMENT_WRITE_FAILED', undefined, 'image')).toBe('图片发送失败（ATTACHMENT_WRITE_FAILED），请重新添加图片后再试')
+  })
+
+  it('folds unknown reasons into the line of the attachment kind that raised them', () => {
+    expect(attachmentErrorText(t, 'ATTACHMENT_CORRUPT', undefined, 'file')).toBe('文件上传失败（ATTACHMENT_CORRUPT），请重新添加文件后再试')
+    expect(attachmentErrorText(enT, 'ATTACHMENT_READ_FAILED', undefined, 'file')).toBe('File upload failed (ATTACHMENT_READ_FAILED); re-add the file and try again')
+    expect(attachmentErrorText(t, 'SOMETHING_NEW')).toBe('图片发送失败（SOMETHING_NEW），请重新添加图片后再试')
+  })
+
   it('folds unknown reasons and limit reasons without projected limits into the send-failed line', () => {
     expect(attachmentErrorText(t, 'INVALID_IMAGE_BASE64')).toBe('图片发送失败（INVALID_IMAGE_BASE64），请重新添加图片后再试')
     expect(attachmentErrorText(t, 'TOO_MANY_IMAGES')).toBe('图片发送失败（TOO_MANY_IMAGES），请重新添加图片后再试')

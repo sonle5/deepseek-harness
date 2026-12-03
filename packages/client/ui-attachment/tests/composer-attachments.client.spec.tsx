@@ -82,7 +82,7 @@ function props(overrides: Partial<ComposerAttachmentsOwnerProps> = {}): Paramete
     onRemoveAttachment: () => {},
     uploads: {},
     onRetryFile: () => {},
-    uploadFailureText: (reason: string) => `refused:${reason}`,
+    uploadFailureText: (reason: string, kind: 'file' | 'image') => `refused:${kind}:${reason}`,
     t,
     ...overrides,
     readFileDrag: () => undefined,
@@ -253,7 +253,7 @@ describe('ComposerAttachments image uploads', () => {
     fireEvent.click(view.getByRole('button', { name: '重试上传 failed.png' }))
     expect(onRetryFile).toHaveBeenCalledWith('failed')
     // A refusal names its reason and offers neither retry nor preview; removal stays available.
-    fireEvent.click(view.getByRole('button', { name: 'refused:IMAGE_DIMENSION_TOO_LARGE' }))
+    fireEvent.click(view.getByRole('button', { name: 'refused:image:IMAGE_DIMENSION_TOO_LARGE' }))
     expect(onRetryFile).toHaveBeenCalledTimes(1)
     expect(view.queryByRole('button', { name: '重试上传 refused.png' })).toBeNull()
     expect(view.getByRole('button', { name: '移除图片 refused.png' })).toBeTruthy()
@@ -280,12 +280,12 @@ describe('ComposerAttachments image uploads', () => {
       fireEvent.pointerLeave(retry)
       expect(bubble()).toBeNull()
 
-      const refused = view.getByRole('button', { name: 'refused:IMAGE_DIMENSION_TOO_LARGE' })
+      const refused = view.getByRole('button', { name: 'refused:image:IMAGE_DIMENSION_TOO_LARGE' })
       fireEvent.click(refused)
-      expect(bubble()?.textContent).toBe('refused:IMAGE_DIMENSION_TOO_LARGE')
+      expect(bubble()?.textContent).toBe('refused:image:IMAGE_DIMENSION_TOO_LARGE')
       expect(refused.getAttribute('aria-describedby')).toBe(bubble()?.id)
       fireEvent.pointerLeave(refused)
-      expect(bubble()?.textContent).toBe('refused:IMAGE_DIMENSION_TOO_LARGE')
+      expect(bubble()?.textContent).toBe('refused:image:IMAGE_DIMENSION_TOO_LARGE')
     } finally {
       vi.useRealTimers()
     }
@@ -329,6 +329,42 @@ describe('ComposerAttachments file drafts', () => {
     expect(onRetryFile).toHaveBeenCalledWith('bad')
     fireEvent.click(view.getByRole('button', { name: '移除文件 ok.pdf' }))
     expect(onRemoveAttachment).toHaveBeenCalledWith('ok')
+  })
+
+  it('explains a file the Host refused and withholds retry', () => {
+    const onRetryFile = vi.fn()
+    const onRemoveAttachment = vi.fn()
+    const view = render(<ComposerAttachments {...props({
+      attachments: [fileDraft('refused', 'report.pyc'), fileDraft('failed')],
+      uploads: {
+        refused: { status: 'error', message: 'not supported', reason: 'ATTACHMENT_FILES_UNSUPPORTED' },
+        failed: { status: 'error', message: 'stream closed' },
+      },
+      onRetryFile,
+      onRemoveAttachment,
+    })} />)
+    const refused: HTMLElement = view.getByTitle('report.pyc')
+    expect(refused.textContent).toContain('refused:file:ATTACHMENT_FILES_UNSUPPORTED')
+    expect(refused.textContent).not.toContain('上传失败，点击重试')
+    expect(view.queryByRole('button', { name: '重试上传 report.pyc' })).toBeNull()
+    // A failure without a reason is still retryable.
+    expect(view.getByTitle('failed.pdf').textContent).toContain('上传失败，点击重试')
+    fireEvent.click(view.getByRole('button', { name: '重试上传 failed.pdf' }))
+    expect(onRetryFile).toHaveBeenCalledWith('failed')
+    fireEvent.click(view.getByRole('button', { name: '移除文件 report.pyc' }))
+    expect(onRemoveAttachment).toHaveBeenCalledWith('refused')
+  })
+
+  it('pins the file refusal explanation on tap', () => {
+    const view = render(<ComposerAttachments {...props({
+      attachments: [fileDraft('refused', 'big.bin')],
+      uploads: { refused: { status: 'error', message: 'write failed', reason: 'ATTACHMENT_WRITE_FAILED' } },
+    })} />)
+    const bubble = () => view.queryByRole('tooltip', { hidden: true })
+    expect(bubble()).toBeNull()
+    fireEvent.click(view.getByLabelText('待发送文件'))
+    expect(bubble()?.textContent).toBe('refused:file:ATTACHMENT_WRITE_FAILED')
+    expect(view.getByLabelText('待发送文件').getAttribute('aria-describedby')).toBe(bubble()?.id)
   })
 
   it('treats a draft without upload state as uploading and keeps retry separate from remove', () => {

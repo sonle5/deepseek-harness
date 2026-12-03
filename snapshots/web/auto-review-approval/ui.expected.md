@@ -11,8 +11,7 @@
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
 - status: Completed · 1 failed tool call · 1 denied tool call
-- button "Completed in {{duration}} · 1 failed tool call · 1 denied tool call" [expanded]
-- button "Called tools" [expanded]
+- button "Completed in {{duration}} · 1 failed tool call · 1 denied tool call" [disabled]
 - text: Failed
 - 'button "Tool call Error: the user rejected tool \"mystery\""'
 - text: Failed
@@ -37,8 +36,7 @@
 - text: Clean up the stale build log. {{clock}}
 - button "Copy"
 - status: Completed · 1 failed tool call · 1 denied tool call
-- button "Completed in {{duration}} · 1 failed tool call · 1 denied tool call" [expanded]
-- button "Called tools" [expanded]
+- button "Completed in {{duration}} · 1 failed tool call · 1 denied tool call" [disabled]
 - text: Failed
 - 'button "Tool call Error: the user rejected tool \"mystery\"" [expanded]'
 - text: "IN { \"target\": \"old-build.log\" } OUT Error: the user rejected tool \"mystery\""

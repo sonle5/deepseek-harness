@@ -607,8 +607,12 @@ describe('built-in conversation node Definitions', () => {
       at(5, 'step/end', { turn: 1, step: 1 }),
       at(6, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
     ])
-    expect(snapshot(value).timeline.turns.get(1)?.data.get('turn-process'))
+    const settled = snapshot(value)
+    expect(settled.timeline.turns.get(1)?.data.get('turn-process'))
       .toMatchObject({ failedToolCallCount: 0, deniedToolCallCount: 1 })
+    // A refused call stays visible with its Turn folded, like a failure.
+    expect([...settled.nodes.values()]
+      .filter(chat => chat.kind === 'tool-call').map(chat => chat.groupTree)).toEqual(['turn'])
   })
 
   it('counts no failed Tool call for a stopped Turn or an unresolved fork placeholder', () => {

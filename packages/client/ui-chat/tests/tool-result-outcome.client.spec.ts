@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TurnEndReason } from '@deepseek-ai/dsh-session/types'
-import { isFailedToolResult, toolResultOutcome } from '../src/client/contract/turn-process.ts'
+import { isFailedToolResult, toolResultOutcome, toolResultOutsideFold } from '../src/client/contract/turn-process.ts'
 
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 
@@ -45,5 +45,14 @@ describe('isFailedToolResult', () => {
     expect(isFailedToolResult(true, 'APPROVAL_REJECTED', { kind: 'completed' })).toBe(false)
     expect(isFailedToolResult(true, 'ABORTED', { kind: 'completed' })).toBe(false)
     expect(isFailedToolResult(false, undefined, { kind: 'completed' })).toBe(false)
+  })
+})
+
+describe('toolResultOutsideFold', () => {
+  it('keeps failed and refused rows outside whole-Turn folding, and nothing else', () => {
+    expect(toolResultOutsideFold('failed')).toBe(true)
+    expect(toolResultOutsideFold('denied')).toBe(true)
+    expect(toolResultOutsideFold('cancelled')).toBe(false)
+    expect(toolResultOutsideFold(undefined)).toBe(false)
   })
 })

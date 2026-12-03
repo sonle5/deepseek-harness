@@ -103,6 +103,8 @@ describe.skipIf(MODE === 'record')('web e2e: cold Auto-review denial', () => {
     expect(await call.getByText('IN', { exact: true }).count()).toBe(0)
     expect(await call.getByText('OUT', { exact: true }).count()).toBe(1)
     expect(await call.getByText('Tool was not executed. Reason: raw reason', { exact: true }).count()).toBe(1)
+    // The refused row stands outside the fold, so its nested call opens through the Turn's control.
+    await expandOwningTurnProcess(page, innerRow)
     await innerRow.click()
     expect(await inner.getByText('Tool was not executed. Reason: ptc raw reason', { exact: true }).count()).toBe(1)
     expect(await inner.getByText('IN', { exact: true }).count()).toBe(0)

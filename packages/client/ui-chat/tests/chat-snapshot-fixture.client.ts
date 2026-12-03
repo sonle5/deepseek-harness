@@ -17,7 +17,7 @@ import { orderedVisibleChatNodes } from '../src/client/conversation-nodes/chat-s
 import { ChatTurnProcessProjector } from '../src/client/conversation-nodes/turn-process-presentation.ts'
 import { hasAssistantReplyContent } from '../src/client/contract/assistant-content.ts'
 import {
-  isFailedToolResult, isSubagentDelegationTool, sameTurnProcessSpec, toolResultOutcome,
+  isFailedToolResult, isSubagentDelegationTool, sameTurnProcessSpec, toolResultOutcome, toolResultOutsideFold,
   type TurnProcessSpec,
 } from '../src/client/contract/turn-process.ts'
 import { isAtOrOutside, type ChatGroupTree } from '../src/client/contract/group-tree.ts'
@@ -298,7 +298,8 @@ function settledNode(
         kind: 'tool-call',
         data: { root: node },
         groupTree: node.kind === 'tool-result'
-          && isFailedToolResult(node.isError, node.error?.code, turn?.end?.data.reason) ? 'turn' : undefined,
+          && toolResultOutsideFold(toolResultOutcome(node.isError, node.error?.code, turn?.end?.data.reason))
+          ? 'turn' : undefined,
       }
     case 'model-retry':
       return { ...base, key: 'fixture:model-retry', kind: 'model-retry', data: { attempts: [node], current: node } }

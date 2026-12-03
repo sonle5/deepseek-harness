@@ -101,6 +101,15 @@ export function isFailedToolResult(
 }
 
 /**
+ * Keep a failed or refused Tool row outside whole-Turn folding, so a settled Turn never hides it.
+ * @param outcome - the result's outcome.
+ * @returns whether the row stands at group-tree position `turn`.
+ */
+export function toolResultOutsideFold(outcome: ToolResultOutcome | undefined): boolean {
+  return outcome === 'failed' || outcome === 'denied'
+}
+
+/**
  * Recognize the shipped subagent delegation name and its configured variants.
  * Control tools use distinct names such as `send_message` and `list_agents`.
  * @param name - durable Tool-call name.

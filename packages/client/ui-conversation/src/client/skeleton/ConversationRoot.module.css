@@ -4,7 +4,11 @@
   flex-direction: column;
   height: 100%;
   min-width: 0;
+  /* The conversation is the elevated surface over the page-colour columns: it
+     carries cards, and both separators that meet the hairlines drawn by the
+     sidebar and right columns are the elevation stroke. */
   background: var(--dsw-alias-bg-layer-1);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   /* The header's layout modes key off the width of the column this root fills,
      not the viewport. An open right panel narrows the column while the viewport
      stays wide, so a media query would keep the wide single-row header in space
@@ -37,7 +41,7 @@
   box-sizing: border-box;
   min-height: 64px;
   padding: 0 24px 0 20px;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  border-bottom: 0.5px solid var(--dsw-elevation-stroke-color);
   background: var(--dsw-alias-bg-layer-1);
 }
 

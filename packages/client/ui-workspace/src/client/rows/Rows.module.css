@@ -27,7 +27,7 @@
 }
 
 .dragPreview {
-  background: var(--dsw-specific-sidebar-fill);
+  background: var(--dsw-alias-bg-base);
 }
 
 .searchResultRow {

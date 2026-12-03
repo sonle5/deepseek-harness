@@ -168,8 +168,10 @@ export function apply(ctx: Context, config: Config): void {
     }
     const remembered = known.get(seq)
     if (remembered !== undefined) return remembered
-    const review: RecordReviewer | undefined = await (await stored(sessionId, seq))?.reviewer(await gitRunner(), limits)
-    if (review === undefined) throw new Error(`record ${seq} of Session ${sessionId} is unreadable`)
+    const loaded = await stored(sessionId, seq)
+    if (loaded === undefined) throw new Error(`record ${seq} of Session ${sessionId} is missing`)
+    const review: RecordReviewer | undefined = await loaded.reviewer(await gitRunner(), limits)
+    if (review === undefined) throw new Error(`record ${seq} of Session ${sessionId} names no readable repository`)
     known.set(seq, review)
     return review
   }
@@ -208,16 +210,17 @@ export function apply(ctx: Context, config: Config): void {
       return record === undefined ? undefined : diffRecord(record, index, limits, AbortSignal.any([signal, lifetime.signal]))
     },
     async reviewState(sessionId, seq, signal) {
+      if (disposed.has(sessionId)) return undefined
       const live = byId.get(sessionId)
       if (live?.record(seq) !== undefined) return live.reviewState(seq, signal)
       try {
         const loaded = await stored(sessionId, seq)
         if (loaded === undefined) return undefined
-        // A record whose repository has since been removed reports the repository it names, which can no longer be read.
+        // A record whose repository has since been removed, or one that predates stored repositories, stays view-only.
         const reviewer = await loaded.reviewer(await gitRunner(), limits).catch(() => undefined)
         if (reviewer === undefined) {
           const { snapshot, files } = loaded.summary
-          if (snapshot === undefined) return undefined
+          if (snapshot === undefined) return { git: false }
           return {
             git: true,
             hasStaged: false,

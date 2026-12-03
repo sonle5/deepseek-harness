@@ -167,7 +167,8 @@ type WorkspaceActionResult =
 ```ts type-equiv
 /**
  * Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host
- * restart, and acts on the files of turns the running Host recorded.
+ * restart, and acts on the files of the turns those records describe, whether the running Host recorded them or read
+ * them back.
  */
 interface WorkspaceChanges {
   /**
@@ -192,8 +193,10 @@ interface WorkspaceChanges {
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
    * @param signal - cancels the index read.
-   * @returns the state, or undefined once its Session was disposed or when this Host never recorded it.
-   * @throws when git fails to read the repository's index.
+   * @returns the state, or undefined when no record exists for it or its record file is unreadable; a turn whose
+   * repository is gone reports every listed file as unavailable. A record read back after a restart reports the reverts
+   * this Host performed on it, since reverts are not stored.
+   * @throws when the record file is unreadable or git fails to read the repository's index.
    */
   reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>
   /**
@@ -206,7 +209,7 @@ interface WorkspaceChanges {
    * @param index - the file's index in the summary's `files`.
    * @param hunk - an index into the file's comparison hunks, or undefined for the whole file.
    * @param signal - cancels the action before it writes.
-   * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+   * @returns the result, undefined when no file has that index, or `failed` when the record cannot be read.
    */
   revert(
     sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal,
@@ -218,7 +221,7 @@ interface WorkspaceChanges {
    * @param index - the file's index in the summary's `files`.
    * @param staged - true to stage the work-tree content, false to reset the index entry to `HEAD`.
    * @param signal - cancels the action.
-   * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+   * @returns the result, undefined when no file has that index, or `failed` when the record cannot be read.
    */
   stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
   /**
@@ -227,7 +230,7 @@ interface WorkspaceChanges {
    * @param seq - the event's sequence number.
    * @param message - the commit message; blank refuses with `empty`.
    * @param signal - cancels the commit.
-   * @returns the result with the new commit's short id, or undefined once its Session was disposed or when this Host never recorded it.
+   * @returns the result with the new commit's short id, or `failed` when the record cannot be read.
    */
   commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
 }
@@ -235,7 +238,7 @@ interface WorkspaceChanges {
 
 ## 持久事件与提供的摘要
 
-`tool-present` 通过声明合并把 `deliverables/presented: { turn; callId; files: PresentedFile[] }` 加入 `SessionEventMap`，每次 `present` 的最终结果成功时追加一条。`workspace-changes` 合并 `workspace/changes: { turn }`，在顶层轮停止时追加；该事件宣告的摘要不在日志里，而是由 `workspaceChanges.summary(sessionId, seq)` 按事件序号从 Host 的记录文件返回，因此 Host 重启后重新打开的对话，在插件保留期满之前，先前轮次仍保留改动文件卡片。`workspaceChanges.diff(sessionId, seq, index, signal)` 按同样的条件对比一个所列文件。在 git 工作区中，记录该轮的 Host 运行期间，`reviewState`、`revert`、`stage` 与 `commit` 对同一摘要的文件执行操作：还原把轮开始时的内容写回工作树，暂存与提交使用仓库自己的索引和配置；不在仓库中的摘要报告 `{ git: false }` 并拒绝这些操作。同一轮后来的事件替代先前的，客户端只保留最新一条。生成的[持久化目录](../persistence-catalog.zh.md#deliverablespresented--log-only)记录了两处声明位置。两个事件都不会进入模型请求。
+`tool-present` 通过声明合并把 `deliverables/presented: { turn; callId; files: PresentedFile[] }` 加入 `SessionEventMap`，每次 `present` 的最终结果成功时追加一条。`workspace-changes` 合并 `workspace/changes: { turn }`，在顶层轮停止时追加；该事件宣告的摘要不在日志里，而是由 `workspaceChanges.summary(sessionId, seq)` 按事件序号从 Host 的记录文件返回，因此 Host 重启后重新打开的对话，在插件保留期满之前，先前轮次仍保留改动文件卡片。`workspaceChanges.diff(sessionId, seq, index, signal)` 按同样的条件对比一个所列文件。在 git 工作区中，即使 Host 已重启，`reviewState`、`revert`、`stage` 与 `commit` 也会对同一摘要的文件执行操作：它们读取该轮的记录文件，并按记录中的仓库操作；还原把轮开始时的内容写回工作树，暂存与提交使用仓库自己的索引和配置。不在仓库中的摘要报告 `{ git: false }`；记录中的仓库已不存在、或该轮本就在仓库外运行时，评审保持只读。同一轮后来的事件替代先前的，客户端只保留最新一条。生成的[持久化目录](../persistence-catalog.zh.md#deliverablespresented--log-only)记录了两处声明位置。两个事件都不会进入模型请求。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

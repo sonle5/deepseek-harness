@@ -167,7 +167,8 @@ type WorkspaceActionResult =
 ```ts type-equiv
 /**
  * Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host
- * restart, and acts on the files of turns the running Host recorded.
+ * restart, and acts on the files of the turns those records describe, whether the running Host recorded them or read
+ * them back.
  */
 interface WorkspaceChanges {
   /**
@@ -192,8 +193,10 @@ interface WorkspaceChanges {
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
    * @param signal - cancels the index read.
-   * @returns the state, or undefined once its Session was disposed or when this Host never recorded it.
-   * @throws when git fails to read the repository's index.
+   * @returns the state, or undefined when no record exists for it or its record file is unreadable; a turn whose
+   * repository is gone reports every listed file as unavailable. A record read back after a restart reports the reverts
+   * this Host performed on it, since reverts are not stored.
+   * @throws when the record file is unreadable or git fails to read the repository's index.
    */
   reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>
   /**
@@ -206,7 +209,7 @@ interface WorkspaceChanges {
    * @param index - the file's index in the summary's `files`.
    * @param hunk - an index into the file's comparison hunks, or undefined for the whole file.
    * @param signal - cancels the action before it writes.
-   * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+   * @returns the result, undefined when no file has that index, or `failed` when the record cannot be read.
    */
   revert(
     sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal,
@@ -218,7 +221,7 @@ interface WorkspaceChanges {
    * @param index - the file's index in the summary's `files`.
    * @param staged - true to stage the work-tree content, false to reset the index entry to `HEAD`.
    * @param signal - cancels the action.
-   * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+   * @returns the result, undefined when no file has that index, or `failed` when the record cannot be read.
    */
   stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
   /**
@@ -227,7 +230,7 @@ interface WorkspaceChanges {
    * @param seq - the event's sequence number.
    * @param message - the commit message; blank refuses with `empty`.
    * @param signal - cancels the commit.
-   * @returns the result with the new commit's short id, or undefined once its Session was disposed or when this Host never recorded it.
+   * @returns the result with the new commit's short id, or `failed` when the record cannot be read.
    */
   commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
 }
@@ -235,7 +238,7 @@ interface WorkspaceChanges {
 
 ## Durable events and the served summary
 
-`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence from the Host's record files, so a conversation reopened after a Host restart keeps the changed-files card for its earlier turns until the plugin's retention period expires. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. In a git workspace, `reviewState`, `revert`, `stage`, and `commit` act on the same summary's files while the Host that recorded the turn runs: a revert writes turn-start content to the work tree, while staging and committing use the repository's own index and configuration; a summary outside a repository reports `{ git: false }` and refuses them. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
+`tool-present` declaration-merges `deliverables/presented: { turn; callId; files: PresentedFile[] }` into `SessionEventMap`, appended once per successful final `present` result. `workspace-changes` merges `workspace/changes: { turn }`, appended when a top-level turn stops; the summary that event announced is not in the log but is returned by `workspaceChanges.summary(sessionId, seq)` for the event's sequence from the Host's record files, so a conversation reopened after a Host restart keeps the changed-files card for its earlier turns until the plugin's retention period expires. `workspaceChanges.diff(sessionId, seq, index, signal)` compares one listed file on the same terms. In a git workspace, `reviewState`, `revert`, `stage`, and `commit` act on the same summary's files, also after a Host restart: they read the turn's record file and act on the repository it names; a revert writes turn-start content to the work tree, while staging and committing use the repository's own index and configuration. A summary outside a repository reports `{ git: false }`, and a record whose repository is gone or whose turn ran outside one stays view-only. A later event for the same turn replaces the earlier one, so a client keeps only the latest. The generated [persistence catalog](../persistence-catalog.md#deliverablespresented--log-only) records both declaration sites. Neither event reaches the model.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 

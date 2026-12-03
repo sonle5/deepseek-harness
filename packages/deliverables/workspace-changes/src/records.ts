@@ -5,7 +5,7 @@
  * Session directories.
  */
 import { createHash } from 'node:crypto'
-import { copyFile, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { applyPatch, reversePatch } from 'diff'
 import z from '@deepseek-ai/schemastery'
@@ -257,12 +257,25 @@ export async function readRecord(directory: string, seq: number): Promise<Loaded
       }),
     }
   }
+  /** Whether the repository a record names still exists; a removed work tree or git directory is gone. */
+  const present = async (repository: Repository): Promise<boolean> => {
+    for (const path of [repository.workspace.root, repository.workspace.gitDir]) {
+      try {
+        await stat(path)
+      } catch (error: unknown) {
+        if ((error as { code?: unknown }).code === 'ENOENT') return false
+        throw error
+      }
+    }
+    return true
+  }
   return {
     summary,
     materialize,
     async reviewer(git, limits) {
       const repository = await address(git)
       if (repository === undefined) return undefined
+      if (!await present(repository)) return undefined
       const reverts: Reverts = { files: new Set(), hunks: new Map() }
       return { record: () => reviewRecord(directory, summary, stored.sources, repository, reverts, limits) }
     },
@@ -328,14 +341,14 @@ export function reviewRecord(
     return { absolute: resolve(summary.cwd, summary.files[index]?.path ?? ''), paths: [] }
   }
   const copyOf = (side: StoredSide | undefined) => side?.kind === 'file' ? join(directory, 'captures', side.name) : undefined
-  const text = async (side: StoredSide, signal: AbortSignal): Promise<string | null> => {
+  const text = async (side: StoredSide, signal: AbortSignal): Promise<string | null | typeof OVERSIZED> => {
     const copy = copyOf(side)
     if (copy !== undefined) return readFile(copy, { encoding: 'utf8', signal })
     /* v8 ignore next -- a comparison of two snapshot sides reads them through the row diff, not here. */
     if (side.kind !== 'snapshot') return null
     const blob = await treeBlob(repository.git, repository.workspace, side.tree, side.path, signal)
     if (blob === null) return null
-    if (blob.size > limits.maxFileBytes) throw new Error(`blob ${blob.oid} exceeds ${limits.maxFileBytes} bytes`)
+    if (blob.size > limits.maxFileBytes) return OVERSIZED
     return blobText(repository.git, repository.workspace, blob.oid, limits.maxFileBytes, signal)
   }
   /** Return one listed file to its turn-start content, through git for a snapshot side and from a copy otherwise. */
@@ -396,7 +409,7 @@ export function reviewRecord(
       } else {
         result = hunk === undefined
           ? await revertFile(entry, location, signal)
-          : await revertHunk(entry, hunk, location.absolute, text, limits.diffTimeoutMs, signal)
+          : await revertHunk(entry, hunk, location.absolute, text, limits, signal)
       }
       if (result.ok && hunk === undefined) reverts.files.add(index)
       else if (result.ok && hunk !== undefined) reverts.hunks.set(index, new Set(reverts.hunks.get(index)).add(hunk))
@@ -422,20 +435,23 @@ export function reviewRecord(
  * @param entry - the listed file's stored sides.
  * @param hunk - an index into the comparison hunks.
  * @param file - the file's current path.
- * @param text - reads one side's text.
- * @param diffTimeoutMs - the bound the served comparison uses, so the same hunk indexes are chosen.
+ * @param text - reads one side's text, or reports it over the byte cap.
+ * @param limits - the byte cap and comparison bound the served comparison uses.
  * @param signal - cancels the reads and the write.
  * @returns the result.
  */
 async function revertHunk(
   entry: Exclude<StoredSources, { refusal: 'binary' | 'oversized' }>, hunk: number, file: string,
-  text: (side: StoredSide, signal: AbortSignal) => Promise<string | null>, diffTimeoutMs: number, signal: AbortSignal,
+  text: (side: StoredSide, signal: AbortSignal) => Promise<string | null | typeof OVERSIZED>,
+  limits: CompareLimits, signal: AbortSignal,
 ): Promise<WorkspaceActionResult> {
   const [before, after] = await Promise.all([text(entry.before, signal), text(entry.after, signal)])
-  const chosen = compareText(before, after, diffTimeoutMs).hunks[hunk]
+  if (before === OVERSIZED || after === OVERSIZED) return { ok: false, reason: 'unavailable' }
+  const chosen = compareText(before, after, limits.diffTimeoutMs).hunks[hunk]
   if (chosen === undefined) return { ok: false, reason: 'unavailable' }
   let current: string
   try {
+    if ((await stat(file)).size > limits.maxFileBytes) return { ok: false, reason: 'unavailable' }
     current = await readFile(file, { encoding: 'utf8', signal })
   } catch (error: unknown) {
     if ((error as { code?: unknown }).code === 'ENOENT') return { ok: false, reason: 'conflict' }

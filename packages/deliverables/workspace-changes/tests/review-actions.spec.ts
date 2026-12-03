@@ -430,6 +430,28 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), 7, signal)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
+  it('refuses a hunk revert when a snapshot side exceeds the byte cap', async () => {
+    const cwd = await repository()
+    const first = await boot({ maxFileBytes: 16 })
+    const { session, seq, at } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ dshHome: first.dshHome, maxFileBytes: 16 })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), 0, signal)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('refuses a hunk revert when the current file exceeds the byte cap', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq, at } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+    // Both recorded sides stay under the cap; only the file's current content grows past it.
+    await writeFile(join(cwd, 'a.txt'), 'x'.repeat(101))
+
+    const second = await boot({ dshHome: first.dshHome, maxFileBytes: 100 })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), 0, signal)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
   it('restores a captured ignored file at the path its summary lists', async () => {
     const cwd = await repository()
     await writeFile(join(cwd, '.env'), 'A=1\n')
@@ -491,6 +513,24 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('bin.dat'), undefined, signal)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
+  it('reports a review with every file unavailable once the repository is gone', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+    await rm(join(cwd, '.git'), { recursive: true, force: true })
+
+    const second = await boot({ dshHome: first.dshHome })
+    const warn = vi.spyOn(second.ctx.logger, 'warn').mockImplementation(() => undefined)
+    const state = await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    if (state?.git !== true) throw new Error('expected a review state')
+    expect(state.hasStaged).toBe(false)
+    expect(state.files.length).toBeGreaterThan(0)
+    expect(state.files.every(file =>
+      !file.stageable && !file.staged && !file.revertible && !file.reverted && file.revertedHunks.length === 0)).toBe(true)
+    expect(warn.mock.calls.some(([message]) => String(message).includes('unreadable record'))).toBe(false)
+  })
+
   it('reports an unreadable record file as no review and settles its actions as failed', async () => {
     const cwd = await repository()
     const first = await boot()
@@ -524,5 +564,22 @@ describe('review actions without a repository', () => {
     expect(await ctx.workspaceChanges.stage(session.id, seq, 0, true, signal)).toEqual({ ok: false, reason: 'not-git' })
     expect(await ctx.workspaceChanges.commit(session.id, seq, 'x', signal)).toEqual({ ok: false, reason: 'not-git' })
     expect(await readFile(join(cwd, 'file.txt'), 'utf8')).toBe('after\n')
+  })
+
+  it('serves a record read back after a restart as read-only', async () => {
+    const cwd = await scratchDir('dsh-workspace-changes-review-plain-', cleanups)
+    await writeFile(join(cwd, 'file.txt'), 'before\n')
+    const first = await boot()
+    const session = first.ctx.sessions.create(brandString<SessionId>('plain-restart'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(first.ctx, session)
+    await mutate(first.ctx, session, 1, 'write', { file_path: 'file.txt', content: 'after\n' }, 'file.txt', () => writeFile(join(cwd, 'file.txt'), 'after\n'))
+    endTurn(session, 1)
+    await settle(first.ctx, session)
+    const seq = announcedSeq(session)
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ dshHome: first.dshHome })
+    expect(await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)).toEqual({ git: false })
   })
 })

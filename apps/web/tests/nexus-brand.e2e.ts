@@ -83,6 +83,8 @@ describe('Nexus Superharness in the default web profile', () => {
     })
     expect(typography.family.startsWith('"Plus Jakarta Sans"')).toBe(true)
     expect(typography.weight).toBe('600')
+    // The bundled face must draw the name, not the Space Grotesk fallback behind it.
+    expect(await page.evaluate(async () => (await document.fonts.load('600 15px "Plus Jakarta Sans"')).length)).toBeGreaterThan(0)
     const tile = await page.locator('[data-window-drag] [data-nexus-brand-tile]').evaluate((node) => {
       const style = getComputedStyle(node)
       return { radius: style.borderTopLeftRadius, border: style.borderTopWidth, style: style.borderTopStyle }

@@ -6,7 +6,7 @@ English | [中文](2026-12-03-permanent-thread-delete.zh.md)
 
 ## Problem
 
-Archive is the only way to retire a thread. The archive set is a durable registry record, and the Session log stays on disk untouched, so an archived thread is always recoverable and still occupies storage. Users have no way to remove a thread for good, and the sidebar menu, the Archived-only menu and the multi-selection from [#160](https://github.com/sonle5/deployments/deepseek-harness/issues/160) offer no such action.
+Archive is the only way to retire a thread. The archive set is a durable registry record, and the Session log stays on disk untouched, so an archived thread is always recoverable and still occupies storage. Users have no way to remove a thread for good, and the sidebar menu, the Archived-only menu and the multi-selection from [#160](https://github.com/sonle5/deepseek-harness/issues/160) offer no such action.
 
 Deleting is not a client-only change. A thread's durable state lives in more than one place: the Session log written by `SessionPersistence`, the archive and pin sets in the workspace registry, and derived read models such as the SQLite Session query index. A delete that misses one of them reappears after a relaunch, or leaves a row that opens into a missing log.
 

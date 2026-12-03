@@ -965,6 +965,42 @@ describe('CI workflow', () => {
       expect(route(selector, '', { event_name: 'push', event: {} })).toBe('macos-latest')
       expect(route(selector, 'selfhosted', { event_name: 'push', event: {}, actor: 'dependabot[bot]' })).toBe('macos-latest')
     }
+
+    // The Python runtime builder resolves the runner per matrix target: its
+    // reusable inputs reach the selector through `inputs`.
+    const builder = workflowJob(loadWorkflow('.github/workflows/build-exe-for-python-sdk.yml'), 'build')['runs-on']
+    interface BuilderRoute {
+      target: string
+      value: string
+      github: Record<string, unknown>
+      inputs: Record<string, unknown>
+    }
+    const builderRoute = ({ target, value, github, inputs }: BuilderRoute) => evaluateRunsOn(builder, {
+      fromJSON: JSON.parse,
+      matrix: { target, runner: 'macos-latest' },
+      vars: { DSH_CI_MACOS: value, DSH_CI_FAILOVER_LINUX: '', DSH_CI_FAILOVER_WINDOWS: '' },
+      github: { repository, actor: 'maintainer', ...github },
+      inputs,
+    })
+    for (const event_name of ['push', 'repository_dispatch']) {
+      const github = { event_name, event: {} }
+      const ci = { ci: true, release: false }
+      expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github, inputs: ci })).toEqual(mac)
+      expect(builderRoute({ target: 'node24-macos-arm64', value: '', github, inputs: ci })).toBe('macos-latest')
+      expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github: { ...github, actor: 'dependabot[bot]' }, inputs: ci }))
+        .toBe('macos-latest')
+      // The x64 target stays on the hosted Intel image: the self-hosted Mac is ARM64.
+      expect(builderRoute({ target: 'node24-macos-x64', value: 'selfhosted', github, inputs: ci })).toBe('macos-latest')
+      // Release builds keep the larger hosted images whatever the switch says.
+      const release = { ci: true, release: true }
+      expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github, inputs: release })).toBe('macos-15-xlarge')
+      expect(builderRoute({ target: 'node24-macos-x64', value: 'selfhosted', github, inputs: release })).toBe('macos-15-large')
+    }
+    // Without the CI input the leg is a direct builder dispatch, which keeps the
+    // matrix's hosted target.
+    expect(builderRoute({
+      target: 'node24-macos-arm64', value: 'selfhosted', github: { event_name: 'workflow_dispatch', event: {} }, inputs: {},
+    })).toBe('macos-latest')
   })
 
   it('gates standalone keyless blacksmith jobs and benchmark tiers on the failover variables', () => {

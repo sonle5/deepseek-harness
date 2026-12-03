@@ -512,7 +512,7 @@ export class TurnRecorder {
     this.records.set(event.seq, record)
     state.recordedAfterSeq = event.seq
     const directory = await this.sessionDir()
-    await writeRecord(directory, event.seq, record)
+    await writeRecord(directory, event.seq, record, state.cwd)
     // The directory's modification time dates the Session's last recorded turn for the retention sweep.
     const now = new Date()
     await utimes(directory, now, now)

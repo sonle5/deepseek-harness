@@ -1,5 +1,5 @@
 /** Review actions revert, stage, unstage, and commit a recorded turn's files in a real temporary git repository. */
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -20,16 +20,19 @@ afterEach(async () => {
 
 const signal = new AbortController().signal
 const LINES = Array.from({ length: 20 }, (_, at) => `l${at + 1}`).join('\n') + '\n'
+/** The turn-end content of a.txt: two changed hunks. */
+const EDITED_LINES = LINES.replace('l2\n', 'l2 model\n').replace('l19\n', 'l19 model\n')
 
+/** Boot the plugin; a given `dshHome` reopens the records an earlier boot wrote. */
 async function boot(config: Partial<WorkspaceChanges.Config> = {}) {
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(LocalFileSystem)
-  const dshHome = await scratchDir('dsh-workspace-changes-review-home-', cleanups)
-  await ctx.plugin(WorkspaceChanges, { dshHome, ...config } as WorkspaceChanges.Config)
-  return ctx
+  const dshHome = config.dshHome ?? await scratchDir('dsh-workspace-changes-review-home-', cleanups)
+  await ctx.plugin(WorkspaceChanges, { ...config, dshHome } as WorkspaceChanges.Config)
+  return { ctx, dshHome }
 }
 
 /** A committed repository whose own configuration carries the identity commits use. */
@@ -63,7 +66,7 @@ async function recordedTurn(ctx: Context, cwd: string, id = 'review') {
   const session = ctx.sessions.create(brandString<SessionId>(id), { meta: { cwd } })
   startTurn(session, 1)
   await settle(ctx, session)
-  await writeFile(join(cwd, 'a.txt'), LINES.replace('l2\n', 'l2 model\n').replace('l19\n', 'l19 model\n'))
+  await writeFile(join(cwd, 'a.txt'), EDITED_LINES)
   await writeFile(join(cwd, 'new.txt'), 'new\n')
   await rm(join(cwd, 'gone.txt'))
   await rename(join(cwd, 'old.txt'), join(cwd, 'renamed.txt'))
@@ -81,7 +84,7 @@ async function recordedTurn(ctx: Context, cwd: string, id = 'review') {
 describe('review actions in a repository', () => {
   it('reports each listed file’s staging and revert state', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     const state = await ctx.workspaceChanges.reviewState(session.id, seq, signal)
     expect(state).toMatchObject({ git: true, hasStaged: false })
@@ -101,7 +104,7 @@ describe('review actions in a repository', () => {
 
   it('reverts one hunk in the working tree, leaving the index and the other hunk alone', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     const index = at('a.txt')
     // A later edit elsewhere in the file still lets the hunk apply at its shifted position.
@@ -118,7 +121,7 @@ describe('review actions in a repository', () => {
 
   it('keeps a file’s missing final newline when reverting a hunk, and refuses a deleted file', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const session = ctx.sessions.create(brandString<SessionId>('eol'), { meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
@@ -140,7 +143,7 @@ describe('review actions in a repository', () => {
   it('refuses a hunk revert for a file grown past the byte cap or not a text comparison', async () => {
     const cwd = await repository()
     // Both recorded versions of a.txt fit the cap; only the file's current content exceeds it.
-    const ctx = await boot({ maxFileBytes: 100 })
+    const { ctx } = await boot({ maxFileBytes: 100 })
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     await writeFile(join(cwd, 'a.txt'), 'x'.repeat(101))
     expect(await ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), 0, signal)).toEqual({ ok: false, reason: 'unavailable' })
@@ -149,7 +152,7 @@ describe('review actions in a repository', () => {
 
   it('reverts whole files from the snapshot, the capture, or by deleting a created file', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     const objects = git(cwd, 'count-objects')
     const revert = (path: string) => ctx.workspaceChanges.revert(session.id, seq, at(path), undefined, signal)
@@ -183,7 +186,7 @@ describe('review actions in a repository', () => {
     git(cwd, 'checkout', '--', 'a.txt')
     const start = LINES.replaceAll('\n', '\r\n')
     expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(start)
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     expect(await ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), undefined, signal)).toEqual({ ok: true })
     expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(start)
@@ -194,7 +197,7 @@ describe('review actions in a repository', () => {
     const cwd = await repository()
     await mkdir(join(cwd, 'conf'))
     await writeFile(join(cwd, 'conf', '.env'), 'A=1\n')
-    const ctx = await boot()
+    const { ctx } = await boot()
     const session = ctx.sessions.create(brandString<SessionId>('captured'), { meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
@@ -209,7 +212,7 @@ describe('review actions in a repository', () => {
   it('refuses a whole-file revert of a file captured over the byte cap', async () => {
     const cwd = await repository()
     await writeFile(join(cwd, '.env'), 'x'.repeat(40))
-    const ctx = await boot({ maxFileBytes: 16 })
+    const { ctx } = await boot({ maxFileBytes: 16 })
     const session = ctx.sessions.create(brandString<SessionId>('cap'), { meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
@@ -224,7 +227,7 @@ describe('review actions in a repository', () => {
 
   it('stages and unstages files in the repository’s own index, then commits them with a message', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     const stage = (path: string, staged: boolean) => ctx.workspaceChanges.stage(session.id, seq, at(path), staged, signal)
     expect(await stage('a.txt', true)).toEqual({ ok: true })
@@ -259,7 +262,7 @@ describe('review actions in a repository', () => {
     git(cwd, 'init', '-q', '-b', 'main')
     git(cwd, 'config', 'user.email', 'review@example.com')
     git(cwd, 'config', 'user.name', 'review')
-    const ctx = await boot()
+    const { ctx } = await boot()
     const session = ctx.sessions.create(brandString<SessionId>('unborn'), { meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
@@ -279,7 +282,7 @@ describe('review actions in a repository', () => {
 
   it('runs actions one at a time and settles a cancelled action by throwing', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     const [first, second] = await Promise.all([
       ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal),
@@ -293,9 +296,9 @@ describe('review actions in a repository', () => {
     expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), false, signal)).toEqual({ ok: true })
   })
 
-  it('settles actions as undefined once the Session is disposed', async () => {
+  it('settles a queued action as undefined once the Session is disposed', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     const pending = ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)
     ctx.emit('session/disposed', session)
@@ -308,13 +311,14 @@ describe('review actions in a repository', () => {
 
   it('settles an action as undefined when the Session is disposed as its git command starts', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     const spawn = ctx.subprocess.spawn.bind(ctx.subprocess)
     const spied = vi.spyOn(ctx.subprocess, 'spawn').mockImplementation((spec) => {
       if (spec.argv.includes('update-index')) ctx.emit('session/disposed', session)
       return spawn(spec)
     })
+    // The action started before the disposal, so it settles as undefined and writes nothing.
     expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toBeUndefined()
     expect(spied.mock.calls.some(([spec]) => spec.argv.includes('update-index'))).toBe(true)
     expect(git(cwd, 'diff', '--cached', '--name-only')).toBe('')
@@ -322,7 +326,7 @@ describe('review actions in a repository', () => {
 
   it.skipIf(process.platform === 'win32')('settles a running action as undefined when the Session is disposed', async () => {
     const cwd = await repository()
-    const ctx = await boot()
+    const { ctx } = await boot()
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toEqual({ ok: true })
     // The hook holds the commit open until the test releases it, so disposal lands while git runs.
@@ -342,7 +346,7 @@ while [ ! -e '${release}' ]; do sleep 0.05; done
 
   it.skipIf(process.platform === 'win32')('fails a commit whose hook outlasts timeoutMs without creating it', async () => {
     const cwd = await repository()
-    const ctx = await boot({ timeoutMs: 1_000 })
+    const { ctx } = await boot({ timeoutMs: 1_000 })
     const { session, seq, at } = await recordedTurn(ctx, cwd)
     expect(await ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toEqual({ ok: true })
     const head = git(cwd, 'rev-parse', 'HEAD')
@@ -357,13 +361,73 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     expect(result?.ok === false && result.detail).toContain('timed out after 1000ms')
     expect(git(cwd, 'rev-parse', 'HEAD')).toBe(head)
   })
+
+  it('reviews a recorded turn from its record file after the Host restarts', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq, at } = await recordedTurn(first.ctx, cwd)
+    const before = await first.ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(before?.git === true && before.files[at('.env')]).toEqual({ stageable: false, staged: false, revertible: true, reverted: false, revertedHunks: [] })
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ dshHome: first.dshHome })
+    // The record file reports every listed file as revertible, with nothing staged or reverted yet.
+    const reread = await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    if (reread?.git !== true) throw new Error('expected a repository')
+    expect(reread.hasStaged).toBe(false)
+    expect(reread.files.map(file => file.revertible)).toEqual(reread.files.map(() => true))
+    expect(reread.files.map(file => file.staged)).toEqual(reread.files.map(() => false))
+    expect(reread.files.map(file => file.reverted)).toEqual(reread.files.map(() => false))
+    expect(await second.ctx.workspaceChanges.reviewState(session.id, seq + 1000, signal)).toBeUndefined()
+    // A review reads the repository itself, so the tests below start from the turn-end content.
+    await writeFile(join(cwd, 'a.txt'), 'later\n')
+    expect(await second.ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toEqual({ ok: true })
+    expect(git(cwd, 'diff', '--cached', '--name-only').trim()).toBe('a.txt')
+    // A rename stages its new path and the removal of its old one, and a whole-file revert restores its old path.
+    expect(await second.ctx.workspaceChanges.stage(session.id, seq, at('renamed.txt'), true, signal)).toEqual({ ok: true })
+    expect(git(cwd, 'diff', '--cached', '--name-status', '--no-renames').trim().split('\n').sort()).toEqual(['A\trenamed.txt', 'D\told.txt', 'M\ta.txt'])
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('renamed.txt'), undefined, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'old.txt'), 'utf8')).toBe('old\n')
+    await expect(stat(join(cwd, 'renamed.txt'))).rejects.toThrow()
+    // A created file is deleted and a deleted one restored.
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('new.txt'), undefined, signal)).toEqual({ ok: true })
+    await expect(stat(join(cwd, 'new.txt'))).rejects.toThrow()
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('gone.txt'), undefined, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'gone.txt'), 'utf8')).toBe('gone\n')
+    // Reverts on a record read back stay in the process that made them, so the file reports none.
+    const restored = await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(restored?.git === true && restored.files.map(file => file.reverted).some(Boolean)).toBe(false)
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, 99, undefined, signal)).toBeUndefined()
+    // A binary comparison serves no hunks to revert.
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('bin.dat'), 0, signal)).toEqual({ ok: false, reason: 'unavailable' })
+    // Committing writes the repository's own index and refs.
+    expect(await second.ctx.workspaceChanges.commit(session.id, seq, '  ', signal)).toEqual({ ok: false, reason: 'empty' })
+    expect(await second.ctx.workspaceChanges.commit(session.id, seq, 'Apply the turn’s edits', signal))
+      .toEqual({ ok: true, commit: git(cwd, 'rev-parse', '--short', 'HEAD').trim() })
+    expect(git(cwd, 'log', '-1', '--format=%s')).toBe('Apply the turn’s edits\n')
+    expect(await second.ctx.workspaceChanges.commit(session.id, seq, 'again', signal)).toEqual({ ok: false, reason: 'empty' })
+  })
+
+  it('reports an unreadable record file as no review and settles its actions as failed', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+    const [directory] = await readdir(join(first.dshHome, 'state', 'workspace-changes'))
+    await writeFile(join(first.dshHome, 'state', 'workspace-changes', directory!, 'records', `${seq}.json`), '{}')
+    const second = await boot({ dshHome: first.dshHome })
+    const warn = vi.spyOn(second.ctx.logger, 'warn').mockImplementation(() => undefined)
+    expect(await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)).toBeUndefined()
+    expect(warn.mock.calls[0]![0]).toContain(`unreadable record ${seq}`)
+    expect(await second.ctx.workspaceChanges.stage(session.id, seq, 0, true, signal)).toMatchObject({ ok: false, reason: 'failed' })
+  })
 })
 
 describe('review actions without a repository', () => {
   it('reports the summary as read-only and refuses every action', async () => {
     const cwd = await scratchDir('dsh-workspace-changes-review-plain-', cleanups)
     await writeFile(join(cwd, 'file.txt'), 'before\n')
-    const ctx = await boot()
+    const { ctx } = await boot()
     const session = ctx.sessions.create(brandString<SessionId>('plain'), { meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)

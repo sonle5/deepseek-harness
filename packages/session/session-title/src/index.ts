@@ -275,11 +275,14 @@ export const titleProjectionDefinition = {
   stateSchema: titleViewSchema,
   init: () => null,
   apply: (state, event) => (event.type === 'session/title'
-    ? normalizeSessionTitle(event.data.title, Number.MAX_SAFE_INTEGER)
+    ? event.data.title
     : state),
   wire: {
     viewSchema: titleViewSchema,
-    view: state => state,
+    // Text normalization belongs to the view: a checkpoint row keeps the
+    // stored text, so a cache row written by an older title rule still
+    // renders the current normalization without refolding the log.
+    view: state => state === null ? null : normalizeSessionTitle(state, Number.MAX_SAFE_INTEGER),
   },
 } satisfies ProjectionDefinition<'title', string | null>
 

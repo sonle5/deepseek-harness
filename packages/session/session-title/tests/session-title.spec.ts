@@ -48,12 +48,17 @@ describe('session title normalization', () => {
     ['# Heading Title', 'Heading Title'],
     ['- Bullet title', 'Bullet title'],
     ['> Quoted title', 'Quoted title'],
+    ['Title: *Italic start*', 'Italic start'],
+    ['Title: **Bold start**', 'Bold start'],
+    ['**Session Title:** **Bold start**', 'Bold start'],
+    ['Title: **Bold', '**Bold'],
   ])('removes a leading Markdown label prefix from %j', (input, title) => {
     expect(normalizeSessionTitle(input, 200)).toBe(title)
   })
 
   it.each([
     'Use **bold** for emphasis',
+    '*args*',
     'Fix *args* handling',
     'Session Title:',
     '**Session Title:**',
@@ -84,6 +89,18 @@ describe('title projection normalization', () => {
     })
 
     expect(ctx.sessionProjections.snapshot(session).values.title).toBe('4K Film Deliverable Final Walkthrough')
+  })
+
+  it('normalizes a checkpoint row written before the label rule was added', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(SessionTitleService, CONFIG)
+    const checkpoint = { title: { ver: 1, seq: SessionSeq(0), val: '**Session Title:** **Git Commit**' } }
+
+    expect(ctx.sessionProjections.viewCheckpoint(checkpoint)).toEqual({ title: 'Git Commit' })
   })
 })
 

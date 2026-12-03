@@ -10,12 +10,17 @@ const ESC_SEQUENCE = /\u001B[@-_]/gu
 const CONTROL_CHARACTER = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/gu
 /** Directional and invisible controls that can make a displayed title deceptive. */
 const DIRECTIONAL_CONTROL = /[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/gu
-/** Leading Markdown headings, blockquote and list markers, and fenced code. */
-const MARKDOWN_BLOCK_PREFIX = /^(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+|`{3,}\w*)/u
-/** Leading label a model prepends to its own title, such as `Session title:` or `**Title:**`. */
-const LABEL_PREFIX = /^\*{0,3}(?:session title|title)\*{0,3}\s*:\s*\*{0,3}\s*/iu
-/** An emphasis marker left at the start of a stripped label text. */
-const LABEL_MARKER = /\*{2,3}/u
+/** Leading Markdown heading or blockquote marker, as in `## Title` or `> Title`. */
+const MARKDOWN_HEADING = /^(?:#{1,6}|>)[ \t]+/
+/**
+ * The word a model prepends to its own title, such as `Title:` or
+ * `Session title:`, case-insensitively.
+ */
+const LABEL_WORDS = ['session title:', 'title:'] as const
+/** Emphasis wrappers a model may put around its label word, longest first. */
+const LABEL_STARS = ['**', '*', ''] as const
+/** Leading Markdown list marker without stars, as in `- Title`, `+ Title`, or `1) Title`. */
+const MARKDOWN_BULLET = /^(?:[-+]|\d+[.)])[ \t]+/
 
 /** Reject an invalid public text limit. */
 function assertPositiveInteger(name: string, value: number): void {
@@ -25,29 +30,84 @@ function assertPositiveInteger(name: string, value: number): void {
 }
 
 /**
- * Drop the Markdown block markers and label a title is a label for, not
- * rendered Markdown. Only a leading marker is removed, so emphasis inside the
- * title text survives.
+ * Drop one label at the start of the text, including the emphasis stars that
+ * wrap the label word itself, the colon, and the space after it. Emphasis that
+ * wraps the label text is dropped too, so the label's own markers cannot
+ * become new ones.
+ * @param text - trimmed title text.
+ * @returns the text after the label, or `undefined` when no label starts it or
+ *   the label leaves no title.
+ */
+function dropLabel(text: string): string | undefined {
+  const lower = text.toLowerCase()
+  for (const stars of LABEL_STARS) {
+    for (const word of LABEL_WORDS) {
+      const head = stars + word
+      if (!lower.startsWith(head)) continue
+      return unwrapEmphasis(text.slice(head.length + stars.length))
+    }
+  }
+  return undefined
+}
+
+/**
+ * Drop one emphasis pair that wraps all of `text`, as in `Title: **Bold**`.
+ * @param text - the label text, including an emphasis pair around it.
+ * @returns the text without that pair; text whose inner text starts with a
+ *   star keeps the pair.
+ */
+function unwrapEmphasis(text: string): string | undefined {
+  const trimmed = text.trim()
+  if (trimmed.length === 0) return undefined
+  for (const marker of ['***', '**', '*']) {
+    if (!trimmed.startsWith(marker) || !trimmed.endsWith(marker)) continue
+    const inner = trimmed.slice(marker.length, trimmed.length - marker.length)
+    const unmarked = inner.startsWith('*') ? '' : inner.trim()
+    return unmarked.length > 0 ? unmarked : trimmed
+  }
+  return trimmed
+}
+
+/**
+ * Drop the leading block marker or label at the start of the text.
+ * @param text - trimmed title text.
+ * @returns the text after one leading block marker or label, or `undefined`
+ *   when none starts the text.
+ */
+function dropMarkup(text: string): string | undefined {
+  const heading = MARKDOWN_HEADING.exec(text) ?? MARKDOWN_BULLET.exec(text)
+  if (heading !== null) return text.slice(heading[0].length)
+  return dropLabel(text)
+}
+
+/**
+ * Drop the leading block markers and label, since a title is a label, not
+ * rendered Markdown. Only leading markup is removed, so emphasis inside the
+ * title text survives; markup that leaves no title is kept.
+ * @param input - the title text after control removal.
+ * @returns the title text without its leading markup.
  */
 function stripMarkdownPrefix(input: string): string {
-  if (LABEL_PREFIX.test(input)) {
-    const stripped = input.replace(LABEL_PREFIX, '')
-    if (stripped.length > 0 && !LABEL_MARKER.test(stripped.slice(0, 3))) return stripped
+  let text = input
+  for (let dropped = dropMarkup(text); dropped !== undefined; dropped = dropMarkup(text)) {
+    const rest = dropped.trim()
+    if (rest.length === 0) return input
+    text = rest
   }
-  return MARKDOWN_BLOCK_PREFIX.test(input) ? input.replace(MARKDOWN_BLOCK_PREFIX, '') : input
+  return text
 }
 
 /** Remove controls and produce one trimmed, whitespace-normalized line. */
 function cleanTitleText(input: string): string {
-  return stripMarkdownPrefix(input
+  const cleaned = input
     .replace(OSC_SEQUENCE, '')
     .replace(CSI_SEQUENCE, '')
     .replace(ESC_SEQUENCE, '')
     .replace(CONTROL_CHARACTER, '')
     .replace(DIRECTIONAL_CONTROL, '')
     .replace(/\s+/gu, ' ')
-    .trim())
     .trim()
+  return stripMarkdownPrefix(cleaned)
 }
 
 /**

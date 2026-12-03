@@ -1,6 +1,6 @@
 {
   "lightText": {
-    "foreground": "rgb(99, 99, 99)",
+    "foreground": "rgb(111, 111, 110)",
     "background": "rgba(0, 0, 0, 0)"
   },
   "customLight": {

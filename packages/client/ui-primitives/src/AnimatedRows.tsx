@@ -12,6 +12,8 @@ export interface AnimatedRowsProps {
   className: string
   role?: AriaRole
   label?: string
+  /** Sets `aria-multiselectable` on a `tree`, `listbox` or `grid` list whose rows can be selected together. */
+  multiselectable?: boolean
   /** Unique DOM-order keys matching the rendered data-row-key attributes. */
   rowKeys: readonly string[]
   ready: boolean
@@ -185,6 +187,7 @@ export class AnimatedRows extends Component<AnimatedRowsProps> {
         className={this.props.className}
         role={this.props.role}
         aria-label={this.props.label}
+        aria-multiselectable={this.props.multiselectable}
         onPointerDownCapture={() => { this.armed = true }}
         onKeyDownCapture={() => { this.armed = true }}
       >

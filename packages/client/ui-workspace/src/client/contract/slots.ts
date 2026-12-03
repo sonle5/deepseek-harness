@@ -54,6 +54,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { WorkspaceShortcutState } from '../shortcuts.ts'
 import type { StartSessionOptions } from '../navigation.ts'
+import type { SessionSelectGesture, SessionSelection } from '../selection.ts'
 import type {} from './toast.ts'
 import type { createWorkspaceViewStore } from '../stores.ts'
 
@@ -312,7 +313,19 @@ export type WorkspaceBrowserInjected = {
     /** Host-synced Recents length; undefined until the browser receives the Config. */
     recentSessionLimit: HostObservable<number | undefined>
     shortcuts: HostObservable<readonly ShortcutCatalogEntry[]>
+    /** Session rows selected with Cmd/Ctrl-click or Shift-click; archive acts on all of them. */
+    sessionSelection: HostObservable<SessionSelection>
   }
+  /**
+   * Apply one modifier click to the Session selection.
+   * @param sessionId - clicked row.
+   * @param gesture - `toggle` for Cmd/Ctrl-click, `range` for Shift-click.
+   * @param order - selectable rows in their rendered order.
+   * @param current - Session highlighted as open, which a first gesture adds to the selection.
+   */
+  selectSession: (sessionId: SessionId, gesture: SessionSelectGesture, order: readonly SessionId[], current: SessionId | undefined) => void
+  /** Drop the Session selection; opening a row also drops it. */
+  clearSessionSelection: () => void
   /** Open the browser search and focus its input; the fallback control uses it while New Session is absent. */
   requestSearch: () => void
   /** Request the existing directory picker. */
@@ -441,24 +454,35 @@ export interface ArchiveSessionInjected {
    * account position and shows per the archived filter; archiving the
    * current session clears the selection into the New Session view state.
    * A Session with running work is not archived by this call: the Host's
-   * refusal opens the stop-and-archive confirmation instead.
+   * refusal opens the stop-and-archive confirmation instead. When the Session
+   * is one of two or more selected rows, every selected row that is not yet
+   * archived is archived, and the selection is dropped.
    */
   archiveSession: (sessionId: SessionId) => void
-  /** Remove a Session from the registry-global archived set. */
+  /**
+   * Remove a Session from the registry-global archived set; when the Session
+   * is one of two or more selected rows, every selected archived row is restored.
+   */
   unarchiveSession: (sessionId: SessionId) => void
 }
 
-/**
- * A stop-and-archive confirmation the archive action asked for: the Host
- * refused the plain archive because this work still runs.
- */
-export interface SessionArchiveConfirmRequest {
+/** One Session the Host refused to archive because its work still runs. */
+export interface SessionArchiveConfirmTarget {
   /** Session to stop and archive. */
   sessionId: SessionId
   /** The row's display title, named in the dialog. */
   displayTitle: string
   /** What the Host reported running, in family order. */
   activity: readonly SessionActivity[]
+}
+
+/**
+ * A stop-and-archive confirmation the archive action asked for: the Host
+ * refused the plain archive of these Sessions because their work still runs.
+ */
+export interface SessionArchiveConfirmRequest {
+  /** Refused Sessions in the order the archive action listed them; never empty. */
+  sessions: readonly SessionArchiveConfirmTarget[]
 }
 
 /**
@@ -473,11 +497,13 @@ export interface SessionArchiveConfirmInjected {
   /** Consume or cancel the pending confirmation. */
   settleSessionArchive: () => void
   /**
-   * Archive a Session after the Host stops its running work; resolves once
-   * the archive set is durable (the stops settle in the background) and
-   * raises the stopped-and-archived notice.
+   * Archive Sessions after the Host stops their running work; resolves once
+   * the archive set is durable for all of them (the stops settle in the
+   * background) and raises the stopped-and-archived notice. Rejects with the
+   * first failure after every request settles; the Sessions that succeeded
+   * stay archived, and a retry skips them.
    */
-  stopAndArchiveSession: (sessionId: SessionId) => Promise<void>
+  stopAndArchiveSessions: (sessionIds: readonly SessionId[]) => Promise<void>
 }
 
 /** Fork action share. */

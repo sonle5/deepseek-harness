@@ -145,6 +145,31 @@ describe('contextBreakdown session projection', () => {
     expect(projected(ctx, session)).toEqual({ systemTokens: 0, toolsTokens: 0, messageTokens: 0 })
   })
 
+  it('withdraws an edited turn\'s message price and keeps the system prompt', async () => {
+    const { ctx, session } = await harness()
+    const systemNode = appendSystem(session, 'You are terse.')
+    const turnStart = session.append('turn/start', { turn: 1 }).seq
+    const prompt = appendUser(session, 'abcd')
+    expect(projected(ctx, session)).toMatchObject({ systemTokens: 8, messageTokens: 9 })
+    const turnEnd = session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }).seq
+    const promptTokens = ctx.tokenMeter.measure(session).nodes.find(node => node.seq === prompt)!.tokens
+    expect(promptTokens).toBe(9)
+    session.append('turn/rollback', {
+      turn: 1,
+      reason: 'edit',
+      shadowedRange: { start: turnStart, end: turnEnd },
+      shadowedSeqs: [prompt],
+      shadowedTokenCount: promptTokens,
+    })
+    // The system prompt stays model-visible history, so only message tokens move.
+    expect(projected(ctx, session)).toEqual({
+      systemTokens: 8,
+      toolsTokens: 0,
+      messageTokens: 0,
+    })
+    expect(systemNode).toBeLessThan(prompt)
+  })
+
   it('keeps the system node out of the message figure across appends and a system replacement', async () => {
     const { ctx, session } = await harness()
     const systemNode = appendSystem(session, 'You are terse.')
@@ -436,7 +461,7 @@ describe('contextBreakdown session projection', () => {
       ctx.sessionProjections.checkpoint(session),
     )) as ReturnType<typeof ctx.sessionProjections.checkpoint>
     const row = checkpoint['contextBreakdown']!
-    expect(row.ver).toBe(7)
+    expect(row.ver).toBe(8)
     expect(ctx.sessionProjections.viewCheckpoint(checkpoint).contextBreakdown).toEqual(projected(ctx, session))
     appendSummaryMeter(ctx, session, first, last)
     const meter = session.snapshotEvents().at(-1)!
@@ -457,7 +482,7 @@ describe('contextBreakdown session projection', () => {
       stale, session.snapshotEvents(), SessionLogOffset(0), session.header, session.inheritedEventCount,
     )
     expect(replayed.snapshot.values.contextBreakdown).toEqual(projected(ctx, session))
-    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(7)
+    expect(replayed.checkpoint['contextBreakdown']?.ver).toBe(8)
     const invalid = {
       ...checkpoint,
       contextBreakdown: {
@@ -491,7 +516,7 @@ describe('contextBreakdown session projection', () => {
         systemTokens: 8, toolsTokens: staleValue.toolsTokens, messageTokens: 9,
       })
       expect(restored.checkpoint).toEqual(current)
-      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(7)
+      expect(restored.checkpoint['contextBreakdown']?.ver).toBe(8)
     } finally {
       await ctx.fiber.dispose()
     }

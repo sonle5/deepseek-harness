@@ -19,6 +19,7 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
+- button "Retry reply"
 - button "Branch into a new conversation"
 - text: {{clock}}
 - textbox "Message or run a task"

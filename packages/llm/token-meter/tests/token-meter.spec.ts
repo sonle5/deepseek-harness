@@ -453,6 +453,32 @@ describe('replay anchors and surface folds', () => {
     expect(before.surfaceDeltaTokens).toBeGreaterThan(0)
   })
 
+  it('drops withdrawn turn nodes when a turn/rollback replays', () => {
+    const service = meter()
+    const session = Session.create(brandString<SessionId>('surface-rollback'))
+    const turnStart = session.append('turn/start', { turn: 1 }).seq
+    const prompt = session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text: 'abcd' }], source: { kind: 'user' },
+    }), { surfaceOp: 'append' }).seq
+    appendSuccessfulCall(session, header('deepseek-v4-flash'), { providerText: 'abcd' })
+    const turnEnd = session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }).seq
+    const measured = service.measure(session)
+    expect(measured.nodes.map(node => node.seq)).toEqual([prompt, ...measured.nodes.slice(1).map(node => node.seq)])
+    const shadowed = measured.nodes.map(node => node.seq)
+    const shadowedTokenCount = measured.surfaceTokens
+    session.append('turn/rollback', {
+      turn: 1,
+      reason: 'retry',
+      shadowedRange: { start: turnStart, end: turnEnd },
+      shadowedSeqs: shadowed,
+      shadowedTokenCount,
+    })
+    const after = service.measure(session)
+    expect(after.nodes).toEqual([])
+    expect(after.surfaceTokens).toBe(0)
+    expectSurfaceTotal(after)
+  })
+
   it('prices an empty assistant surface anchor as zero', () => {
     const session = Session.create(brandString<SessionId>('empty-assistant'))
     appendSuccessfulCall(session, header('deepseek-v4-flash'), {

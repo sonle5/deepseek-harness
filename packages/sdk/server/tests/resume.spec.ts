@@ -11,7 +11,7 @@ import PermissionPresetService from '@deepseek-ai/dsh-permission-presets'
 import SandboxPolicyService from '@deepseek-ai/dsh-sandbox-policy'
 import ShellExecutor from '@deepseek-ai/dsh-shell'
 import { ApprovalService } from '@deepseek-ai/dsh-user-approval'
-import { type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
+import { type SessionId, SessionSeq, foldSurface } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import type { JsonRpcTransportPeer, SessionEventNotification } from '@deepseek-ai/dsh-sdk-protocol'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -330,6 +330,59 @@ describe('SDK persisted session resume', () => {
     expect(restored.snapshotEvents().at(-1)).toMatchObject({
       type: 'turn/end', data: { turn: 3, reason: { kind: 'completed' } },
     })
+  })
+
+  it('loads a log whose latest turn an edit withdrew and keeps the replacement turn in model history', async () => {
+    const root = await storageRoot()
+    const first = await initialized(root)
+    const sessionId = brandString<SessionId>('edited')
+    await first.server.prompt({ sessionId, contentBlocks: [{ type: 'text', text: 'original prompt' }] })
+    await first.server.wait({ sessionId })
+    const original = first.ctx.agents.get(sessionId)!.session.snapshotEvents()
+    const turnStart = original.findLastIndex(event => event.type === 'turn/start')
+    const last = original.at(-1)!
+    const shadowed = foldSurface(original).nodes.filter((seq) => {
+      if (seq < original[turnStart]!.seq) return false
+      const event = original[seq]
+      if (event?.type === 'user/message') return event.data.source.kind === 'user' || event.data.source.kind === 'retry'
+      return event?.type === 'assistant/message' || event?.type === 'tool/result'
+    })
+    await first.server.shutdown()
+    const handle = await first.ctx.sessionPersistence.open(sessionId, 'write')
+    try {
+      await handle.append([
+        {
+          type: 'turn/rollback',
+          seq: SessionSeq(last.seq + 1),
+          time: last.time + 1,
+          ignorable: true,
+          data: {
+            turn: 1,
+            reason: 'edit',
+            shadowedRange: { start: original[turnStart]!.seq, end: last.seq },
+            shadowedSeqs: shadowed,
+            shadowedTokenCount: 3,
+          },
+        },
+        { type: 'turn/start', data: { turn: 2 }, seq: SessionSeq(last.seq + 2), time: last.time + 2 },
+      ])
+      await handle.flush()
+    } finally {
+      await handle.close()
+    }
+    await first.ctx.fiber.dispose()
+
+    const second = await initialized(root)
+    await second.server.resume({ sessionId })
+    const restored = second.ctx.agents.get(sessionId)!.session
+    expect(restored.snapshotEvents().slice(0, original.length)).toEqual(original)
+    expect(restored.surface.nodes).not.toEqual(expect.arrayContaining(shadowed))
+    await second.server.prompt({ sessionId, contentBlocks: [{ type: 'text', text: 'edited prompt' }] })
+    await second.server.wait({ sessionId })
+    const request = JSON.stringify(second.adapter.requests.at(-1))
+    expect(request).toContain('edited prompt')
+    expect(request).not.toContain('original prompt')
+    expect(request).not.toContain('remembered')
   })
 
   it('rejects missing history and releases a failed resume for retry', async () => {

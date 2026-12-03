@@ -52,6 +52,7 @@
 - button "Branch into a new conversation"
 - text: 9/1 {{clock}} Use only Cordis tools. Call cordis_stop with pluginId "snap-1". After it succeeds, reply exactly CORDIS_UI_DONE and stop. 9/1 {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
 - button "Called tools" [expanded]
@@ -62,6 +63,7 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
+- button "Retry reply"
 - button "Branch into a new conversation"
 - text: 9/1 {{clock}}
 - button "Back to bottom"

@@ -9,6 +9,7 @@
     - tab "Trajectory"
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Failed
 - button "Failed" [disabled]
 - status:

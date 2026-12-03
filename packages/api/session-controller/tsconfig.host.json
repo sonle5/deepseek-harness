@@ -28,7 +28,8 @@
     "src/media-references.ts",
     "src/archived-session-gate.ts",
     "src/skill-catalog.ts",
-    "src/continuation.ts"
+    "src/continuation.ts",
+    "src/latest-turn.ts"
   ],
   "references": [
     {
@@ -99,6 +100,9 @@
     },
     {
       "path": "../../session/session-title"
+    },
+    {
+      "path": "../../llm/token-meter"
     },
     {
       "path": "../../session-query/session-query"

@@ -223,9 +223,9 @@ export function validateSessionEventData(
 export interface SurfaceFoldReplacement {
   /** Seq of the event that replaced the prior surface range. */
   seq: SessionSeq
-  /** Declared inclusive start seq of the replaced surface range. */
+  /** Declared inclusive start seq of the replaced surface range; a turn rollback names its `turn/start`. */
   start: SessionSeq
-  /** Declared inclusive end seq of the replaced surface range. */
+  /** Declared inclusive end seq of the replaced surface range; a turn rollback names its `turn/end`. */
   end: SessionSeq
   /** Actual surface entries removed by the operation, in surface order. */
   shadowedSeqs: SessionSeq[]
@@ -235,7 +235,7 @@ export interface SurfaceFoldReplacement {
 export interface SurfaceFoldResult {
   /** Current surface event sequences in model-visible order. */
   nodes: SessionSeq[]
-  /** Replacement operations in event order. */
+  /** Replacements and turn rollbacks in event order; a rollback's `seq` is the `turn/rollback` event. */
   replacements: SurfaceFoldReplacement[]
   /** Immutable projected messages, keyed by their original event sequences. */
   projectedMessages: ReadonlyMap<SessionSeq, Message>
@@ -254,9 +254,9 @@ export interface SessionSurface {
   readonly nodes: readonly SessionSeq[]
   /** Current system nodes in surface order, scanned from the surface on each read; citations do not affect membership. */
   readonly systemNodes: readonly SystemSurfaceNode[]
-  /** Monotonic count of committed positional replacements. */
+  /** Monotonic count of committed positional replacements and turn rollbacks. */
   readonly replaceGeneration: number
-  /** Monotonic count of committed replacements and plugin-owned message changes. */
+  /** Monotonic count of committed replacements, turn rollbacks, and plugin-owned message changes. */
   readonly contentGeneration: number
 }
 
@@ -276,10 +276,16 @@ interface SurfaceReplacePlan extends SurfaceFoldReplacement {
   endIdx: number
 }
 
+/** A validated turn rollback that has not removed its nodes yet. */
+interface SurfaceWithdrawPlan extends SurfaceFoldReplacement {
+  kind: 'withdraw'
+}
+
 /** One validated surface transition that has not mutated fold state yet. */
 type SurfacePlan =
   | { kind: 'append'; seq: SessionSeq }
   | SurfaceReplacePlan
+  | SurfaceWithdrawPlan
   | { kind: 'project'; projection: SessionMessageProjection; messages: ReadonlyMap<SessionSeq, Message> }
 
 /** Create an empty surface fold state. */
@@ -512,6 +518,61 @@ function assertSystemHeadRewrite(
   }
 }
 
+/**
+ * Whether a `turn/rollback` withdraws this surface event: the turn's human
+ * prompts, empty retry prompts, assistant messages, and tool results. System
+ * and developer nodes record prompt and tool declarations, and injected
+ * context messages record facts their producers still treat as published, so
+ * those stay on the surface.
+ * @param event - surface event inside the withdrawn turn.
+ * @returns true when the rollback must list the event in `shadowedSeqs`.
+ */
+export function isTurnRollbackNode(event: SessionEvent | undefined): boolean {
+  if (event?.type === 'user/message') {
+    // `retry` is declared by the session controller, outside this package's source map.
+    const kind: string = event.data.source.kind
+    return kind === 'user' || kind === 'retry'
+  }
+  return event?.type === 'assistant/message' || event?.type === 'tool/result'
+}
+
+/**
+ * Validate a `turn/rollback` against the current surface. Its nodes must be
+ * exactly the current conversation nodes inside the named turn, and no current
+ * node may follow that turn.
+ */
+function planTurnRollback(
+  state: SurfaceFoldState,
+  event: SessionEvent<'turn/rollback'>,
+  read: (seq: number) => SessionEvent | undefined,
+): SurfaceWithdrawPlan {
+  if (event.ignorable !== true) {
+    throw new Error(`turn/rollback at seq ${event.seq} must be marked ignorable`)
+  }
+  const { shadowedRange: { start, end }, shadowedSeqs } = event.data
+  if (!isEventSeq(start) || !isEventSeq(end) || start > end || end >= event.seq) {
+    throw new Error(`turn/rollback at seq ${event.seq} names an invalid turn range`)
+  }
+  const opening = read(start)
+  const closing = read(end)
+  if (opening?.type !== 'turn/start' || closing?.type !== 'turn/end'
+    || opening.data.turn !== event.data.turn || closing.data.turn !== event.data.turn) {
+    throw new Error(`turn/rollback at seq ${event.seq} must name the turn/start and turn/end of turn ${event.data.turn}`)
+  }
+  if (state.nodes.some(seq => seq > end)) {
+    throw new Error(`turn/rollback at seq ${event.seq} must withdraw the latest turn on the surface`)
+  }
+  const expected = state.nodes.filter(seq => seq >= start && isTurnRollbackNode(read(seq)))
+  if (expected.length === 0 || !Array.isArray(shadowedSeqs) || shadowedSeqs.length !== expected.length
+    || expected.some((seq, index) => shadowedSeqs[index] !== seq)) {
+    throw new Error(`turn/rollback at seq ${event.seq} must list the turn's current prompt, assistant, and tool nodes in surface order`)
+  }
+  if (state.nodes.some(seq => seq >= start && read(seq)?.surfaceOp !== 'append')) {
+    throw new Error(`turn/rollback at seq ${event.seq} cannot withdraw a turn that holds a surface replacement`)
+  }
+  return { kind: 'withdraw', seq: event.seq, start, end, shadowedSeqs: expected }
+}
+
 /** Validate one event at its replay boundary and prepare its atomic fold transition. */
 function planSurfaceEvent(
   state: SurfaceFoldState,
@@ -544,6 +605,7 @@ function planSurfaceEvent(
   if (MESSAGE_PROJECTION_EVENT_TYPES.has(event.type)) {
     throw new Error(`session event "${event.type}" requires a message projection; load its owning plugin or supply its projection definition`)
   }
+  if (event.type === 'turn/rollback') return planTurnRollback(state, event, read)
   if (surfaceOp === undefined) return
   if (surfaceOp === 'append') {
     return { kind: 'append', seq: event.seq }
@@ -585,12 +647,17 @@ function applySurfacePlan(
     state.nodes.splice(plan.startIdx, plan.endIdx - plan.startIdx + 1, plan.seq)
     state.replaceGeneration += 1
     state.contentGeneration += 1
+  } else if (plan?.kind === 'withdraw') {
+    const withdrawn = new Set(plan.shadowedSeqs)
+    state.nodes = state.nodes.filter(seq => !withdrawn.has(seq))
+    state.replaceGeneration += 1
+    state.contentGeneration += 1
   } else if (plan?.kind === 'project') {
     for (const [seq, message] of plan.messages) state.projectedMessages.set(seq, message)
     state.projections.add(plan.projection)
     state.contentGeneration += 1
   }
-  if (plan?.kind !== 'replace') return
+  if (plan?.kind !== 'replace' && plan?.kind !== 'withdraw') return
   return {
     seq: plan.seq,
     start: plan.start,
@@ -670,6 +737,7 @@ export class SurfaceManager implements SessionSurface {
     if (this._lastProcessedSeq < this.baseSeq + this.log.length - 1) this._processDelta()
     const lastProcessedSeq = SessionSeq(this.baseSeq + this.log.length + events.length - 1)
     if (events.every(event => (event.surfaceOp === undefined || event.surfaceOp === 'append')
+      && event.type !== 'turn/rollback'
       && !this.projections.some(projection => projection.type === event.type))) {
       const plans = events.map((event, index) => planSurfaceEvent(
         this._state, event, SessionSeq(this.baseSeq + this.log.length + index), this.log, this.baseSeq, this.projections, events,

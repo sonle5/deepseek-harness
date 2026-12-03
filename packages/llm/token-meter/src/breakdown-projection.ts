@@ -143,7 +143,7 @@ function withoutClaim(state: ContextBreakdownState): ContextBreakdownState {
  */
 export const contextBreakdownProjectionDefinition = {
   key: 'contextBreakdown',
-  stateVersion: 7,
+  stateVersion: 8,
   stateSchema: contextBreakdownStateSchema,
   init: (): ContextBreakdownState => ({
     systems: [],
@@ -165,6 +165,13 @@ export const contextBreakdownProjectionDefinition = {
     }
     // A claim prices only the event immediately after its metering event.
     const unclaimed = withoutClaim(state)
+    if (event.type === 'turn/rollback') {
+      // A rollback keeps system nodes, so its price leaves message tokens only.
+      return withTotals(unclaimed, {
+        systems: unclaimed.systems,
+        surfaceTokens: unclaimed.surfaceTokens - event.data.shadowedTokenCount,
+      })
+    }
     if (event.type === 'request/header') {
       const toolsTokens = estimateToolsTokens(canonicalHeader(event.data.header))
       return toolsTokens === unclaimed.breakdown.toolsTokens

@@ -276,6 +276,54 @@ describe('built-in conversation node Definitions', () => {
     })
   })
 
+  it.each(['replay', 'live', 'prepend'] as const)('hides a Turn that turn/rollback withdrew and keeps its keys (%s)', (mode) => {
+    const replaced = [
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'user/message', textMessage('user-1', 'first prompt'), { surfaceOp: 'append' }),
+      at(3, 'step/start', { turn: 1, step: 1 }),
+      at(4, 'assistant/message', { turn: 1, step: 1, message: assistantMessage('assistant-1', 'old reply') }, { surfaceOp: 'append' }),
+      at(5, 'step/end', { turn: 1, step: 1, finishReason: 'stop' }),
+      at(6, 'turn/end', { turn: 1, reason: 'completed' }),
+    ]
+    const replacement = [
+      at(7, 'turn/rollback', {
+        turn: 1, reason: 'edit', shadowedRange: { start: 1, end: 6 }, shadowedSeqs: [2, 4], shadowedTokenCount: 9,
+      }, { ignorable: true }),
+      at(8, 'turn/start', { turn: 2 }),
+      at(9, 'user/message', textMessage('user-2', 'edited prompt'), { surfaceOp: 'append' }),
+      at(10, 'step/start', { turn: 2, step: 1 }),
+      at(11, 'assistant/message', { turn: 2, step: 1, message: assistantMessage('assistant-2', 'new reply') }, { surfaceOp: 'append' }),
+      at(12, 'step/end', { turn: 2, step: 1, finishReason: 'stop' }),
+      at(13, 'turn/end', { turn: 2, reason: 'completed' }),
+    ]
+    const value = assembler(mode === 'replay' ? [...replaced, ...replacement] : mode === 'live' ? replaced : replacement, mode === 'prepend')
+    const before = snapshot(value)
+    if (mode === 'live') {
+      const replacedKeys = [...before.order]
+      for (const entry of replacement) {
+        value.append(entry)
+        value.flush()
+      }
+      // The withdrawn Turn's nodes stay published under their keys, hidden.
+      for (const key of replacedKeys) expect(snapshot(value).nodes.get(key)?.visibility).toBe('hidden')
+    } else if (mode === 'prepend') {
+      value.prepend(replaced, false)
+      value.flush()
+    }
+    const current = snapshot(value)
+    const visible = current.order.map(key => current.nodes.get(key) as ChatNode)
+    const texts: unknown[] = visible.flatMap((candidate): unknown[] => candidate.kind === 'user'
+      ? [...candidate.data.content]
+      : candidate.kind === 'assistant-step' ? [...candidate.data.blocks] : [])
+    expect(JSON.stringify(texts)).toContain('edited prompt')
+    expect(JSON.stringify(texts)).toContain('new reply')
+    expect(JSON.stringify(texts)).not.toContain('first prompt')
+    expect(JSON.stringify(texts)).not.toContain('old reply')
+    expect(visible.some(candidate => candidate.kind === 'turn-tail' && candidate.data.turn === 1)).toBe(false)
+    expect(current.navigation.items().map(item => item.turn)).toEqual([2])
+    expect(visible.some(candidate => candidate.kind === 'unknown')).toBe(false)
+  })
+
   it('preserves tool removals without a loaded header', () => {
     const value = assembler([at(1, 'developer/message', { turn: 1, step: 1, message: {
       id: 'developer', role: 'developer', source: { kind: 'tool-registry' },

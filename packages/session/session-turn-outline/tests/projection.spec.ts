@@ -73,7 +73,7 @@ describe('turn outline projection unit', () => {
     const { ctx, session } = await harness(true)
     expect(outlineOf(ctx, session)).toEqual([])
     expect(ctx.sessionProjections.checkpoint(session).turnOutline)
-      .toEqual({ ver: 2, seq: -1, val: { turns: [], draft: '' } })
+      .toEqual({ ver: 3, seq: -1, val: { turns: [], draft: '' } })
   })
 
   it('folds each turn with its boundary seq, first prompt, and turn-end response', async () => {
@@ -212,6 +212,41 @@ describe('turn outline projection unit', () => {
     const recommitted = def.apply(settled, end)
     expect(recommitted.turns).toBe(settled.turns)
     expect(recommitted.draft).toBe('')
+  })
+
+  it('drops the withdrawn turn on rollback and lists the replacement turn', async () => {
+    const { ctx, session } = await harness(true)
+    session.append('turn/start', { turn: 1 })
+    appendPrompt(session, 'kept')
+    appendAssistant(session, 1, 1, 'kept reply')
+    endTurn(session, 1)
+    const start = session.append('turn/start', { turn: 2 }).seq
+    const prompt = appendPrompt(session, 'original')
+    appendAssistant(session, 2, 1, 'original reply')
+    const end = endTurn(session, 2)
+    session.append('turn/rollback', {
+      turn: 2, reason: 'edit', shadowedRange: { start, end },
+      shadowedSeqs: [prompt, SessionSeq(prompt + 1)], shadowedTokenCount: 4,
+    })
+    expect(outlineOf(ctx, session).map(entry => entry.prompt)).toEqual(['kept'])
+    const next = session.append('turn/start', { turn: 3 }).seq
+    appendPrompt(session, 'edited')
+    expect(outlineOf(ctx, session)).toEqual([
+      { turn: 1, seq: 0, prompt: 'kept', response: 'kept reply' },
+      { turn: 3, seq: next, prompt: 'edited', response: '' },
+    ])
+  })
+
+  it('keeps the outline when a rollback names a turn other than the last entry', () => {
+    const state: TurnOutlineState = { turns: [{ turn: 2, seq: SessionSeq(5), prompt: 'kept', response: '' }], draft: '' }
+    const rollback: SessionEvent<'turn/rollback'> = {
+      type: 'turn/rollback',
+      seq: SessionSeq(9),
+      time: 0,
+      ignorable: true,
+      data: { turn: 1, reason: 'retry', shadowedRange: { start: SessionSeq(0), end: SessionSeq(4) }, shadowedSeqs: [SessionSeq(1)], shadowedTokenCount: 1 },
+    }
+    expect(turnOutlineProjectionDefinition.apply(state, rollback)).toBe(state)
   })
 
   it('skips a boundary that does not advance the turn number (fabricated envelope)', () => {

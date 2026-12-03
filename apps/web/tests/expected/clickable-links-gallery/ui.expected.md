@@ -8,6 +8,7 @@
     - tab "Trajectory"
 - text: "Assemble the link gallery: write the report and styles, inspect the sources, and summarize. {{clock}}"
 - button "Copy"
+- button "Edit message"
 - status: Completed · 1 failed tool call
 - button "Completed in {{duration}} · 1 failed tool call" [expanded]
 - button "Wrote files, edited files, called tools" [expanded]
@@ -164,6 +165,7 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
+- button "Retry reply"
 - button "Branch into a new conversation"
 - text: {{clock}}
 - button "Back to bottom"

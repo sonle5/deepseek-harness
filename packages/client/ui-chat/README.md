@@ -22,6 +22,7 @@ File-mention providers receive the viewed Session ID with the closing-turn owner
 - [Inherited history divider](#inherited-history-divider)
 - [Turn token usage](#turn-token-usage)
 - [Completed-turn footer](#completed-turn-footer)
+- [Editing a prompt and retrying a reply](#edit-and-retry)
 - [Turn Process Folding](#turn-process-folding)
 - [Grouped rendering](#grouped-rendering)
 - [Scroll ownership](#scroll-ownership)
@@ -107,6 +108,11 @@ Artifact extensions can subscribe to one Turn and Node kind through `ChatNodeSto
 
 The completed-turn action footer follows the recorded Turn end. Its action row starts 20px below preceding prose or extension content. Actions remain visible only on the latest Turn when its final visible content is a reply; other endings and historical Turns reveal actions on hover or keyboard focus. Devices without hover keep actions visible. An unavailable branch action opens its explanation on click or tap without creating a branch.
 
+<a id="edit-and-retry"></a>
+## Editing a prompt and retrying a reply
+
+While the Session is idle, the latest Turn that `latestTurn` names offers Retry in its footer and Edit on its opening prompt. Both call `session.replaceTurn`, which records a `turn/rollback` and runs the prompt again in a new Turn, so the withdrawn Turn's rows leave the flow under their existing keys and the replacement renders as an ordinary Turn. The queue and running state are never changed; an edit keeps the prompt's non-text attachments and replaces only its text. Edit opens an inline editor in the prompt's column width with send and cancel controls. Enter saves and Escape cancels. Any run, access refusal, or newer Turn removes both actions.
+
 -----
 
 <a id="turn-process-folding"></a>
@@ -139,7 +145,7 @@ The process group uses a stable `div` layout box, a scroll body, and an uncapped
 
 Running group titles, reasoning previews, tool and command rows, the active retry line, and the bottom running status use the shared [TextShimmer](../ui-primitives/README.md#component-catalog). Each row’s text shares one left-to-right highlight, including collapsed group titles; icons and hover chevrons retain their base appearance. Ordinary flow rows sit 4px apart, including adjacent reasoning rows of one Assistant message. An expanded group title has 8px before its content, Assistant responses have 12px from adjacent process rows, and completed-Turn duration/status controls have 16px from their input and from a directly following visible row. A reply that follows the control after folded rows keeps the 12px reply gap, so folding never changes its spacing. Hidden and empty rows, including retained empty slot anchors, add no gap. The running “Deep diving” text retains its blue base while its theme-specific highlight sweeps across it.
 
-Closing assistant messages use 16px SVG boxes for copy and branch actions at the default content font size, with fixed 1px strokes and 28px click targets. SVG boxes do not shrink in the flex row; their size and targets follow the content font-size delta.
+Closing assistant messages use 16px SVG boxes for copy, retry, and branch actions at the default content font size, with fixed 1px strokes and 28px click targets. SVG boxes do not shrink in the flex row; their size and targets follow the content font-size delta.
 
 The running status shows a whale whose APNG mask inherits the text color. CSS selects the static SVG when reduced motion or forced colors are active, or alpha masks are unsupported. The APNG is a [package asset](../AGENTS.md#dependency-declaration) referenced by the plugin stylesheet; React does not pass image data through DOM styles.
 

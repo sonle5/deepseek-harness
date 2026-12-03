@@ -12,7 +12,7 @@ import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { PromptContentPart, QueueAction, SessionRequestId } from '../../types.ts'
+import type { PromptContentPart, QueueAction, SessionRequestId, TurnReplacement } from '../../types.ts'
 import type { PendingSubmissionAttachment, SessionSnapshot } from './snapshot.ts'
 
 /**
@@ -116,6 +116,14 @@ export interface ISession {
    * @returns acceptance, or a business/transport error.
    */
   updateQueue(itemId: MessageId, action: QueueAction): Promise<RemoteResult<{ accepted: true }>>
+  /**
+   * Replace the latest closed Turn with its edited or original prompt. The
+   * replaced Turn stays in the Session log; failures land in promptError.
+   * @param turn - Turn number the caller shows as latest.
+   * @param action - `retry` reruns its prompt; `edit` runs new text with the prompt's attachments.
+   * @returns acceptance, or the business error.
+   */
+  replaceTurn(turn: number, action: TurnReplacement): Promise<RemoteResult<{ accepted: true }>>
   /**
    * Cancel the running turn. Pending queued work remains and resumes in FIFO
    * order after the Host reaches cancellation quiescence.

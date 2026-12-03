@@ -8,6 +8,7 @@
     - tab "Trajectory"
 - text: Use the web_fetch tool exactly once to fetch http://public.test:43117/menu.html, then reply with exactly DONE. Do not describe the content. 7/26 {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Completed · 1 failed tool call
 - button "Completed in {{duration}} · 1 failed tool call" [expanded]
 - button "Analysis completed" [expanded]
@@ -22,6 +23,7 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
+- button "Retry reply"
 - button "Branch into a new conversation"
 - text: 7/26 {{clock}}
 - textbox "Message or run a task"

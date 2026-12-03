@@ -3480,6 +3480,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'acknowledgement that the Agent accepted the prompt.',
       },
       {
+        signature: '@Remote(\'replaceTurn\') async replaceTurn(request: SessionReplaceTurnRequest, signal: AbortSignal): Promise<SessionPromptValue>',
+        description: 'Replace the latest closed Turn with its edited or original prompt after explicitly resuming its Session. The Turn stays in the Session log; a `turn/rollback` withdraws it from model history.',
+        parameters: [{ name: 'request', description: 'Session identity, expected Turn, and edit or retry action.' }, { name: 'signal', description: 'caller cancellation before admission begins.' }],
+        returns: 'acknowledgement that the Agent accepted the replacement prompt.',
+      },
+      {
         signature: '@Remote(\'attachment\') attachment(request: SessionAttachmentRequest): Promise<SessionAttachmentValue>',
         description: 'Read one image from the attachment store after gateway authorization.',
         parameters: [{ name: 'request', description: 'image reference and gateway permission scope; Session existence is not checked.' }],
@@ -7575,6 +7581,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface EnterWorktreeRequest {\n    name: string;\n}',
   },
   {
+    name: 'EntryAnalyticsRegion',
+    declaration: 'export type EntryAnalyticsRegion = \'sidebar\' | \'rightbar\';',
+  },
+  {
     name: 'EpochHeader',
     declaration: 'export interface EpochHeader {\n    config: LlmCallConfig;\n    adapterDefaults?: LlmCallConfigAdapterDefaults;\n    tools?: ToolSchema[];\n    system?: never;\n}',
   },
@@ -8007,6 +8017,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FsEditRequest {\n    oldString: string;\n    newString: string;\n    replaceAll: boolean;\n}',
   },
   {
+    name: 'FsEntry',
+    declaration: 'export interface FsEntry {\n    name: string;\n    kind: \'file\' | \'dir\' | \'other\';\n    size: number;\n    isLink: boolean;\n}',
+  },
+  {
     name: 'FsErrorCode',
     declaration: 'export type FsErrorCode = typeof FS_ERROR_CODES[number];',
   },
@@ -8029,6 +8043,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FsPathInfo',
     declaration: 'export interface FsPathInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'symlink\' | \'other\';\n    size?: number;\n}',
+  },
+  {
+    name: 'FsStat',
+    declaration: 'export interface FsStat {\n    kind: \'file\' | \'dir\' | \'other\';\n    size: number;\n    mtimeMs: number;\n    isLink: boolean;\n}',
   },
   {
     name: 'FsTarget',
@@ -8141,6 +8159,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'HostConnectionRpc',
     declaration: 'export interface HostConnectionRpc {\n    handle(channel: string, handler: ConnectionRpcHandler): () => Promise<void>;\n    intercept(channel: \'/api\', matches: ConnectionRpcEndpointMatcher, handler: ConnectionRpcHandler): () => Promise<void>;\n}',
+  },
+  {
+    name: 'HttpInit',
+    declaration: 'export interface HttpInit {\n    method?: string;\n    headers?: Record<string, string>;\n    body?: string;\n    timeoutMs?: number;\n}',
+  },
+  {
+    name: 'HttpResponse',
+    declaration: 'export interface HttpResponse {\n    status: number;\n    ok: boolean;\n    headers: Record<string, string>;\n    text: string;\n}',
   },
   {
     name: 'ImageAttachmentLimits',
@@ -8863,6 +8889,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ModTier = \'prepend\' | \'user\' | \'append\' | \'builtin\' | \'core\';',
   },
   {
+    name: 'ModTimer',
+    declaration: 'export interface ModTimer {\n    cancel(): void;\n}',
+  },
+  {
     name: 'NativeFileApplication',
     declaration: 'export interface NativeFileApplication {\n    readonly id: string;\n    readonly name: string;\n    readonly default: boolean;\n    readonly icon: string | null;\n}',
   },
@@ -9241,6 +9271,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PrincipalMap',
     declaration: 'export interface PrincipalMap {\n    owner: {\n        readonly kind: \'owner\';\n    };\n}',
+  },
+  {
+    name: 'ProcessRunInit',
+    declaration: 'export interface ProcessRunInit {\n    cwd?: string;\n    env?: Record<string, string>;\n    timeoutMs?: number;\n}',
+  },
+  {
+    name: 'ProcessRunResult',
+    declaration: 'export interface ProcessRunResult {\n    exitCode: number;\n    stdout: string;\n    stderr: string;\n}',
   },
   {
     name: 'ProductEvent',
@@ -9968,7 +10006,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionEventMap',
-    declaration: 'export interface SessionEventMap {\n    \'turn/start\': {\n        turn: number;\n    };\n    \'turn/end\': {\n        turn: number;\n        reason: TurnEndReason;\n    };\n    \'step/start\': {\n        turn: number;\n        step: number;\n    };\n    \'step/end\': {\n        turn: number;\n        step: number;\n    };\n    \'user/message\': UserMessage;\n    \'developer/message\': {\n        turn: number;\n        step: number;\n        message: DeveloperMessage;\n        headerSeq?: SessionSeq;\n    };\n    \'system/message\': {\n        turn: number;\n        step: number;\n        message: SystemMessage;\n    };\n    \'assistant/message\': {\n        turn: number;\n        step: number;\n        message: AssistantMessage;\n        stream: AssistantStreamRecord[];\n        usage?: TokenUsage;\n        interrupted?: true;\n    };\n    \'assistant/attempt\': {\n        turn: number;\n        step: number;\n        stream: AssistantStreamRecord[];\n    };\n    \'tool/call\': {\n        turn: number;\n        step: number;\n        callId: ToolCallId;\n        name: string;\n        arguments: string;\n    };\n    \'tool/result\': {\n        turn: number;\n        step: number;\n        message: ToolResultMessage;\n        error?: {\n            name: string;\n            code: string;\n            reason?: string;\n        };\n        meta?: JsonValue;\n    };\n    \'request/header\': {\n        header: EpochHeader;\n        reason: RequestHeaderReason;\n        startsSeries?: true;\n    };\n    \'request/context\': RequestContext;\n    \'session/end-seed\': {\n   /* …truncated — full shape in source */',
+    declaration: 'export interface SessionEventMap {\n    \'turn/start\': {\n        turn: number;\n    };\n    \'turn/end\': {\n        turn: number;\n        reason: TurnEndReason;\n    };\n    \'turn/rollback\': {\n        turn: number;\n        reason: \'edit\' | \'retry\';\n        shadowedRange: {\n            start: SessionSeq;\n            end: SessionSeq;\n        };\n        shadowedSeqs: SessionSeq[];\n        shadowedTokenCount: number;\n    };\n    \'step/start\': {\n        turn: number;\n        step: number;\n    };\n    \'step/end\': {\n        turn: number;\n        step: number;\n    };\n    \'user/message\': UserMessage;\n    \'developer/message\': {\n        turn: number;\n        step: number;\n        message: DeveloperMessage;\n        headerSeq?: SessionSeq;\n    };\n    \'system/message\': {\n        turn: number;\n        step: number;\n        message: SystemMessage;\n    };\n    \'assistant/message\': {\n        turn: number;\n        step: number;\n        message: AssistantMessage;\n        stream: AssistantStreamRecord[];\n        usage?: TokenUsage;\n        interrupted?: true;\n    };\n    \'assistant/attempt\': {\n        turn: number;\n        step: number;\n        stream: AssistantStreamRecord[];\n    };\n    \'tool/call\': {\n        turn: number;\n        step: number;\n        callId: ToolCallId;\n        name: string;\n        arguments: string;\n    };\n    \'tool/result\': {\n        turn: number;\n        step: number;\n        message: ToolResultMessage;\n        error?: {\n            name: string;\n            code: string;\n             /* …truncated — full shape in source */',
   },
   {
     name: 'SessionEventMetadataFilter',
@@ -10351,6 +10389,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionRenameValue {\n    readonly title: string;\n    readonly seq: number;\n}',
   },
   {
+    name: 'SessionReplaceTurnRequest',
+    declaration: 'export interface SessionReplaceTurnRequest {\n    readonly requestId: SessionRequestId;\n    readonly sessionId: SessionId;\n    readonly turn: number;\n    readonly action: TurnReplacement;\n    readonly clientTimeZone?: string;\n}',
+  },
+  {
     name: 'SessionRequestId',
     declaration: 'export type SessionRequestId = Branded<\'session-request-id\'>;',
   },
@@ -10507,6 +10549,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SessionUpdateQueueValue {\n    readonly accepted: true;\n}',
   },
   {
+    name: 'SessionUsage',
+    declaration: 'export interface SessionUsage {\n    startedAt: number;\n    context: {\n        tokens?: number;\n        window: number;\n        percent?: number;\n    };\n    rateLimits: never[];\n}',
+  },
+  {
+    name: 'SessionVersion',
+    declaration: 'export interface SessionVersion {\n    version: string;\n    engine: \'deepseek-harness\';\n}',
+  },
+  {
     name: 'SessionWaitOutput',
     declaration: 'export interface SessionWaitOutput {\n    readonly records: readonly SessionHistoryRecord[];\n    readonly truncated: boolean;\n}',
   },
@@ -10649,6 +10699,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ShellSandboxInfo',
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
+  },
+  {
+    name: 'SidebarAnalyticsEntry',
+    declaration: 'export type SidebarAnalyticsEntry = \'new_session\' | \'plugin\' | \'cron\' | \'more\';',
+  },
+  {
+    name: 'SidebarAnalyticsPosition',
+    declaration: 'export type SidebarAnalyticsPosition = \'sidebar\' | \'sidebar_more\' | \'titlebar\';',
   },
   {
     name: 'SignInAttemptId',
@@ -10821,6 +10879,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'StagedAttachment',
     declaration: 'export type StagedAttachment = {\n    readonly type: \'file\';\n    readonly attachment: FileAttachmentRef;\n} | {\n    readonly type: \'image\';\n    readonly attachment: ImageAttachmentRef;\n    readonly encodedBytes: number;\n};',
+  },
+  {
+    name: 'StateRef',
+    declaration: 'export interface StateRef {\n    plugin: string;\n    key: string;\n}',
   },
   {
     name: 'StopShareRequest',
@@ -11461,6 +11523,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TurnEndReasonMap',
     declaration: 'export interface TurnEndReasonMap {\n    completed: {\n        kind: \'completed\';\n    };\n    aborted: {\n        kind: \'aborted\';\n        reason: TurnEndCancelCause;\n    };\n    blocked: {\n        kind: \'blocked\';\n    };\n    error: {\n        kind: \'error\';\n        error: LlmFailure;\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    interrupted: {\n        kind: \'interrupted\';\n    };\n    forked: {\n        kind: \'forked\';\n    };\n}',
+  },
+  {
+    name: 'TurnReplacement',
+    declaration: 'export type TurnReplacement = {\n    readonly kind: \'retry\';\n} | {\n    readonly kind: \'edit\';\n    readonly text: string;\n};',
   },
   {
     name: 'TurnStartInput',

@@ -331,6 +331,49 @@ describe('ConversationNodeAssembler', () => {
     }
   })
 
+  it('marks a Turn withdrawn by turn/rollback on rebuild and append', () => {
+    const turnEvents = [
+      at(SessionSeq(1), 'turn/start', { turn: 1 }),
+      at(SessionSeq(2), 'step/start', { turn: 1, step: 1 }),
+      at(SessionSeq(3), 'assistant/message', { turn: 1, step: 1 }),
+      at(SessionSeq(4), 'step/end', { turn: 1, step: 1 }),
+      at(SessionSeq(5), 'turn/end', { turn: 1 }),
+    ]
+    const rollback = at(SessionSeq(6), 'turn/rollback', {
+      turn: 1, reason: 'retry', shadowedRange: { start: 1, end: 5 }, shadowedSeqs: [3], shadowedTokenCount: 4,
+    })
+    const nextTurn = at(SessionSeq(7), 'turn/start', { turn: 2 })
+    const appended = new ConversationLocationIndex()
+    appended.rebuild(turnEvents.map(input))
+    appended.takeChangedTurns()
+    const changed = appended.appendBoundary(rollback)
+    expect([...changed].sort()).toEqual([1, 2, 3, 4, 5])
+    expect(appended.takeChangedTurns()).toEqual([1])
+    expect(appended.locationOf(rollback)).toEqual({ kind: 'session' })
+    expect(appended.locationOf(turnEvents[2]!)).toMatchObject({ kind: 'step', turn: { turn: 1, withdrawn: true } })
+    expect(appended.appendBoundary(rollback)).toEqual(new Set())
+    appended.appendBoundary(nextTurn)
+    expect(appended.locationOf(nextTurn)).toMatchObject({ kind: 'turn', turn: { turn: 2 } })
+    expect(appended.snapshot().turns.get(2)?.withdrawn).toBeUndefined()
+
+    const rebuilt = new ConversationLocationIndex()
+    rebuilt.rebuild([...turnEvents, rollback, nextTurn].map(input))
+    expect(rebuilt.snapshot().turnOrder).toEqual([1, 2])
+    expect(rebuilt.snapshot().turns.get(1)?.withdrawn).toBe(true)
+    expect(rebuilt.snapshot().turns.get(2)?.withdrawn).toBeUndefined()
+    expect(rebuilt.locationOf(rollback)).toEqual({ kind: 'session' })
+    expect(rebuilt.locationOf(nextTurn)).toMatchObject({ kind: 'turn', turn: { turn: 2 } })
+
+    // A rollback whose Turn lies before the loaded window withdraws nothing.
+    const partial = new ConversationLocationIndex()
+    partial.rebuild([rollback, nextTurn].map(input))
+    expect([...partial.snapshot().turns.values()].some(turn => turn.withdrawn === true)).toBe(false)
+    const tail = new ConversationLocationIndex()
+    tail.rebuild([])
+    expect(tail.appendBoundary(rollback)).toEqual(new Set())
+    expect(tail.takeChangedTurns()).toEqual([])
+  })
+
   it('publishes Location data through stable per-key sources', () => {
     const index = new ConversationLocationIndex()
     const turnStart = at(SessionSeq(1), 'turn/start', { turn: 1 })

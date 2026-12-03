@@ -329,6 +329,8 @@ export function apply(ctx: Context): void {
                 // Fork or child-title failure leaves the source view unchanged.
               })
           },
+          // The Session records a failure as its prompt error, which the composer shows.
+          replaceTurn: (turn, action) => { void session.replaceTurn(turn, action) },
         }
       },
     }, ChatView)

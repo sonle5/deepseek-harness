@@ -4,7 +4,10 @@ import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { IconBranchOutlineRegular, JsonBlock, StateDot, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  IconBranchOutlineRegular, IconCheckOutlineRegular, IconCloseOutlineRegular, InlineEditor, JsonBlock, StateDot,
+  TextShimmer, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
 } from '../contract/slots.ts'
@@ -364,12 +367,53 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
  * bubble without asking for it.
  */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderFactorySlot, loadImage, renderSlotChain, t,
+  node, renderFactorySlot, loadImage, renderSlotChain, replaceTurn, t, useSession, useProjection, useAccess,
 }: ChatNodeViewProps<'user' | 'steering'> & {
   /** Bound by the `user` keyed registration, the only entry that declares the seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
 }) {
   const data = node.data
+  const [draft, setDraft] = useState<string | null>(null)
+  const turn = node.location.kind === 'turn' || node.location.kind === 'step' ? node.location.turn.turn : undefined
+  const latestTurn = useProjection('latestTurn')
+  const running = useSession(snapshot => snapshot.running)
+  const replaceAllowed = useAccess('session/replaceTurn')
+  // Only the opening prompt of the latest replaceable Turn offers Edit, and only while the Session is idle.
+  const editable = node.kind === 'user' && turn !== undefined && latestTurn === turn && !running && replaceAllowed
+  if (draft !== null && editable) {
+    const save = (): void => {
+      if (draft.trim() === '') return
+      setDraft(null)
+      replaceTurn(turn, { kind: 'edit', text: draft })
+    }
+    return (
+      <div className={css.userRow}>
+        <div className={css.userEditor}>
+          <InlineEditor
+            value={draft}
+            label={t('message.editLabel')}
+            onChange={setDraft}
+            onSave={save}
+            onCancel={() => { setDraft(null) }}
+          />
+          <div className={css.userEditorActions}>
+            <Tooltip label={t('message.editCancel')} side="bottom">
+              <button type="button" className={css.userEditorAction} aria-label={t('message.editCancel')}
+                onClick={() => { setDraft(null) }}>
+                <IconCloseOutlineRegular />
+              </button>
+            </Tooltip>
+            <Tooltip label={t('message.editSend')} side="bottom">
+              <button type="button" className={css.userEditorAction} aria-label={t('message.editSend')}
+                disabled={draft.trim() === ''} onClick={save}>
+                <IconCheckOutlineRegular />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+      </div>
+    )
+  }
   return (
     <UserStyleBubble
       node={node}
@@ -387,6 +431,7 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
           time={data.time}
           clock="start"
           className={css.actions}
+          replace={editable ? { kind: 'edit', run: () => { setDraft(text) } } : undefined}
           t={t}
         />
       )}

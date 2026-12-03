@@ -805,6 +805,8 @@ describe('Session control projection frames', () => {
       {
         type: 'projection', sessionId: session.id, seq: 1, changes: [
           { key: 'sessionListMetadata', val: { blank: false, lastPromptAt: 100 } },
+          // Opening a Turn clears the previous Turn's replaceable view.
+          { key: 'latestTurn', val: null },
         ],
       },
       {

@@ -60,14 +60,17 @@ export function chatNode<Kind extends ChatNodeKind>(
     readonly groupTree?: ChatGroupTree | undefined
   } = {},
 ): ChatNode<Kind> {
+  const location = options.location ?? contextLocation(context)
+  // An edited or retried Turn keeps its keys but leaves the visible flow.
+  const withdrawn = (location.kind === 'turn' || location.kind === 'step') && location.turn.withdrawn === true
   return {
     key: context.key,
     kind,
     id: context.id,
     target: 'chat',
     anchorSeq,
-    location: options.location ?? contextLocation(context),
-    visibility: options.visibility ?? 'visible',
+    location,
+    visibility: withdrawn ? 'hidden' : options.visibility ?? 'visible',
     groupTree: options.groupTree,
     data,
   }

@@ -41,7 +41,28 @@ interface SessionEventMap {
    * reported live and does not prevent later work.
    */
   'turn/end': { turn: number; reason: TurnEndReason }
-  /** Opens step `step` of turn `turn` — one model call plus the tool executions it requested. */
+  /**
+   * Withdraws the latest closed turn from model history so an edited or
+   * retried prompt runs in its place. The withdrawn turn's events stay in the
+   * log. The surface fold drops `shadowedSeqs`, which must be exactly the
+   * current human-prompt, retry, assistant, and tool-result nodes at or after
+   * `shadowedRange.start`; no current node may follow `shadowedRange.end`, and
+   * no current node in the turn may be a replacement. System, developer, and
+   * injected context nodes stay on the surface. Writers always mark this event
+   * `ignorable`, so a reader that does not know it keeps every turn in history.
+   */
+  'turn/rollback': {
+    /** Turn number that `shadowedRange` opens and closes. */
+    turn: number
+    /** Whether the next prompt is an edited prompt or the same prompt again. */
+    reason: 'edit' | 'retry'
+    /** Log seqs of the withdrawn turn's `turn/start` and `turn/end`, inclusive. */
+    shadowedRange: { start: SessionSeq; end: SessionSeq }
+    /** Current surface nodes removed from model history, in surface order; never empty. */
+    shadowedSeqs: SessionSeq[]
+    /** Fixed-heuristic token price of `shadowedSeqs`, the shadow price scalar token folds subtract. */
+    shadowedTokenCount: number
+  }  /** Opens step `step` of turn `turn` — one model call plus the tool executions it requested. */
   'step/start': { turn: number; step: number }
   /** Closes step `step` of turn `turn`. */
   'step/end': { turn: number; step: number }
@@ -338,6 +359,10 @@ type SurfaceOp =
 
 `'append'` 在尾部追加。`replace` 恰好包含 `op`、`startSeq` 和 `endSeq`；它遮蔽两个当前 surface 节点之间的闭区间，并在原位置插入新事件。相同端点仅替换一个条目。所有引用的事件都必须在日志中早于新事件。位置按 surface 顺序而非数值序号顺序确定。
 
+### 撤回一个轮次：`turn/rollback`
+
+对最新轮次的编辑或重试会在替换提示自身的事件之前，通过 [`replaceTurn`](#ctxsessioncontroller--sessioncontroller) 追加 `turn/rollback`。该事件记录被撤回的轮次、它的 `turn/start`–`turn/end` 范围、按 surface 顺序撤回的会话节点及其估算 token 数。surface 保留全部 system、developer 与 context 节点，丢弃会话节点，因此被撤回的回复离开模型历史，而渲染出的提示仍可重建；两代内容都留在日志中。写入方把该事件标记为 `ignorable`，因此不认识该事件类型的读取方仍能打开 Session 并读取全部轮次。范围必须是该轮次自己的边界且其后没有该轮次的事件，节点列表必须等于该轮次当前的会话节点，替换操作也不得作用于被撤回的轮次。
+
 ### `SurfaceIntent`：`session.append()` 的参数
 
 ```ts type-equiv
@@ -418,9 +443,9 @@ interface SessionSurface {
   readonly nodes: readonly SessionSeq[]
   /** Current system nodes in surface order, scanned from the surface on each read; citations do not affect membership. */
   readonly systemNodes: readonly SystemSurfaceNode[]
-  /** Monotonic count of committed positional replacements. */
+  /** Monotonic count of committed positional replacements and turn rollbacks. */
   readonly replaceGeneration: number
-  /** Monotonic count of committed replacements and plugin-owned message changes. */
+  /** Monotonic count of committed replacements, turn rollbacks, and plugin-owned message changes. */
   readonly contentGeneration: number
 }
 ```
@@ -434,9 +459,9 @@ interface SessionSurface {
 interface SurfaceFoldReplacement {
   /** Seq of the event that replaced the prior surface range. */
   seq: SessionSeq
-  /** Declared inclusive start seq of the replaced surface range. */
+  /** Declared inclusive start seq of the replaced surface range; a turn rollback names its `turn/start`. */
   start: SessionSeq
-  /** Declared inclusive end seq of the replaced surface range. */
+  /** Declared inclusive end seq of the replaced surface range; a turn rollback names its `turn/end`. */
   end: SessionSeq
   /** Actual surface entries removed by the operation, in surface order. */
   shadowedSeqs: SessionSeq[]
@@ -448,7 +473,7 @@ interface SurfaceFoldReplacement {
 interface SurfaceFoldResult {
   /** Current surface event sequences in model-visible order. */
   nodes: SessionSeq[]
-  /** Replacement operations in event order. */
+  /** Replacements and turn rollbacks in event order; a rollback's `seq` is the `turn/rollback` event. */
   replacements: SurfaceFoldReplacement[]
   /** Immutable projected messages, keyed by their original event sequences. */
   projectedMessages: ReadonlyMap<SessionSeq, Message>
@@ -1001,6 +1026,15 @@ workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 
  * @returns acknowledgement that the Agent accepted the prompt.
  */
 @Remote('prompt') async prompt(request: SessionPromptRequest, signal: AbortSignal): Promise<SessionPromptValue>
+
+/**
+ * Replace the latest closed Turn with its edited or original prompt after explicitly resuming its Session.
+ * The Turn stays in the Session log; a `turn/rollback` withdraws it from model history.
+ * @param request - Session identity, expected Turn, and edit or retry action.
+ * @param signal - caller cancellation before admission begins.
+ * @returns acknowledgement that the Agent accepted the replacement prompt.
+ */
+@Remote('replaceTurn') async replaceTurn(request: SessionReplaceTurnRequest, signal: AbortSignal): Promise<SessionPromptValue>
 
 /**
  * Read one image from the attachment store after gateway authorization.

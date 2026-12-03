@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-02-turn-rollback-edit-retry.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-02-turn-rollback-edit-retry.md
+/agent-note-editing-the-last-prompt-and-retrying-the-last-reply-with-a-turn-rollback:
+  en: 472259c2a4acfd8a
+  zh: 024d2f84fad211ab
+/agent-note-editing-the-last-prompt-and-retrying-the-last-reply-with-a-turn-rollback/problem:
+  en: 21cd51d42845a233
+  zh: 6a07c438a88dd510
+/agent-note-editing-the-last-prompt-and-retrying-the-last-reply-with-a-turn-rollback/decision:
+  en: d13230008fe19eed
+  zh: 024191f32db5ce2a
+/agent-note-editing-the-last-prompt-and-retrying-the-last-reply-with-a-turn-rollback/alternatives-considered:
+  en: 555b881e07737f8d
+  zh: af0fe7e76bde84c7
+/agent-note-editing-the-last-prompt-and-retrying-the-last-reply-with-a-turn-rollback/consequences:
+  en: edec49f830cbad9a
+  zh: d6a2e8669c02d59c

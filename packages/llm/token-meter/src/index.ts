@@ -284,6 +284,10 @@ export class TokenMeter extends Service {
         }
       })
     }
+    if (event.type === 'turn/rollback') {
+      const withdrawn = new Set<number>(event.data.shadowedSeqs)
+      state.surface = state.surface.filter(node => !withdrawn.has(node.seq))
+    }
     const plan = isSurfaceEvent(event) ? planSurfaceTokens(state.surface, event) : undefined
     if (event.type === 'assistant/message') {
       state.anchorNodes = [...state.surface]

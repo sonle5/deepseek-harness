@@ -288,7 +288,9 @@ function snapshotAppend(
 /** Construct and validate one live event from detached inputs. */
 function createAppendEvent(snapshot: ReturnType<typeof snapshotAppend>, seq: SessionSeq): SessionEvent {
   const { type, data, surface } = snapshot
-  const event = deepFreeze({ type, seq, time: Date.now(), data, ...surface } as SessionEvent)
+  // Readers without turn rollback support keep the withdrawn turn instead of refusing the log.
+  const marker = type === 'turn/rollback' ? { ignorable: true as const } : {}
+  const event = deepFreeze({ type, seq, time: Date.now(), data, ...surface, ...marker } as SessionEvent)
   validateSessionEventData(event, `session event "${type}" at seq ${seq}`)
   return event
 }

@@ -387,6 +387,32 @@ describe('contextPressure session projection', () => {
     expect(pressure(ctx, session)).toEqual({ pressureTokens: 125, projectedTokens: 125 })
   })
 
+  it('shrinks the surface total by a turn/rollback shadow price', async () => {
+    const { ctx, session } = await harness()
+    const turnStart = session.append('turn/start', { turn: 1 }).seq
+    startStep(session, 1, 1)
+    const prompt = appendUser(session, 'abcd')
+    const assistant = appendAssistant(session, 'answer', { inputTokens: 100, outputTokens: 10 }, 1, 1)
+    const turnEnd = session.append('turn/end', { turn: 1, reason: { kind: 'completed' } }).seq
+    const nodes = ctx.tokenMeter.measure(session).nodes
+    const shadowed = nodes.filter(node => node.seq === prompt || node.seq === assistant)
+    expect(shadowed).toHaveLength(2)
+    const shadowedTokenCount = shadowed.reduce((total, node) => total + node.tokens, 0)
+    expect(pressure(ctx, session).pressureTokens).toBe(100)
+    expect(shadowedTokenCount).toBeGreaterThan(0)
+    session.append('turn/rollback', {
+      turn: 1,
+      reason: 'retry',
+      shadowedRange: { start: turnStart, end: turnEnd },
+      shadowedSeqs: shadowed.map(node => node.seq),
+      shadowedTokenCount,
+    })
+    // The provider sample describes the request that ran, so occupancy holds until the next sample.
+    expect(pressure(ctx, session).pressureTokens).toBe(100)
+    const breakdown = ctx.sessionProjections.snapshot(session).values.contextBreakdown
+    expect(breakdown).toMatchObject({ systemTokens: 0, messageTokens: 0 })
+  })
+
   it('replaces pressure with the newest request rather than accumulating', async () => {
     const { ctx, session } = await harness()
     startStep(session, 1, 1)
@@ -448,7 +474,7 @@ describe('contextPressure session projection', () => {
     const checkpoint = JSON.parse(JSON.stringify(
       ctx.sessionProjections.checkpoint(session),
     )) as ReturnType<typeof ctx.sessionProjections.checkpoint>
-    expect(checkpoint.contextPressure?.ver).toBe(6)
+    expect(checkpoint.contextPressure?.ver).toBe(7)
 
     await meterFiber.dispose()
     expect(ctx.sessionProjections.snapshot(session).values).not.toHaveProperty('contextPressure')

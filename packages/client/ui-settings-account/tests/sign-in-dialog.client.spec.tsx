@@ -32,7 +32,7 @@ it.each([en, zh])('requires a user action after timeout', async (copy) => {
   const props = mount({ id, phase: 'expired', errorCode: 'expired' }, copy)
   expect(props.start).not.toHaveBeenCalled()
   await expect(`${screen.getByRole('dialog').textContent}\n`).toMatchFileSnapshot(`./expected/login-timeout-${copy === en ? 'en' : 'zh'}.txt`)
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.retry })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.retryLabel })) })
   expect(props.start).toHaveBeenCalledOnce()
 })
 it.each([en, zh])('shows waiting actions and cancels before dismissing', async (copy) => {
@@ -135,10 +135,10 @@ it.each([en, zh])('shows an error during an active attempt and waits for cancell
   await expect(`${screen.getByRole('dialog').textContent}\n`).toMatchFileSnapshot(`./expected/login-active-error-${copy === en ? 'en' : 'zh'}.txt`)
   const cancelled = Promise.withResolvers<undefined>()
   props.cancel.mockReturnValueOnce(cancelled.promise)
-  fireEvent.click(screen.getByRole('button', { name: copy.retry }))
+  fireEvent.click(screen.getByRole('button', { name: copy.retryLabel }))
   expect(props.cancel).toHaveBeenCalledExactlyOnceWith(id)
   expect(props.start).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: copy.retry }).hasAttribute('disabled')).toBe(true)
+  expect(screen.getByRole('button', { name: copy.retryLabel }).hasAttribute('disabled')).toBe(true)
   await act(async () => { cancelled.resolve(undefined); await cancelled.promise })
   expect(props.start).toHaveBeenCalledOnce()
 })
@@ -149,10 +149,10 @@ it('does not start another attempt when cancellation fails', async () => {
   props.account.failed = true
   props.cancel.mockRejectedValueOnce(new Error('cancel unavailable'))
   render(<SignInDialog {...props} />)
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retry })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retryLabel })) })
   expect(props.start).not.toHaveBeenCalled()
   expect(screen.getByRole('dialog', { name: en.failureTitle })).toBeTruthy()
-  expect(screen.getByRole('button', { name: en.retry }).hasAttribute('disabled')).toBe(false)
+  expect(screen.getByRole('button', { name: en.retryLabel }).hasAttribute('disabled')).toBe(false)
 })
 
 it('dismisses an idle dialog and closes after the account becomes signed in', () => {
@@ -198,31 +198,57 @@ it.each([
   { errorCode: 'no-response' as const, key: 'noResponse' as const },
   { errorCode: 'network' as const, key: 'network' as const },
   { errorCode: 'protocol' as const, key: 'protocol' as const },
-  { errorCode: 'storage' as const, key: 'storage' as const },
 ])('names the $errorCode failure instead of the generic line', async ({ errorCode, key }) => {
   const props = mount({ id, phase: 'failed', errorCode }, en)
   expect(screen.getByRole('dialog', { name: en.failureTitle })).toBeTruthy()
   expect(screen.getByText(en[key])).toBeTruthy()
   for (const other of failureKeys) if (other !== key) expect(screen.queryByText(en[other])).toBeNull()
-  // The recorded line shows the whole dialog, which renders in the process locale.
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retry })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retryLabel })) })
   expect(props.start).toHaveBeenCalledOnce()
 })
 
-it('keeps the generic line for a failure without a code or a local failure', () => {
+it('shows the Platform business code beside a rejected sign-in', () => {
+  mount({ id, phase: 'failed', errorCode: 'protocol', bizCode: 42001 })
+  expect(screen.getByText(en.protocol)).toBeTruthy()
+  expect(screen.getByText(`${en.protocolDetail}42001`)).toBeTruthy()
+  expect(screen.getByRole('button', { name: en.retryLabel })).toBeTruthy()
+})
+
+it('offers adding a key instead of retrying a local store failure', () => {
+  const props = mount({ id, phase: 'failed', errorCode: 'storage' })
+  expect(screen.getByText(en.storage)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: en.retryLabel })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.addApiKeyAction }))
+  expect(props.useApiKey).toHaveBeenCalledOnce()
+  expect(props.start).not.toHaveBeenCalled()
+})
+
+it('offers adding a key instead of retrying a Platform code the deployment classifies as retry-trouble', () => {
+  const props = mount({ id, phase: 'failed', errorCode: 'protocol', bizCode: 42001, retryTrouble: true })
+  expect(screen.getByText(`${en.protocolDetail}42001`)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: en.retryLabel })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: en.addApiKeyAction }))
+  expect(props.useApiKey).toHaveBeenCalledOnce()
+  expect(props.start).not.toHaveBeenCalled()
+})
+
+it('keeps the generic line for a failure without a code', () => {
   mount({ id, phase: 'failed' }, zh)
   expect(screen.getByText(zh.failed)).toBeTruthy()
+})
+
+it('keeps the generic line for a local failure', () => {
   const props = dialogProps({ id, phase: 'failed', errorCode: 'storage' }, zh)
   props.account.failed = true
   render(<SignInDialog {...props} />)
-  expect(screen.getAllByText(zh.failed)).toHaveLength(2)
+  expect(screen.getByText(zh.failed)).toBeTruthy()
   expect(screen.queryByText(zh.storage)).toBeNull()
 })
 
 it('does not reuse network advice for a subsequent start failure', async () => {
   const props = mount({ id, phase: 'failed', errorCode: 'no-response' })
   props.start.mockRejectedValueOnce(new Error('RPC failed'))
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retry })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retryLabel })) })
   expect(screen.getByText(en.failed)).toBeTruthy()
   expect(screen.queryByText(en.noResponse)).toBeNull()
 })

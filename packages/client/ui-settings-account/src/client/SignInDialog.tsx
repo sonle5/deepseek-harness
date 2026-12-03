@@ -40,8 +40,10 @@ export function SignInDialog({ account, colorScheme, start, cancel, close, useAp
   const localFailure = failed || account.loginFailed || account.failed
   const error = localFailure || phase === 'failed'
   const errorCode = attempt?.errorCode
-  const failureKey = !localFailure && phase === 'failed' && errorCode !== undefined && errorCode !== 'expired'
-    ? failureKeys[errorCode] : 'failed'
+  const refused = !localFailure && phase === 'failed' && errorCode !== undefined && errorCode !== 'expired'
+  const failureKey = refused ? failureKeys[errorCode] : 'failed'
+  // A local store fault or a classified Platform code survives repeating the same sign-in; offer adding a key instead.
+  const retryTrouble = !localFailure && phase === 'failed' && (errorCode === 'storage' || attempt?.retryTrouble === true)
   const waiting = active && !error
   const committing = phase === 'committing'
   useEffect(() => { if (account.view?.status === 'credential-stored') close() }, [account.view?.status, close])
@@ -79,17 +81,22 @@ export function SignInDialog({ account, colorScheme, start, cancel, close, useAp
           onClick={authorizeUrl ? () => { void copyLink(authorizeUrl) } : undefined}>
           {t(copyResult?.messageKey ?? 'copyLink')}
         </button>{t('browserDescription')}
-      </p> : <p className={css.description}>
-        {error ? t(failureKey) : expired ? t('timeoutDescription') : t('loginDescription')}
-      </p>}
+      </p> : <>
+        <p className={css.description}>
+          {error ? t(failureKey) : expired ? t('timeoutDescription') : t('loginDescription')}
+        </p>
+        {refused && attempt?.bizCode !== undefined
+          && <p className={css.description}>{t('protocolDetail')}{attempt.bizCode}</p>}
+      </>}
     </div>
     <div className={css.actions}>
-      <Button variant="secondary" className={css.secondaryButton} disabled={committing || busy}
-        onClick={active ? dismiss : useApiKey}>{t(active ? 'cancel' : 'addApiKey')}</Button>
-      <Button variant="primary" className={css.primaryButton} disabled={busy || committing || waiting || account.view === undefined}
+      <Button variant={retryTrouble ? 'primary' : 'secondary'} className={css.secondaryButton} disabled={committing || busy}
+        onClick={active ? dismiss : useApiKey}>{retryTrouble ? t('addApiKeyAction') : t(active ? 'cancel' : 'addApiKey')}</Button>
+      {!retryTrouble && <Button variant="primary" className={css.primaryButton}
+        disabled={busy || committing || waiting || account.view === undefined}
         aria-label={waiting ? t('waiting') : undefined} onClick={() => { void run(retry) }}>
-        {waiting ? <IconLoadingOutlineRegular className={css.spinner} /> : t(expired || error ? 'retry' : 'signIn')}
-      </Button>
+        {waiting ? <IconLoadingOutlineRegular className={css.spinner} /> : t(expired || error ? 'retryLabel' : 'signIn')}
+      </Button>}
     </div>
   </Modal>
 }

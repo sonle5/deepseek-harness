@@ -35,6 +35,18 @@ const DEVICE = credentialKey('deepseek-account-platform', 'device')
 const grant = z.object({ version: z.literal(1), token: z.string().min(1), issuer: z.url() })
 const device = z.object({ id: z.uuid() })
 
+/**
+ * Parse a comma-separated list of Platform business codes.
+ * @param value - configured list; empty selects none.
+ * @param field - configuration field named in validation errors.
+ * @returns the numeric codes, without duplicates.
+ */
+function businessCodes(value: string, field: 'signInRetryTroubleCodes'): ReadonlySet<number> {
+  const codes = value.split(',').map(part => part.trim()).filter(part => part !== '')
+  if (codes.some(part => !/^\d+$/u.test(part))) throw new Error(`account: ${field} must be a comma-separated list of business codes`)
+  return new Set(codes.map(Number))
+}
+
 /** Deployment-specific platform and request deadlines. */
 export interface Config {
   /** Platform origin serving auth-api and browser pages. */
@@ -67,6 +79,8 @@ export interface Config {
   logoutRetryDelayMs?: number
   /** Upper bound for the entire local attempt, even if the server advertises a longer TTL. */
   attemptTimeoutMs?: number
+  /** Platform business codes needing an action other than signing in again, as a comma-separated list. */
+  signInRetryTroubleCodes?: string
 }
 /** Validated deployment choices. */
 const Config = Schema.object({
@@ -84,6 +98,7 @@ const Config = Schema.object({
   logoutMaxRetries: Schema.number().min(0).max(5).step(1).default(5),
   logoutRetryDelayMs: Schema.number().min(1).max(60_000).default(1_000),
   attemptTimeoutMs: Schema.number().min(1).max(3_600_000).default(600_000),
+  signInRetryTroubleCodes: Schema.string().default(''),
 })
 
 interface Attempt {
@@ -116,6 +131,8 @@ export class DeepSeekAccount extends TypertRemoteService {
   private readonly requestTimeout: number
   private readonly balanceTimeout: number
   private readonly attemptTimeout: number
+  /** Platform business codes whose copy tells the user that retrying the same sign-in cannot help. */
+  private readonly signInRetryTroubleCodes: ReadonlySet<number>
   private readonly logoutPolicy: LogoutRetryPolicy
   private readonly logoutLifetime = new AbortController()
   private readonly revocations = new Set<Promise<void>>()
@@ -157,6 +174,7 @@ export class DeepSeekAccount extends TypertRemoteService {
     this.requestTimeout = resolved.requestTimeoutMs
     this.balanceTimeout = resolved.balanceTimeoutMs
     this.attemptTimeout = resolved.attemptTimeoutMs
+    this.signInRetryTroubleCodes = businessCodes(resolved.signInRetryTroubleCodes, 'signInRetryTroubleCodes')
     this.logoutPolicy = {
       maxRetries: resolved.logoutMaxRetries, delayMs: resolved.logoutRetryDelayMs, requestTimeoutMs: this.requestTimeout,
     }
@@ -536,9 +554,13 @@ export class DeepSeekAccount extends TypertRemoteService {
         attempt.callback?.writeHead(302, { location: attempt.completionUrl, 'cache-control': 'no-store' }).end()
       } else attempt.callback?.writeHead(204, { 'cache-control': 'no-store' }).end()
     }).catch((error: unknown) => {
-      const code = error instanceof PlatformAuthError ? error.code : 'protocol'
-      console.error('[deepseek-account] sign-in failed', { errorCode: code })
-      this.update(attempt, { phase: code === 'expired' ? 'expired' : 'failed', errorCode: code })
+      const failure = error instanceof PlatformAuthError ? error : new PlatformAuthError('protocol')
+      const { code } = failure
+      console.error('[deepseek-account] sign-in failed', { errorCode: code, bizCode: failure.bizCode })
+      this.update(attempt, {
+        phase: code === 'expired' ? 'expired' : 'failed', errorCode: code,
+        ...failure.bizCode === undefined ? {} : { bizCode: failure.bizCode },
+      })
       this.finishFailedCallback(attempt)
     }).then(async () => {
       // begin() may report cancellation before the HTTP work observes its signal.
@@ -727,7 +749,13 @@ export class DeepSeekAccount extends TypertRemoteService {
 
   private update(attempt: Attempt, value: Partial<SignInAttemptView>): void {
     const { authorizeUrl: _url, ...rest } = attempt.view
-    attempt.view = { ...rest, ...value }
+    const next = { ...rest, ...value }
+    // Retry guidance belongs to the failure that just arrived, never to a previous one.
+    if (value.phase !== undefined) {
+      if (value.bizCode !== undefined && this.signInRetryTroubleCodes.has(value.bizCode)) next.retryTrouble = true
+      else delete next.retryTrouble
+    }
+    attempt.view = next
     this.changed('snapshot')
   }
 

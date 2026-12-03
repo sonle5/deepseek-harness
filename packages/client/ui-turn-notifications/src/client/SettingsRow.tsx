@@ -1,9 +1,10 @@
 /** General settings row for the Desktop turn notification switch. */
-import { useState } from 'react'
-import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { BlockedHint } from './BlockedHint.tsx'
 import css from './SettingsRow.module.css'
+import { useSwitchWrite } from './useSwitchWrite.ts'
 
 /** The Host `ui-turn-notifications` field this row edits. */
 export interface NotificationSettings {
@@ -38,25 +39,16 @@ export function SettingsRow({ useNotificationSettings, useNotificationsBlocked, 
   const settings = useNotificationSettings(value => value)
   const blocked = useNotificationsBlocked(value => value)
   const enabled = settings.value?.enabled !== false
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const save = useSwitchWrite()
   return <div className={css.row}>
     <div>
       <div className={css.title}>{t('settings.title')}</div>
       <div className={css.description}>{t('settings.description')}</div>
-      {failed && <div role="alert">{t('settings.error')}</div>}
-      {enabled && blocked && <div className={css.blocked}>
-        <span>{t('settings.blocked')}</span>
-        <Button size="sm" variant="outline" onClick={openSystemSettings}>{t('settings.openSystemSettings')}</Button>
-      </div>}
+      {save.failed && <div role="alert">{t('settings.error')}</div>}
+      {enabled && blocked && <BlockedHint openSettings={openSystemSettings} t={t} />}
     </div>
     <Switch checked={enabled} label={t('settings.title')}
-      disabled={busy || settings.status !== 'ready' || !settings.writable}
-      onChange={(enabled) => {
-        setFailed(false)
-        setBusy(true)
-        void setEnabled(enabled).then((accepted) => { setFailed(!accepted) }, () => { setFailed(true) })
-          .finally(() => { setBusy(false) })
-      }} />
+      disabled={save.busy || settings.status !== 'ready' || !settings.writable}
+      onChange={(enabled) => { save.write(enabled, setEnabled) }} />
   </div>
 }

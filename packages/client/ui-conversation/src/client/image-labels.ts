@@ -17,13 +17,6 @@ export function imageSizeText(bytes: number): string {
 /** Draft attachment kind whose upload the Host refused. */
 export type AttachmentKind = 'file' | 'image'
 
-/** Refusal codes only a file upload raises, once the user-solvable ones are mapped above. */
-const FILE_ATTACHMENT_REASONS: ReadonlySet<string> = new Set([
-  'INVALID_FILE_BASE64',
-  'ATTACHMENT_CORRUPT',
-  'ATTACHMENT_READ_FAILED',
-])
-
 /**
  * Product copy for a host attachment rejection (the `details.reason` of
  * `session/attachment-invalid` or `subagent/attachment-invalid`).
@@ -79,9 +72,10 @@ export function attachmentErrorText(
     case 'SUBAGENT_FILE_UNSUPPORTED': return t('file.subagentUnsupported')
     default: break
   }
-  // Image drafts reject with image reasons and file drafts with file reasons,
-  // so each fallback names the re-add path its own attachment kind has.
-  return kind === 'file' || FILE_ATTACHMENT_REASONS.has(reason)
+  // File codes stay unknown to the image copy: an image read can fail with
+  // ATTACHMENT_CORRUPT or ATTACHMENT_READ_FAILED too, so the fallback follows
+  // the refused draft's own kind.
+  return kind === 'file'
     ? t('file.uploadRejected', { reason })
     : t('image.sendFailed', { reason })
 }

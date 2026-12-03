@@ -43,8 +43,10 @@ describe('attachment rejection copy', () => {
     expect(attachmentErrorText(enT, 'ATTACHMENT_WRITE_FAILED', undefined, 'file')).toBe("Couldn't save the file; check free disk space and permissions")
   })
 
-  it('keeps the image copy for a write failure an image can raise', () => {
+  it('keeps the image copy for write and read failures an image can raise', () => {
     expect(attachmentErrorText(t, 'ATTACHMENT_WRITE_FAILED', undefined, 'image')).toBe('图片发送失败（ATTACHMENT_WRITE_FAILED），请重新添加图片后再试')
+    expect(attachmentErrorText(t, 'ATTACHMENT_CORRUPT', undefined, 'image')).toBe('图片发送失败（ATTACHMENT_CORRUPT），请重新添加图片后再试')
+    expect(attachmentErrorText(enT, 'ATTACHMENT_READ_FAILED', undefined, 'image')).toBe('Sending images failed (ATTACHMENT_READ_FAILED); re-add them and try again')
   })
 
   it('folds unknown reasons into the line of the attachment kind that raised them', () => {

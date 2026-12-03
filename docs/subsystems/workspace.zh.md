@@ -139,6 +139,11 @@ interface Workspace {
 
 控制器的[传输类型](../../packages/api/workspace-controller/src/types.ts)定义了 `WorkspacePinSessionRequest` 和 `WorkspaceUnpinSessionRequest`，两者都携带一个 `sessionId`。两个操作都返回 `WorkspacePinValue`：完整的会话 id 数组 `pinnedSessionIds`，最近置顶的会话排在前面。置顶要求会话已知且未归档；对未置顶的 id 取消置顶会成功，且不改变集合。归档在同一次持久化写入中移除该会话的置顶，取消归档不会恢复置顶。
 
+## 会话移动
+
+`moveSession(sessionId, workspaceId)` 把会话的记账移到另一个工作区。未知目标以 `WorkspaceUnknownError` 拒绝，未知会话以 `WorkspaceUnknownSessionError` 拒绝；目标已持有该会话时不写盘即完成；否则询问[归档准入](#archive-admission) waterfall，回答非空时以 `WorkspaceActiveSessionError` 拒绝。随后它把目标的规范路径记入全局 `relocatedSessions` 映射，把会话从其他所有工作区解除，并加到目标最前面。header cwd 保持不可变；成员资格校验，以及 fork 起始目录所用的 `relocatedPath(sessionId)`，都读取迁移后的路径。`undoMoveSession(sessionId)` 在调用方自己的后续工作失败后撤销迁移记录，把会话交还给其 header cwd 所属的工作区。Session Controller 的 `session.moveToWorkspace` 在同一个 Agent 维护任务内把这次移动与一次写入日志的工作目录变更组合起来（[参考](../../packages/api/session-controller/README.zh.md)）。
+
+<a id="archive-admission"></a>
 ## 归档准入
 
 归档是一个注册表全局的持久化集合，注册表拒绝把正在运行的工作藏在它后面。这条规则是本包声明并派发的两个宿主事件之上的能力接缝（[事件](#workspace-events)）：`workspace/session-activity`（waterfall）向已组合的提供方询问某会话还有什么在跑，`workspace/session-stop`（parallel）请它们停止这些工作。每个提供方像任何监听器一样在根上注册，因此本包不认识 agent、job 或 schedule 的词汇；各族是一个可合并扩展的 map 的键。
@@ -649,6 +654,42 @@ pinSession(sessionId: SessionId): Promise<void>
  * @returns resolution after durability.
  */
 unpinSession(sessionId: SessionId): Promise<void>
+
+/**
+ * Undo one {@link moveSession} that was not followed by the directory
+ * change it announced: forget the relocated path and return the session to
+ * the Workspace that carried its header cwd. A session without a recorded
+ * relocation, or whose header cwd no longer resolves to a Workspace, only
+ * forgets the relocation.
+ * @param sessionId - The session to return.
+ * @returns resolution after durability.
+ */
+undoMoveSession(sessionId: SessionId): Promise<void>
+
+/**
+ * The Workspace path a session was moved to with {@link moveSession}.
+ * @param sessionId - The session to look up.
+ * @returns the recorded canonical directory, or undefined when the session never moved.
+ */
+relocatedPath(sessionId: SessionId): string | undefined
+
+/**
+ * Move one session's membership to another Workspace and record that
+ * Workspace's path as the session's directory, which membership validates
+ * from then on in place of the immutable header cwd. Like
+ * {@link archiveSession}, the `workspace/session-activity` waterfall is
+ * asked once after the existence check, and any reported activity rejects
+ * with {@link WorkspaceActiveSessionError} before anything is written. The
+ * session leaves the Workspace that accounts it before the target prepends
+ * it, so an interrupted move leaves the session ungrouped rather than
+ * accounted twice. Moving a session to the Workspace that already accounts
+ * it resolves without writing. The caller owns the session's working
+ * directory; this method changes only grouping.
+ * @param sessionId - The session to move.
+ * @param workspaceId - The Workspace that receives the session.
+ * @returns resolution after the relocation and both account writes are durable.
+ */
+moveSession(sessionId: SessionId, workspaceId: WorkspaceId): Promise<void>
 
 /**
  * Resolve by canonical directory path without creating or mutating a

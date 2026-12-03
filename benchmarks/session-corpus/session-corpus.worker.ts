@@ -157,7 +157,7 @@ async function mountHost(root: string): Promise<{ readonly ctx: Context; readonl
   } as never)
   ctx.provide('fileUploads', { registerAgentResolver: () => dispose } as never)
   ctx.provide('agentDefaultModel', { currentSelection: () => BENCH_MODEL } as never)
-  ctx.provide('workspaceRegistry', { list: () => [], archivedSessionIds: [] } as never)
+  ctx.provide('workspaceRegistry', { relocatedPath: () => undefined, list: () => [], archivedSessionIds: [] } as never)
   new RemoteAccessService(ctx)
   const controller = await createBenchmarkSessionController(ctx, { nativeOpen: false })
   return { ctx, controller }

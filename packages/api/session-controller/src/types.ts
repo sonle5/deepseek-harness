@@ -191,6 +191,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'session/agent-busy': { readonly reason: string }
     'session/invalid-time-zone': { readonly value: string }
     'session/workspace-attach-failed': { readonly sessionId: SessionId; readonly workspaceId: string }
+    /**
+     * The Session cannot move to another Workspace: it has running work (`running`), or the
+     * receiving Workspace's directory does not exist (`missing-directory`). Nothing was written.
+     */
+    'session/move-unavailable': { readonly sessionId: SessionId; readonly reason: 'running' | 'missing-directory' }
     'agent-preset/conflict': {
       readonly sessionId: SessionId
       readonly requestedPreset: string
@@ -298,6 +303,19 @@ export interface SessionRenameRequest {
 export interface SessionRenameValue {
   readonly title: string
   readonly seq: number
+}
+
+/** Move one idle Session to another Workspace. */
+export interface SessionMoveToWorkspaceRequest {
+  readonly sessionId: SessionId
+  /** The Workspace that receives the Session; its directory becomes the Session's working directory. */
+  readonly workspaceId: WorkspaceId
+}
+
+/** The Workspace that now accounts the Session and the Session's resulting working directory. */
+export interface SessionMoveToWorkspaceValue {
+  readonly workspaceId: WorkspaceId
+  readonly cwd: string
 }
 
 /** Session fork request. */

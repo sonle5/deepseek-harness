@@ -2,6 +2,7 @@ Pin session
 Rename
 Mark as unread
 Fork session
+Move to project
 Move to section
 Copy Session ID
 Archive session

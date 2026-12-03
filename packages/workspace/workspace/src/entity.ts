@@ -57,6 +57,13 @@ export interface WorkspaceEntityHost {
   readSessionHeader(id: SessionId): Promise<SessionHeader>
 
   /**
+   * Name the directory a session's membership validates against.
+   * @param header - The session's stored header.
+   * @returns the directory recorded when the session moved to another workspace, else the header cwd.
+   */
+  sessionDirectory(header: SessionHeader): string | undefined
+
+  /**
    * Read the indexed header of a session that {@link candidateMatches} accepted.
    * @param id - Session currently returned by `sessionIds`.
    * @returns the immutable indexed header.
@@ -122,12 +129,13 @@ export class WorkspaceEntity implements Workspace {
 
   async attachSession(sessionId: SessionId): Promise<void> {
     // Validation is skipped when the settled snapshot already accounts the
-    // id: the cwd fact was checked when it first attached and both inputs
-    // (stored header cwd, workspace path) are immutable. Membership itself is
+    // id: the cwd fact was checked when it first attached, and a later move
+    // detaches the id before it relocates the session. Membership itself is
     // decided on the write chain inside `mutate`, never on this snapshot.
     if (!this.record.sessionIds.includes(sessionId)) {
       const header = await this.host.readSessionHeader(sessionId)
-      if (header.cwd === undefined) {
+      const directory = this.host.sessionDirectory(header)
+      if (directory === undefined) {
         throw new Error(
           `cannot attach session '${sessionId}' to workspace '${this.record.path}': `
           + 'its stored header carries no cwd to validate against',
@@ -135,18 +143,18 @@ export class WorkspaceEntity implements Workspace {
       }
       let cwd: string
       try {
-        cwd = await realpathNormalize(header.cwd)
+        cwd = await realpathNormalize(directory)
       } catch (error) {
         throw new Error(
           `cannot attach session '${sessionId}' to workspace '${this.record.path}': `
-          + `its cwd '${header.cwd}' does not resolve, so it cannot be validated`,
+          + `its cwd '${directory}' does not resolve, so it cannot be validated`,
           { cause: error },
         )
       }
       if (!(await stat(cwd)).isDirectory()) {
         throw new Error(
           `cannot attach session '${sessionId}' to workspace '${this.record.path}': `
-          + `its cwd '${header.cwd}' is not a directory`,
+          + `its cwd '${directory}' is not a directory`,
         )
       }
       if (cwd !== this.record.path) {

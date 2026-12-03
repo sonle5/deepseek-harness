@@ -139,6 +139,10 @@ The controller's `initializeDefault` takes no request: it owns the fixed `defaul
 
 The controller's [transport types](../../packages/api/workspace-controller/src/types.ts) define `WorkspacePinSessionRequest` and `WorkspaceUnpinSessionRequest`, each carrying one `sessionId`. Both operations return `WorkspacePinValue`: the complete `pinnedSessionIds` array of Session ids, most recently pinned first. Pinning requires a known, unarchived Session; unpinning an id that is not pinned succeeds without changing the set. Archiving removes the Session's pin in the same durable write, and unarchiving does not restore it.
 
+## Session moves
+
+`moveSession(sessionId, workspaceId)` moves a Session's account to another Workspace. It rejects an unknown target with `WorkspaceUnknownError` and an unknown Session with `WorkspaceUnknownSessionError`, resolves without writing when the target already holds the Session, and otherwise asks the [archive admission](#archive-admission) waterfall and rejects a non-empty answer with `WorkspaceActiveSessionError`. It then records the target's canonical path in the global `relocatedSessions` map, detaches the Session from every other Workspace, and prepends it to the target. The header cwd stays immutable; membership validation, and `relocatedPath(sessionId)` for a fork's starting directory, read the relocated path. `undoMoveSession(sessionId)` forgets a relocation after a caller's own follow-up work failed, and returns the Session to the Workspace accounting its header cwd. The Session Controller's `session.moveToWorkspace` composes this move with a logged working-directory change inside one Agent maintenance task ([reference](../../packages/api/session-controller/README.md)).
+
 ## Archive admission
 
 Archiving is a registry-global durable set, and the registry refuses to hide running work behind it. The rule is a capability seam over two Host events the package declares and dispatches ([events](#workspace-events)): `workspace/session-activity` (waterfall) asks the composed providers what still runs for a Session, and `workspace/session-stop` (parallel) asks them to stop it. Each provider registers on the root like any listener, so the package knows no agent, job, or schedule vocabulary; the families are keys of a merge-extensible map.
@@ -649,6 +653,42 @@ pinSession(sessionId: SessionId): Promise<void>
  * @returns resolution after durability.
  */
 unpinSession(sessionId: SessionId): Promise<void>
+
+/**
+ * Undo one {@link moveSession} that was not followed by the directory
+ * change it announced: forget the relocated path and return the session to
+ * the Workspace that carried its header cwd. A session without a recorded
+ * relocation, or whose header cwd no longer resolves to a Workspace, only
+ * forgets the relocation.
+ * @param sessionId - The session to return.
+ * @returns resolution after durability.
+ */
+undoMoveSession(sessionId: SessionId): Promise<void>
+
+/**
+ * The Workspace path a session was moved to with {@link moveSession}.
+ * @param sessionId - The session to look up.
+ * @returns the recorded canonical directory, or undefined when the session never moved.
+ */
+relocatedPath(sessionId: SessionId): string | undefined
+
+/**
+ * Move one session's membership to another Workspace and record that
+ * Workspace's path as the session's directory, which membership validates
+ * from then on in place of the immutable header cwd. Like
+ * {@link archiveSession}, the `workspace/session-activity` waterfall is
+ * asked once after the existence check, and any reported activity rejects
+ * with {@link WorkspaceActiveSessionError} before anything is written. The
+ * session leaves the Workspace that accounts it before the target prepends
+ * it, so an interrupted move leaves the session ungrouped rather than
+ * accounted twice. Moving a session to the Workspace that already accounts
+ * it resolves without writing. The caller owns the session's working
+ * directory; this method changes only grouping.
+ * @param sessionId - The session to move.
+ * @param workspaceId - The Workspace that receives the session.
+ * @returns resolution after the relocation and both account writes are durable.
+ */
+moveSession(sessionId: SessionId, workspaceId: WorkspaceId): Promise<void>
 
 /**
  * Resolve by canonical directory path without creating or mutating a

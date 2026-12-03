@@ -183,6 +183,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
     archiveSessions: vi.fn(async () => {}),
     unarchiveSession: vi.fn(async () => {}),
     insertWorkspaceBefore: vi.fn(async () => {}),
+    moveSession: vi.fn(),
     createWorkspace: vi.fn(async () => workspace('created', [])),
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
     useHostInfo: selector => selector({ home: undefined, isLoopback: true }),
@@ -2616,6 +2617,85 @@ describe('WorkspaceBrowser', () => {
     expect(outsideDrop.defaultPrevented).toBe(true)
     dragEnd(source)
     expect(insertWorkspaceBefore).toHaveBeenCalledWith(wid('tail'), wid('beta'))
+  })
+
+  describe('moving a Session onto another Workspace header', () => {
+    const header = (title: string) => screen.getByText(title).closest('[role="treeitem"]') as HTMLElement
+    /** jsdom lacks DragEvent — the fireEvent fallback drops relatedTarget, so pin it on the built event. */
+    const leave = (row: HTMLElement, relatedTarget: Element): void => {
+      const event = createEvent.dragLeave(row)
+      Object.defineProperty(event, 'relatedTarget', { value: relatedTarget })
+      fireEvent(row, event)
+    }
+    const twoProjects = (overrides: Partial<WorkspaceBrowserProps> = {}) => {
+      const sessions = sessionState([summary('one', 2), summary('two', 1)])
+      const b = mount({
+        useSessions: hook(sessions),
+        useWorkspaces: hook(workspaceState([workspace('alpha', ['one', 'two']), workspace('beta', [])])),
+        ...overrides,
+      })
+      fireEvent.click(screen.getByText('alpha'))
+      return b
+    }
+
+    it('highlights the hovered header and moves the Session on drop without reordering', () => {
+      const b = twoProjects()
+      const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
+      fireEvent.dragStart(one, { dataTransfer: dragData() })
+      // The Session's own Workspace header is not a move target.
+      fireDrag(header('alpha'), 'dragOver', 0)
+      expect(header('alpha').className).not.toContain('dropInto')
+      fireDrag(header('beta'), 'dragOver', 0)
+      expect(header('beta').className).toContain('dropInto')
+      // Moving inside the header's own content keeps the highlight; leaving clears it.
+      leave(header('beta'), screen.getByText('beta'))
+      expect(header('beta').className).toContain('dropInto')
+      leave(header('beta'), document.body)
+      expect(header('beta').className).not.toContain('dropInto')
+      fireDrag(header('beta'), 'dragOver', 0)
+      fireDrag(header('beta'), 'drop', 0)
+      dragEnd(one, 'move')
+      expect(b.props.moveSession).toHaveBeenCalledExactlyOnceWith(sid('one'), wid('beta'))
+      expect(b.store.getSnapshot().sessionOrderByAccount).toEqual({})
+      expect(header('beta').className).not.toContain('dropInto')
+    })
+
+    it('commits the hovered header when the drop lands elsewhere, and a row hover takes the marker back', () => {
+      const b = twoProjects()
+      const one = screen.getByText('one').closest('[role="treeitem"]') as HTMLElement
+      const two = screen.getByText('two').closest('[role="treeitem"]') as HTMLElement
+      fireEvent.dragStart(one, { dataTransfer: dragData() })
+      fireDrag(header('beta'), 'dragOver', 0)
+      dragEnd(one)
+      expect(b.props.moveSession).toHaveBeenCalledExactlyOnceWith(sid('one'), wid('beta'))
+
+      two.getBoundingClientRect = () => ({
+        top: 200, bottom: 234, left: 0, right: 200, width: 200, height: 34, x: 0, y: 200, toJSON: () => ({}),
+      })
+      fireEvent.dragStart(one, { dataTransfer: dragData() })
+      fireDrag(header('beta'), 'dragOver', 0)
+      fireDrag(header('beta'), 'dragOver', 0)
+      fireDrag(two, 'dragOver', 230)
+      expect(header('beta').className).not.toContain('dropInto')
+      dragEnd(one)
+      expect(b.props.moveSession).toHaveBeenCalledOnce()
+      expect(b.store.getSnapshot().sessionOrderByAccount.alpha).toEqual(['two', 'one'])
+    })
+
+    it.each([
+      ['a running Session', { useSessions: hook(sessionState([{ ...summary('one', 2), running: true }, summary('two', 1)])) }],
+      ['a Session without move access', {
+        useSessionAccess: (_sessionId: SessionId, action: string) => action !== 'session/moveToWorkspace',
+      }],
+    ] as const)('offers no header target for %s', (_case, overrides: Partial<WorkspaceBrowserProps>) => {
+      const b = twoProjects(overrides)
+      const one = document.querySelector('[data-row-key="session:one"]') as HTMLElement
+      fireEvent.dragStart(one, { dataTransfer: dragData() })
+      fireDrag(header('beta'), 'dragOver', 0)
+      expect(header('beta').className).not.toContain('dropInto')
+      dragEnd(one)
+      expect(b.props.moveSession).not.toHaveBeenCalled()
+    })
   })
 
   it('persists a grouped drag locally and skips no-op drops', () => {

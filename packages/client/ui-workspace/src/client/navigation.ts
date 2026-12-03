@@ -104,6 +104,13 @@ export interface UiWorkspace {
    */
   unarchiveSession(sessionId: SessionId): Promise<void>
   /**
+   * Move an idle Session to another Workspace; its later turns use that Workspace's directory.
+   * @param sessionId - Session to move.
+   * @param workspaceId - Workspace that receives the Session.
+   * @returns undefined once the Host moved the Session, else the Host's refusal.
+   */
+  moveSession(sessionId: SessionId, workspaceId: WorkspaceId): Promise<RemoteFailure | undefined>
+  /**
    * Pin a Session on the Host, then lead it in its accounts' saved orders
    * (its Workspace group or Ungrouped, and the flat list). The order write
    * reads the memberships current at completion, so reorders that landed
@@ -444,6 +451,11 @@ class UiWorkspaceService extends Service implements UiWorkspace {
 
   async unarchiveSession(sessionId: SessionId): Promise<void> {
     await this.workspaces.unarchiveSession(sessionId)
+  }
+
+  async moveSession(sessionId: SessionId, workspaceId: WorkspaceId): Promise<RemoteFailure | undefined> {
+    const result = await this.ctx.remote.session.moveToWorkspace({ sessionId, workspaceId })
+    return result.ok ? undefined : result.error
   }
 
   async pinSession(sessionId: SessionId): Promise<void> {

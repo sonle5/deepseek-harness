@@ -65,6 +65,16 @@ export function registerToasts(
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'unpinFailed'>>)
     yield ctx.slots.register({
+      name: 'workspace.toast', key: 'moveFailed', locale: 'workspace',
+      inject: (): ToastDisplayInjected<'moveFailed'> => ({
+        display: (notice, t) => ({
+          text: t(notice.reason === 'running' ? 'toast.moveRunning'
+            : notice.reason === 'missing-directory' ? 'toast.moveMissingDirectory' : 'toast.moveFailed'),
+          tone: 'warning',
+        }),
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'moveFailed'>>)
+    yield ctx.slots.register({
       name: 'workspace.toast', key: 'archivedNotOpenable', locale: 'workspace',
       inject: (): ToastDisplayInjected<'archivedNotOpenable'> => ({
         display: (_notice, t) => ({ text: t('toast.archivedNotOpenable'), tone: 'warning' }),

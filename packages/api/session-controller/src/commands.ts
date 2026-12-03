@@ -25,7 +25,8 @@ import { SessionQueryError, type SessionObservation } from '@deepseek-ai/dsh-ses
 import { SessionTitleInvalidError } from '@deepseek-ai/dsh-session-title'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import type { Workspace } from '@deepseek-ai/dsh-workspace'
+import { WorkspaceActiveSessionError, type Workspace } from '@deepseek-ai/dsh-workspace'
+import { WorkingDirectoryError } from '@deepseek-ai/dsh-working-directory'
 import {
   ApiSessionAgentController,
   ApiSessionCwdConflict,
@@ -44,6 +45,8 @@ import type {
   SessionCreateValue,
   SessionForkRequest,
   SessionForkValue,
+  SessionMoveToWorkspaceRequest,
+  SessionMoveToWorkspaceValue,
   SessionPromptRequest,
   SessionPromptValue,
   SessionRenameRequest,
@@ -221,6 +224,69 @@ export class SessionCommandController {
   }
 
   /**
+   * Move one idle Session to another Workspace: the registry regroups it and
+   * records the Workspace directory as its directory, then the Session's
+   * working directory changes to that directory, so later turns run there and
+   * the model receives the working-directory notice. Both steps run in one
+   * Agent maintenance task, so no turn starts in between.
+   * @param request - Session identity and the receiving Workspace.
+   * @returns the receiving Workspace and the Session's resulting working directory.
+   */
+  async moveToWorkspace(request: SessionMoveToWorkspaceRequest): Promise<SessionMoveToWorkspaceValue> {
+    const { sessionId, workspaceId } = request
+    const workspace = this.ctx.workspaceRegistry.get(workspaceId)
+    if (workspace === undefined) {
+      throw new RemoteError('workspace/not-found', `workspace "${workspaceId}" not found`, { workspaceId })
+    }
+    const workingDirectory = this.ctx.get('workingDirectory')
+    if (workingDirectory === undefined) {
+      throw new RemoteError('gateway/internal', 'moving a session requires the working-directory service', {})
+    }
+    const agent = await this.resolveAgent(sessionId)
+    const refuse = (reason: 'running' | 'missing-directory', message: string, cause?: unknown): RemoteError =>
+      new RemoteError('session/move-unavailable', message, { sessionId, reason }, cause === undefined ? undefined : { cause })
+    if (agent.status === 'running') throw refuse('running', `session "${sessionId}" is running`)
+    if (await workspace.status() === 'missing-dir') {
+      throw refuse('missing-directory', `the directory of workspace "${workspaceId}" does not exist: ${workspace.path}`)
+    }
+    let moved: Promise<string>
+    try {
+      moved = agent.runMaintenance(async (signal) => {
+        await this.ctx.workspaceRegistry.moveSession(sessionId, workspaceId)
+        try {
+          return await workingDirectory.set(agent, workspace.path, signal)
+        } catch (error: unknown) {
+          // A failed directory change returns the grouping it already wrote, so a refusal leaves no durable move.
+          try {
+            await this.ctx.workspaceRegistry.undoMoveSession(sessionId)
+          } catch (undo: unknown) {
+            // The directory failure is the reported outcome; the grouping left behind is logged rather than hidden.
+            this.ctx.logger.warn(`session "${sessionId}" stayed grouped after its working directory change failed: ${String(undo)}`)
+          }
+          throw error
+        }
+      })
+    } catch (error: unknown) {
+      // Turn-driving or another maintenance task owns the Agent.
+      throw refuse('running', `session "${sessionId}" is busy: ${String(error)}`, error)
+    }
+    try {
+      return { workspaceId, cwd: await moved }
+    } catch (error: unknown) {
+      if (error instanceof WorkspaceActiveSessionError) throw refuse('running', error.message, error)
+      if (error instanceof WorkingDirectoryError && error.code === 'WORKING_DIRECTORY_NOT_FOUND') {
+        throw refuse('missing-directory', error.message, error)
+      }
+      throw new RemoteError(
+        'gateway/internal',
+        `failed to move session "${sessionId}" to workspace "${workspaceId}": ${String(error)}`,
+        {},
+        { cause: error },
+      )
+    }
+  }
+
+  /**
    * Create a new ordinary Session from an exact event prefix. An explicit
    * `atSeq` is the inclusive cut; an omitted value selects the latest
    * completed-turn prefix. An open cut receives synthetic fork closers.
@@ -273,6 +339,8 @@ export class SessionCommandController {
         {},
       )
     }
+    // A moved source's Workspace validates its recorded directory, so the child starts there too.
+    const sourceCwd = this.ctx.workspaceRegistry.relocatedPath(source.header.id) ?? source.header.cwd
     const childId = brandString<SessionId>(`session-${randomUUID()}`)
     const composition = await this.agents.composeAgent(this.agents.presetForObservation(source))
     try {
@@ -283,7 +351,7 @@ export class SessionCommandController {
         parentSource: { sessionId: request.sessionId, endSeq },
         inheritedEventCount: SessionLogOffset(boundary + 1),
         meta: {
-          ...(source.header.cwd === undefined ? {} : { cwd: source.header.cwd }),
+          ...(sourceCwd === undefined ? {} : { cwd: sourceCwd }),
           isSeeded: true,
           ...(composition.agentPreset === undefined
             ? {}

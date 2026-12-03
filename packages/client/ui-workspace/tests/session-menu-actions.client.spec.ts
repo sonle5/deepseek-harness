@@ -3,7 +3,8 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/registry.ts'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { registerSessionMenus } from '../src/client/session-actions/context-menus.tsx'
 import { en, zh } from '../src/client/locales.ts'
@@ -32,7 +33,8 @@ function bench(extra: { copyThreadLink?: (sessionId: SessionId) => Promise<void>
   }
   ctx.provide('remoteAccess', { source: (_kind: string, _id: string, action: string) => access(action) } as never)
   const actions = { pinSession: vi.fn(), unpinSession: vi.fn(), archiveSession: vi.fn(), unarchiveSession: vi.fn(),
-    forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}), markSession: vi.fn(), ...extra }
+    forkSession: vi.fn(), requestSessionRename: vi.fn(), copySessionId: vi.fn(async () => {}), markSession: vi.fn(),
+    moveSession: vi.fn(), ...extra }
   const fiber = ctx.plugin({ apply: (plugin: Context) => { registerSessionMenus(plugin, actions) } })
   const target = { kind: 'session' as const, value: { sessionId: brandString<SessionId>('background'), displayTitle: 'Background' } }
   const open = () => registry.resolve(target)
@@ -152,3 +154,54 @@ it('offers Copy link after Copy Session ID only when Desktop supplies thread lin
   expect(localized.source.getSnapshot().find(item => item.id === 'session.link/copy')?.label).toBe('复制链接')
   localized.dispose()
 })
+
+function workspace(id: string, title: string, sessionIds: readonly string[]): WorkspaceView {
+  return {
+    workspaceId: brandString<WorkspaceId>(id), path: `/${title}`, title,
+    sessionIds: sessionIds.map(sessionId => brandString<SessionId>(sessionId)), createdAt: '', updatedAt: '',
+  }
+}
+
+it('lists the other Workspaces as move targets and explains why a running Session cannot move', async () => {
+  const b = bench()
+  await b.fiber.await()
+  const move = () => {
+    const menu = b.open()
+    const item = menu.source.getSnapshot().find(view => view.id === 'session.move/move')
+    menu.dispose()
+    return item
+  }
+  // The only Workspace already holds the Session: nowhere to move.
+  b.list.set({ ...b.list.getSnapshot(), items: [workspace('home', 'Home', ['background'])] })
+  expect(move()).toBeUndefined()
+
+  b.list.set({ ...b.list.getSnapshot(), items: [
+    workspace('home', 'Home', ['background']), workspace('docs', 'Docs', []), workspace('site', 'Site', ['other']),
+  ] })
+  const menu = b.open()
+  const ids = menu.source.getSnapshot().map(item => item.id)
+  expect(ids.indexOf('session.move/move')).toBe(ids.indexOf('session.fork/fork') + 1)
+  expect(move()).toMatchObject({ label: 'Move to project', icon: { key: 'workspace.move' } })
+  expect(move()?.children?.map(child => [child.id, child.label]))
+    .toEqual([['session.move/move/docs', 'Docs'], ['session.move/move/site', 'Site']])
+  // The parent row opens the submenu; only a target runs the move.
+  menu.select('session.move/move')
+  expect(b.actions.moveSession).not.toHaveBeenCalled()
+  menu.select('session.move/move/site')
+  expect(b.actions.moveSession).toHaveBeenCalledExactlyOnceWith('background', 'site')
+
+  b.status.table.set(new Map([[b.target.value.sessionId, {
+    running: true, pendingInteraction: undefined, completionUnread: false, completionFailed: false,
+  }]]))
+  expect(move()).toMatchObject({ label: 'Move to project (stop the session first)', disabled: true })
+  expect(move()?.children).toBeUndefined()
+  b.open().select('session.move/move')
+  expect(b.actions.moveSession).toHaveBeenCalledOnce()
+
+  b.access('session/moveToWorkspace').set(false)
+  expect(move()).toBeUndefined()
+  b.access('session/moveToWorkspace').set(true)
+  b.list.set({ ...b.list.getSnapshot(), archivedSessionIds: [b.target.value.sessionId] })
+  expect(move()).toBeUndefined()
+})
+

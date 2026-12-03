@@ -5,6 +5,8 @@
  * rating opens the Session's dialog, clicking the recorded rating retracts it,
  * the Session's feedback is read on first interaction rather than on mount, and
  * a rejected retraction surfaces inline without losing the authoritative state.
+ * A failed load belongs to the row whose own read failed: that row names the
+ * reason it published and offers Retry, while every other row stays silent.
  */
 import { useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -43,17 +45,26 @@ function mount(options: {
   /** The controller's committed item when it differs from the rendered view (a cold row). */
   committed?: MessageFeedbackItem
   ensureResult?: MessageFeedbackActionResult
+  /** Successive load results; a later read keeps the last one. */
+  ensureResults?: MessageFeedbackActionResult[]
   retractResult?: MessageFeedbackActionResult
   status?: MessageFeedbackView['status']
+  /** The published view reason a failed load settles with. */
+  loadError?: string
   /** The Session access answer for recording message feedback; allowed when omitted. */
   allowed?: boolean
 } = {}) {
   const view: MessageFeedbackView = {
     status: options.status ?? 'ready',
     items: new Map(options.current === undefined ? [] : [[MSG, options.current]]),
-    error: null,
+    error: options.loadError ?? null,
   }
-  const ensure = vi.fn(() => Promise.resolve<MessageFeedbackActionResult>(options.ensureResult ?? { ok: true }))
+  const results = options.ensureResults === undefined ? null : [...options.ensureResults]
+  const ensure = vi.fn(() => Promise.resolve<MessageFeedbackActionResult>(
+    results === null
+      ? options.ensureResult ?? { ok: true }
+      : results.length > 1 ? results.shift()! : results[0]!,
+  ))
   const retract = vi.fn((_id: MessageId, _rating: MessageFeedbackRating) =>
     Promise.resolve<MessageFeedbackActionResult>(options.retractResult ?? { ok: true }))
   const openDialog = vi.fn((_id: MessageId, _rating: MessageFeedbackRating) => {})
@@ -157,11 +168,14 @@ describe('MessageFeedbackActions', () => {
   })
 
   it('opens the dialog for a Dislike when the seeding read fails, leaving the put to decide', async () => {
-    const ui = mount({ ensureResult: { ok: false, error: { code: 'session-not-found', message: 'gone' } } })
+    const ui = mount({
+      ensureResults: [failedLoad(failedView('this session is no longer persisted'))],
+    })
 
     fireEvent.click(ui.getByLabelText(zh['action.dislike']))
 
     await waitFor(() => { expect(ui.openDialog).toHaveBeenCalledWith(MSG, 'negative') })
+    expect(ui.getByRole('button', { name: zh['error.retry'] })).toBeTruthy()
     expect(ui.retract).not.toHaveBeenCalled()
   })
 
@@ -315,22 +329,109 @@ describe('MessageFeedbackActions', () => {
     expect(errors).toEqual([])
   })
 
-  it('surfaces a failed list load next to the controls', () => {
-    const ui = mount({ status: 'error' })
+  it('paints nothing for a failed Session load no one in this row asked for', () => {
+    const ui = mount({ status: 'error', loadError: 'socket closed' })
 
-    expect(ui.getByText(zh['error.load'])).toBeTruthy()
+    expect(ui.queryByText(zh['error.load'])).toBeNull()
+    expect(ui.queryByText(zh['error.loadReason'].replace('{reason}', 'socket closed'))).toBeNull()
+    expect(ui.queryByRole('button', { name: zh['error.retry'] })).toBeNull()
+  })
+
+  it('surfaces a failed load this row triggered, with the reason it published', async () => {
+    const ui = mount({ ensureResults: [failedLoad(failedView('socket closed'))] })
+
+    fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
+
+    await waitFor(() => {
+      expect(ui.getByText(zh['error.loadReason'].replace('{reason}', 'socket closed'))).toBeTruthy()
+    })
+  })
+
+  it('falls back to the plain load copy when the failed load published no reason', async () => {
+    const ui = mount({ ensureResults: [failedLoad(failedView(''))] })
+
+    fireEvent.focus(ui.getByLabelText(zh['action.dislike']))
+
+    await waitFor(() => { expect(ui.getByText(zh['error.load'])).toBeTruthy() })
+  })
+
+  it('retries the failed load from the notice and clears it once the read succeeds', async () => {
+    const ui = mount({
+      ensureResults: [failedLoad(failedView('socket closed')), { ok: true }],
+    })
+    fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
+    await waitFor(() => { expect(ui.getByRole('button', { name: zh['error.retry'] })).toBeTruthy() })
+
+    fireEvent.click(ui.getByRole('button', { name: zh['error.retry'] }))
+
+    await waitFor(() => { expect(ui.queryByText(zh['error.loadReason'].replace('{reason}', 'socket closed'))).toBeNull() })
+    expect(ui.ensure).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the notice when the retried load fails again', async () => {
+    const ui = mount({
+      ensureResults: [failedLoad(failedView('socket closed')), failedLoad(failedView('offline'))],
+    })
+    fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
+    await waitFor(() => { expect(ui.getByRole('button', { name: zh['error.retry'] })).toBeTruthy() })
+
+    fireEvent.click(ui.getByRole('button', { name: zh['error.retry'] }))
+
+    await waitFor(() => {
+      expect(ui.getByText(zh['error.loadReason'].replace('{reason}', 'offline'))).toBeTruthy()
+    })
+  })
+
+  it('keeps the notice when the retry settles after the row unmounts', async () => {
+    let releaseRetry = (): void => {}
+    const retryGate = new Promise<MessageFeedbackActionResult>((resolve) => {
+      releaseRetry = () => { resolve(failedLoad(failedView('offline'))) }
+    })
+    const ensure = vi.fn()
+      .mockResolvedValueOnce(failedLoad(failedView('socket closed')))
+      .mockReturnValueOnce(retryGate)
+    const view: MessageFeedbackView = { status: 'error', items: new Map(), error: 'socket closed' }
+    const useFeedback = (<T,>(select: (v: MessageFeedbackView) => T): T =>
+      useSyncExternalStore(() => () => {}, () => select(view))) as never
+    const props = {
+      messageId: MSG, ensure, current: () => undefined, retract: vi.fn(), openDialog: vi.fn(), useFeedback, t,
+    } as unknown as Parameters<typeof MessageFeedbackActions>[0]
+    const ui = render(<MessageFeedbackActions {...props} useAccess={() => true} />)
+    const errors: unknown[] = []
+    const onError = (event: ErrorEvent): void => { errors.push(event.error) }
+    window.addEventListener('error', onError)
+
+    fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
+    await waitFor(() => { expect(ui.getByRole('button', { name: zh['error.retry'] })).toBeTruthy() })
+    fireEvent.click(ui.getByRole('button', { name: zh['error.retry'] }))
+    ui.unmount()
+    releaseRetry()
+    await retryGate
+
+    window.removeEventListener('error', onError)
+    expect(errors).toEqual([])
   })
 
   it('prefers the action failure over the load notice', async () => {
     const ui = mount({
-      status: 'error',
       current: item({ rating: 'positive' }),
+      ensureResults: [failedLoad(failedView('socket closed'))],
       retractResult: { ok: false, error: { code: 'target-not-found', message: 'gone' } },
     })
-
     fireEvent.click(ui.getByLabelText(zh['action.likeActive']))
 
     await waitFor(() => { expect(ui.getByText(zh['error.generic'])).toBeTruthy() })
-    expect(ui.queryByText(zh['error.load'])).toBeNull()
+    expect(ui.queryByText(zh['error.loadReason'].replace('{reason}', 'socket closed'))).toBeNull()
+    expect(ui.queryByRole('button', { name: zh['error.retry'] })).toBeNull()
   })
 })
+
+/** A rejected load result carrying the view the controller published. */
+function failedView(error: string): MessageFeedbackView {
+  return { status: 'error', items: new Map(), error }
+}
+
+/** The rejected load branch for one published reason. */
+function failedLoad(view: MessageFeedbackView): MessageFeedbackActionResult {
+  return { ok: false, error: { code: 'gateway/internal', message: view.error ?? '' }, view }
+}

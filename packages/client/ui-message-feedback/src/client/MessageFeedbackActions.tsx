@@ -9,10 +9,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  IconDislikeFillRegular, IconDislikeOutlineRegular, IconLikeFillRegular, IconLikeOutlineRegular, Tooltip,
+  IconDislikeFillRegular, IconDislikeOutlineRegular, IconLikeFillRegular, IconLikeOutlineRegular,
+  Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { MessageFeedbackRating } from '@deepseek-ai/dsh-message-feedback/types'
-import type { MessageFeedbackActionFailure } from './controller.ts'
+import type { MessageFeedbackActionFailure, MessageFeedbackActionResult } from './controller.ts'
 import type { MessageFeedbackActionProps } from './slots.ts'
 import css from './MessageFeedbackActions.module.css'
 
@@ -31,36 +32,56 @@ function FeedbackRatingButtons({
   messageId, ensure, current, retract, openDialog, useFeedback, t,
 }: MessageFeedbackActionProps) {
   const item = useFeedback(view => view.items.get(messageId))
-  const loadFailed = useFeedback(view => view.status === 'error')
   const rating = item?.rating
   const [pending, setPending] = useState(false)
-  // A rating or load failure surfaces beside the rating buttons.
-  const [failure, setFailure] = useState<string | null>(null)
-  // The controls mount for every settled message in the transcript, so the
-  // Session's feedback is read once on first hover/focus rather than on mount.
-  const seeded = useRef(false)
-  const seed = useCallback(() => {
-    if (seeded.current) return
-    seeded.current = true
-    void ensure()
-  }, [ensure])
-
+  // A rating or load failure surfaces beside the rating buttons. The load
+  // state is per Session, so a load failure belongs to this row only while
+  // its own read failed; the other rows render nothing for it.
+  const [failure, setFailure] = useState<MessageFeedbackActionFailure | null>(null)
+  // The reason this row's own failed load published, while it is unread.
+  const [loadFailure, setLoadFailure] = useState<string | null>(null)
+  // The row's first read, shared through the Session's collapsing loader, so
+  // hover, focus, and click all wait on the same one.
+  const seeding = useRef<Promise<MessageFeedbackActionResult> | null>(null)
   const alive = useRef(true)
   useEffect(() => () => { alive.current = false }, [])
 
-  const errorCopy = useCallback((result: MessageFeedbackActionFailure) => {
-    return result.error.code === 'version-conflict' ? t('error.conflict') : t('error.generic')
-  }, [t])
+  // The controls mount for every settled message in the transcript, so the
+  // Session's feedback is read once on first hover/focus rather than on mount.
+  const read = useCallback((): Promise<MessageFeedbackActionResult> => {
+    seeding.current ??= ensure()
+    return seeding.current
+  }, [ensure])
+
+  // The decision waits for the read, so a click on a cold row still sees the
+  // stored judgment; a failed read is reported on the row that asked for it.
+  const settle = useCallback((next?: () => void) => {
+    void read().then((loaded) => {
+      if (!alive.current) return
+      if (!loaded.ok) setLoadFailure(loaded.view?.error ?? null)
+      next?.()
+    })
+  }, [read])
+
+  const seed = useCallback(() => { settle() }, [settle])
+
+  const retry = useCallback(() => {
+    seeding.current = null
+    setLoadFailure(null)
+    void ensure().then((loaded) => {
+      if (!alive.current) return
+      if (!loaded.ok) setLoadFailure(loaded.view?.error ?? null)
+    })
+  }, [ensure])
 
   // A recorded rating retracts on click; either unrecorded rating opens the
-  // dialog and records only after submission. The decision waits for the
-  // seeding read, so a click on a cold row still sees the stored judgment.
+  // dialog and records only after submission.
   const choose = useCallback((nextRating: MessageFeedbackRating) => {
     setPending(true)
     setFailure(null)
-    void ensure().then((loaded) => {
-      if (!alive.current) return
-      if (!loaded.ok || current(messageId)?.rating !== nextRating) {
+    setLoadFailure(null)
+    settle(() => {
+      if (current(messageId)?.rating !== nextRating) {
         setPending(false)
         openDialog(messageId, nextRating)
         return
@@ -68,10 +89,10 @@ function FeedbackRatingButtons({
       void retract(messageId, nextRating).then((result) => {
         if (!alive.current) return
         setPending(false)
-        if (!result.ok) setFailure(errorCopy(result))
+        if (!result.ok) setFailure(result)
       })
     })
-  }, [current, ensure, errorCopy, messageId, openDialog, retract])
+  }, [current, messageId, openDialog, retract, settle])
 
   const onLike = useCallback(() => { choose('positive') }, [choose])
   const onDislike = useCallback(() => { choose('negative') }, [choose])
@@ -111,10 +132,34 @@ function FeedbackRatingButtons({
           {rating === 'negative' ? <IconDislikeFillRegular /> : <IconDislikeOutlineRegular />}
         </button>
       </Tooltip>
-      {failure === null && loadFailed && (
-        <span className={css.failure} role="status">{t('error.load')}</span>
+      {failure !== null && (
+        <span className={css.failure} role="status">
+          {failure.error.code === 'version-conflict' ? t('error.conflict') : t('error.generic')}
+        </span>
       )}
-      {failure !== null && <span className={css.failure} role="status">{failure}</span>}
+      {failure === null && loadFailure !== null && <LoadFailure reason={loadFailure} onRetry={retry} t={t} />}
+    </>
+  )
+}
+
+/**
+ * The notice for a load this row triggered, naming the reason that load
+ * published and the recovery the person can take.
+ * @param props - the published reason (empty when the failed load carried
+ * none), the retry verb, and the locale seat.
+ * @returns the notice beside the rating buttons.
+ */
+function LoadFailure({ reason, onRetry, t }: {
+  reason: string
+  onRetry: () => void
+  t: MessageFeedbackActionProps['t']
+}) {
+  return (
+    <>
+      <span className={css.failure} role="status">
+        {reason === '' ? t('error.load') : t('error.loadReason', { reason })}
+      </span>
+      <button type="button" className={css.retry} onClick={onRetry}>{t('error.retry')}</button>
     </>
   )
 }

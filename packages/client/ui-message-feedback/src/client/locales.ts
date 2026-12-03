@@ -20,6 +20,8 @@ export const zh = {
   'toast.recorded': '感谢你的反馈',
   'error.conflict': '这条反馈已在别处改动，已显示最新状态',
   'error.load': '反馈状态加载失败',
+  'error.loadReason': '反馈状态加载失败：{reason}',
+  'error.retry': '重试',
   'error.generic': '反馈保存失败',
   'error.noteTooLarge': '描述太长，请缩短后再提交',
 } satisfies Record<string, string>
@@ -54,6 +56,8 @@ export const en = {
   'toast.recorded': 'Thanks for your feedback',
   'error.conflict': 'This feedback changed elsewhere; the latest state is shown',
   'error.load': 'Could not load feedback',
+  'error.loadReason': 'Could not load feedback: {reason}',
+  'error.retry': 'Retry',
   'error.generic': 'Could not save feedback',
   'error.noteTooLarge': 'The description is too long; shorten it and submit again',
 } satisfies Record<MessageFeedbackKey, string>
@@ -78,6 +82,8 @@ export const ja = {
   'toast.recorded': 'フィードバックありがとうございます',
   'error.conflict': 'このフィードバックは別の場所で変更されました。最新の状態を表示しています',
   'error.load': 'フィードバックを読み込めませんでした',
+  'error.loadReason': 'フィードバックを読み込めませんでした：{reason}',
+  'error.retry': '再試行',
   'error.generic': 'フィードバックを保存できませんでした',
   'error.noteTooLarge': '説明が長すぎます。短くして再送信してください',
 } satisfies Record<keyof typeof en, string>
@@ -102,6 +108,8 @@ export const es = {
   'toast.recorded': 'Gracias por tus comentarios',
   'error.conflict': 'Esta retroalimentación cambió en otros lugares; se muestra el último estado',
   'error.load': 'No se pudieron cargar los comentarios',
+  'error.loadReason': 'No se pudieron cargar los comentarios: {reason}',
+  'error.retry': 'Reintentar',
   'error.generic': 'No se pudieron guardar los comentarios',
   'error.noteTooLarge': 'La descripción es demasiado larga; acortarlo y enviarlo de nuevo',
 } satisfies Record<keyof typeof en, string>
@@ -126,6 +134,8 @@ export const fr = {
   'toast.recorded': 'Merci pour vos commentaires',
   'error.conflict': 'Cette rétroaction a changé ailleurs ; le dernier état est affiché',
   'error.load': 'Impossible de charger les commentaires',
+  'error.loadReason': 'Impossible de charger les commentaires : {reason}',
+  'error.retry': 'Réessayer',
   'error.generic': "Impossible d'enregistrer les commentaires",
   'error.noteTooLarge': 'La description est trop longue ; raccourcissez-le et soumettez-le à nouveau',
 } satisfies Record<keyof typeof en, string>
@@ -150,6 +160,8 @@ export const de = {
   'toast.recorded': 'Vielen Dank für Ihr Feedback',
   'error.conflict': 'Dieses Feedback hat sich an anderer Stelle geändert; der aktuelle Stand wird angezeigt',
   'error.load': 'Feedback konnte nicht geladen werden',
+  'error.loadReason': 'Feedback konnte nicht geladen werden: {reason}',
+  'error.retry': 'Erneut versuchen',
   'error.generic': 'Das Feedback konnte nicht gespeichert werden',
   'error.noteTooLarge': 'Die Beschreibung ist zu lang; kürzen Sie es und reichen Sie es erneut ein',
 } satisfies Record<keyof typeof en, string>
@@ -174,6 +186,8 @@ export const ru = {
   'toast.recorded': 'Спасибо за ваш отзыв',
   'error.conflict': 'Этот отзыв изменился в другом месте; отображается последнее состояние',
   'error.load': 'Не удалось загрузить отзыв.',
+  'error.loadReason': 'Не удалось загрузить отзыв: {reason}',
+  'error.retry': 'Повторить',
   'error.generic': 'Не удалось сохранить отзыв',
   'error.noteTooLarge': 'Описание слишком длинное; сократите его и отправьте снова',
 } satisfies Record<keyof typeof en, string>
@@ -198,6 +212,8 @@ export const pt = {
   'toast.recorded': 'Obrigado pelo seu feedback',
   'error.conflict': 'Este feedback mudou em outro lugar; o estado mais recente é mostrado',
   'error.load': 'Não foi possível carregar o feedback',
+  'error.loadReason': 'Não foi possível carregar o feedback: {reason}',
+  'error.retry': 'Tentar novamente',
   'error.generic': 'Não foi possível salvar o feedback',
   'error.noteTooLarge': 'A descrição é muito longa; encurte-o e envie novamente',
 } satisfies Record<keyof typeof en, string>

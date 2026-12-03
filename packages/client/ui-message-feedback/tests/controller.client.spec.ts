@@ -201,8 +201,11 @@ describe('MessageFeedbackController', () => {
     }))
     const controller = new MessageFeedbackController(mock.remote.messageFeedback, SESSION)
 
-    expect(await controller.ensure()).toMatchObject({ ok: false, error: { code: 'session-not-found' } })
-    expect(controller.getSnapshot()).toMatchObject({
+    const result = await controller.ensure()
+    expect(result).toMatchObject({ ok: false, error: { code: 'session-not-found' } })
+    // The rejected load carries the view it published, so the control whose
+    // read failed can render the reason instead of the caller inferring it.
+    expect(result.ok ? null : result.view).toMatchObject({
       status: 'error',
       error: 'this session is no longer persisted',
     })
@@ -476,9 +479,11 @@ describe('MessageFeedbackController', () => {
     })
     const controller = new MessageFeedbackController(mock.remote.messageFeedback, SESSION)
 
-    expect(await controller.ensure()).toEqual({
+    const result = await controller.ensure()
+    expect(result).toMatchObject({
       ok: false,
       error: { code: 'gateway/internal', message: 'socket closed' },
+      view: { status: 'error', error: 'socket closed' },
     })
     expect(controller.getSnapshot()).toMatchObject({ status: 'error', error: 'socket closed' })
   })

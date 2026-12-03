@@ -41,10 +41,14 @@
 }
 
 .failure {
+  min-width: 0;
+  overflow: hidden;
   padding-left: 4px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 13px;
   line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Recovery sits in the notice itself, so the failed state names an action. */
@@ -63,6 +67,11 @@
   .retry:hover {
     color: var(--dsw-alias-label-primary);
   }
+}
+
+.retry:disabled {
+  cursor: default;
+  opacity: 0.4;
 }
 
 .retry:focus-visible {

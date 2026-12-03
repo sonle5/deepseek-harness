@@ -7,10 +7,12 @@
  * a rejected retraction surfaces inline without losing the authoritative state.
  * A failed load belongs to the row whose own read failed: that row names the
  * reason it published and offers Retry, while every other row stays silent.
+ * The notice lives until the Session loads again: Retry keeps it, pending,
+ * until its read settles, and a later successful shared load retires it.
  */
 import { useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { MessageId } from '@deepseek-ai/dsh-api-remotes/client'
@@ -59,6 +61,9 @@ function mount(options: {
     items: new Map(options.current === undefined ? [] : [[MSG, options.current]]),
     error: options.loadError ?? null,
   }
+  // `publish` is how the Session's controller publishes a later view.
+  let rerender = () => {}
+  const publish = (next: Partial<MessageFeedbackView>) => { Object.assign(view, next); rerender() }
   const results = options.ensureResults === undefined ? null : [...options.ensureResults]
   const ensure = vi.fn(() => Promise.resolve<MessageFeedbackActionResult>(
     results === null
@@ -69,12 +74,18 @@ function mount(options: {
     Promise.resolve<MessageFeedbackActionResult>(options.retractResult ?? { ok: true }))
   const openDialog = vi.fn((_id: MessageId, _rating: MessageFeedbackRating) => {})
   const current = vi.fn((_id: MessageId) => options.committed ?? options.current)
+  const listeners = new Set<() => void>()
   const useFeedback = (<T,>(select: (v: MessageFeedbackView) => T): T =>
-    useSyncExternalStore(() => () => {}, () => select(view))) as never
+    useSyncExternalStore(
+      (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } },
+      () => select(view),
+    )) as never
   const useAccess = vi.fn((_action: string) => options.allowed ?? true)
   const props = { messageId: MSG, ensure, current, retract, openDialog, useFeedback, t } as unknown as
     Parameters<typeof MessageFeedbackActions>[0]
-  return { ...render(<MessageFeedbackActions {...props} useAccess={useAccess} />), ensure, retract, openDialog, useAccess }
+  const ui = render(<MessageFeedbackActions {...props} useAccess={useAccess} />)
+  rerender = () => { for (const listener of listeners) listener() }
+  return { ...ui, ensure, retract, openDialog, useAccess, publish }
 }
 
 describe('MessageFeedbackActions', () => {
@@ -169,6 +180,8 @@ describe('MessageFeedbackActions', () => {
 
   it('opens the dialog for a Dislike when the seeding read fails, leaving the put to decide', async () => {
     const ui = mount({
+      status: 'error',
+      loadError: 'this session is no longer persisted',
       ensureResults: [failedLoad(failedView('this session is no longer persisted'))],
     })
 
@@ -338,7 +351,7 @@ describe('MessageFeedbackActions', () => {
   })
 
   it('surfaces a failed load this row triggered, with the reason it published', async () => {
-    const ui = mount({ ensureResults: [failedLoad(failedView('socket closed'))] })
+    const ui = mount({ status: 'error', ensureResults: [failedLoad(failedView('socket closed'))] })
 
     fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
 
@@ -348,28 +361,39 @@ describe('MessageFeedbackActions', () => {
   })
 
   it('falls back to the plain load copy when the failed load published no reason', async () => {
-    const ui = mount({ ensureResults: [failedLoad(failedView(''))] })
+    const ui = mount({ status: 'error', ensureResults: [failedLoad(failedView(''))] })
 
     fireEvent.focus(ui.getByLabelText(zh['action.dislike']))
 
     await waitFor(() => { expect(ui.getByText(zh['error.load'])).toBeTruthy() })
   })
 
-  it('retries the failed load from the notice and clears it once the read succeeds', async () => {
-    const ui = mount({
-      ensureResults: [failedLoad(failedView('socket closed')), { ok: true }],
-    })
+  it('keeps the notice and shows the retry pending until the read settles, then clears it', async () => {
+    let releaseRetry = (): void => {}
+    const retryGate = new Promise<MessageFeedbackActionResult>((resolve) => { releaseRetry = () => { resolve({ ok: true }) } })
+    const ui = mount({ status: 'error' })
+    const ensure = vi.mocked(ui.ensure)
+    ensure.mockResolvedValueOnce(failedLoad(failedView('socket closed'))).mockReturnValueOnce(retryGate)
+    const reason = zh['error.loadReason'].replace('{reason}', 'socket closed')
     fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
-    await waitFor(() => { expect(ui.getByRole('button', { name: zh['error.retry'] })).toBeTruthy() })
+    await waitFor(() => { expect(ui.getByText(reason)).toBeTruthy() })
 
     fireEvent.click(ui.getByRole('button', { name: zh['error.retry'] }))
 
-    await waitFor(() => { expect(ui.queryByText(zh['error.loadReason'].replace('{reason}', 'socket closed'))).toBeNull() })
+    // Still failed and still readable while the read runs, with the control
+    // that started it kept mounted (focused) and disabled.
+    const pending = ui.getByRole('button', { name: zh['error.retrying'] })
+    expect(pending.hasAttribute('disabled')).toBe(true)
+    expect(ui.getByText(reason)).toBeTruthy()
+
+    releaseRetry()
+    await waitFor(() => { expect(ui.queryByText(reason)).toBeNull() })
     expect(ui.ensure).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the notice when the retried load fails again', async () => {
     const ui = mount({
+      status: 'error',
       ensureResults: [failedLoad(failedView('socket closed')), failedLoad(failedView('offline'))],
     })
     fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
@@ -380,6 +404,38 @@ describe('MessageFeedbackActions', () => {
     await waitFor(() => {
       expect(ui.getByText(zh['error.loadReason'].replace('{reason}', 'offline'))).toBeTruthy()
     })
+    expect(ui.getByRole('button', { name: zh['error.retry'] }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('retires the notice when a later shared load succeeds', async () => {
+    // Another row's retry, a reconnect resync, or the dialog's rate seed
+    // publishes a ready view; this row must stop painting its old failure.
+    const ui = mount({ status: 'error', ensureResults: [failedLoad(failedView('socket closed'))] })
+    fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
+    await waitFor(() => { expect(ui.getByRole('button', { name: zh['error.retry'] })).toBeTruthy() })
+
+    act(() => {
+      ui.publish({ status: 'ready', items: new Map([[MSG, item({ rating: 'positive' })]]), error: null })
+    })
+
+    expect(ui.queryByText(zh['error.loadReason'].replace('{reason}', 'socket closed'))).toBeNull()
+    expect(ui.queryByRole('button', { name: zh['error.retry'] })).toBeNull()
+    expect(ui.getByLabelText(zh['action.likeActive']).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('bounds a long published reason to one short line', async () => {
+    const long = `socket closed ${'x'.repeat(400)}\nsecond line`
+    const ui = mount({ status: 'error', ensureResults: [failedLoad(failedView(long))] })
+    fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
+
+    const reason = await waitFor(() => {
+      const node = ui.getByRole('status')
+      expect(node.textContent).toContain('…')
+      return node.textContent ?? ''
+    })
+    expect(reason.length).toBeLessThan(160)
+    expect(reason).not.toContain('\n')
+    expect(reason.endsWith('…')).toBe(true)
   })
 
   it('keeps the notice when the retry settles after the row unmounts', async () => {
@@ -415,6 +471,7 @@ describe('MessageFeedbackActions', () => {
   it('prefers the action failure over the load notice', async () => {
     const ui = mount({
       current: item({ rating: 'positive' }),
+      status: 'error',
       ensureResults: [failedLoad(failedView('socket closed'))],
       retractResult: { ok: false, error: { code: 'target-not-found', message: 'gone' } },
     })

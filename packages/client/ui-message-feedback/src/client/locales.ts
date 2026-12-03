@@ -22,6 +22,7 @@ export const zh = {
   'error.load': '反馈状态加载失败',
   'error.loadReason': '反馈状态加载失败：{reason}',
   'error.retry': '重试',
+  'error.retrying': '正在重试',
   'error.generic': '反馈保存失败',
   'error.noteTooLarge': '描述太长，请缩短后再提交',
 } satisfies Record<string, string>
@@ -58,6 +59,7 @@ export const en = {
   'error.load': 'Could not load feedback',
   'error.loadReason': 'Could not load feedback: {reason}',
   'error.retry': 'Retry',
+  'error.retrying': 'Retrying…',
   'error.generic': 'Could not save feedback',
   'error.noteTooLarge': 'The description is too long; shorten it and submit again',
 } satisfies Record<MessageFeedbackKey, string>
@@ -84,6 +86,7 @@ export const ja = {
   'error.load': 'フィードバックを読み込めませんでした',
   'error.loadReason': 'フィードバックを読み込めませんでした：{reason}',
   'error.retry': '再試行',
+  'error.retrying': '再試行中…',
   'error.generic': 'フィードバックを保存できませんでした',
   'error.noteTooLarge': '説明が長すぎます。短くして再送信してください',
 } satisfies Record<keyof typeof en, string>
@@ -110,6 +113,7 @@ export const es = {
   'error.load': 'No se pudieron cargar los comentarios',
   'error.loadReason': 'No se pudieron cargar los comentarios: {reason}',
   'error.retry': 'Reintentar',
+  'error.retrying': 'Reintentando…',
   'error.generic': 'No se pudieron guardar los comentarios',
   'error.noteTooLarge': 'La descripción es demasiado larga; acortarlo y enviarlo de nuevo',
 } satisfies Record<keyof typeof en, string>
@@ -136,6 +140,7 @@ export const fr = {
   'error.load': 'Impossible de charger les commentaires',
   'error.loadReason': 'Impossible de charger les commentaires : {reason}',
   'error.retry': 'Réessayer',
+  'error.retrying': 'Nouvelle tentative…',
   'error.generic': "Impossible d'enregistrer les commentaires",
   'error.noteTooLarge': 'La description est trop longue ; raccourcissez-le et soumettez-le à nouveau',
 } satisfies Record<keyof typeof en, string>
@@ -162,6 +167,7 @@ export const de = {
   'error.load': 'Feedback konnte nicht geladen werden',
   'error.loadReason': 'Feedback konnte nicht geladen werden: {reason}',
   'error.retry': 'Erneut versuchen',
+  'error.retrying': 'Erneuter Versuch…',
   'error.generic': 'Das Feedback konnte nicht gespeichert werden',
   'error.noteTooLarge': 'Die Beschreibung ist zu lang; kürzen Sie es und reichen Sie es erneut ein',
 } satisfies Record<keyof typeof en, string>
@@ -188,6 +194,7 @@ export const ru = {
   'error.load': 'Не удалось загрузить отзыв.',
   'error.loadReason': 'Не удалось загрузить отзыв: {reason}',
   'error.retry': 'Повторить',
+  'error.retrying': 'Повторная попытка…',
   'error.generic': 'Не удалось сохранить отзыв',
   'error.noteTooLarge': 'Описание слишком длинное; сократите его и отправьте снова',
 } satisfies Record<keyof typeof en, string>
@@ -214,6 +221,7 @@ export const pt = {
   'error.load': 'Não foi possível carregar o feedback',
   'error.loadReason': 'Não foi possível carregar o feedback: {reason}',
   'error.retry': 'Tentar novamente',
+  'error.retrying': 'Tentando novamente…',
   'error.generic': 'Não foi possível salvar o feedback',
   'error.noteTooLarge': 'A descrição é muito longa; encurte-o e envie novamente',
 } satisfies Record<keyof typeof en, string>

@@ -17,6 +17,9 @@ import type { MessageFeedbackActionFailure, MessageFeedbackActionResult } from '
 import type { MessageFeedbackActionProps } from './slots.ts'
 import css from './MessageFeedbackActions.module.css'
 
+/** Longest run of the published reason rendered beside the rating buttons. */
+const MAX_REASON_LENGTH = 120
+
 /**
  * One message's feedback controls, rendered only while the current Peer may
  * record message feedback in this Session.
@@ -32,6 +35,9 @@ function FeedbackRatingButtons({
   messageId, ensure, current, retract, openDialog, useFeedback, t,
 }: MessageFeedbackActionProps) {
   const item = useFeedback(view => view.items.get(messageId))
+  // The Session's load state. A row never renders it directly; it only decides
+  // whether this row's own failure is still current.
+  const loadStatus = useFeedback(view => view.status)
   const rating = item?.rating
   const [pending, setPending] = useState(false)
   // A rating or load failure surfaces beside the rating buttons. The load
@@ -40,6 +46,8 @@ function FeedbackRatingButtons({
   const [failure, setFailure] = useState<MessageFeedbackActionFailure | null>(null)
   // The reason this row's own failed load published, while it is unread.
   const [loadFailure, setLoadFailure] = useState<string | null>(null)
+  // A retry this row started is in flight.
+  const [retrying, setRetrying] = useState(false)
   // The row's first read, shared through the Session's collapsing loader, so
   // hover, focus, and click all wait on the same one.
   const seeding = useRef<Promise<MessageFeedbackActionResult> | null>(null)
@@ -65,12 +73,15 @@ function FeedbackRatingButtons({
 
   const seed = useCallback(() => { settle() }, [settle])
 
+  // The notice stays until the retried read settles, so pressing Retry keeps
+  // the focused button mounted and shows that the read is running.
   const retry = useCallback(() => {
     seeding.current = null
-    setLoadFailure(null)
+    setRetrying(true)
     void ensure().then((loaded) => {
       if (!alive.current) return
-      if (!loaded.ok) setLoadFailure(loaded.view?.error ?? null)
+      setRetrying(false)
+      setLoadFailure(loaded.ok ? null : loaded.view?.error ?? null)
     })
   }, [ensure])
 
@@ -99,6 +110,9 @@ function FeedbackRatingButtons({
 
   const likeLabel = rating === 'positive' ? t('action.likeActive') : t('action.like')
   const dislikeLabel = rating === 'negative' ? t('action.dislikeActive') : t('action.dislike')
+  // A later shared load (another row's retry, a reconnect resync, the dialog's
+  // rate seed) publishes the Session as loaded, which retires this row's notice.
+  const showsLoadFailure = loadFailure !== null && loadStatus === 'error'
 
   return (
     <>
@@ -137,29 +151,46 @@ function FeedbackRatingButtons({
           {failure.error.code === 'version-conflict' ? t('error.conflict') : t('error.generic')}
         </span>
       )}
-      {failure === null && loadFailure !== null && <LoadFailure reason={loadFailure} onRetry={retry} t={t} />}
+      {failure === null && showsLoadFailure && (
+        <LoadFailure reason={loadFailure} retrying={retrying} onRetry={retry} t={t} />
+      )}
     </>
   )
+}
+
+/**
+ * Bound the published reason to one short line. Carrier failures carry arbitrary
+ * Host text, which must not stretch the message's action strip.
+ * @param reason - the reason the failed load published.
+ * @returns the reason cut to {@link MAX_REASON_LENGTH} characters with an ellipsis.
+ */
+function boundReason(reason: string): string {
+  const line = reason.replace(/\s+/gu, ' ').trim()
+  return line.length > MAX_REASON_LENGTH ? `${line.slice(0, MAX_REASON_LENGTH).trimEnd()}…` : line
 }
 
 /**
  * The notice for a load this row triggered, naming the reason that load
  * published and the recovery the person can take.
  * @param props - the published reason (empty when the failed load carried
- * none), the retry verb, and the locale seat.
+ * none), whether its retry is in flight, the retry verb, and the locale seat.
  * @returns the notice beside the rating buttons.
  */
-function LoadFailure({ reason, onRetry, t }: {
+function LoadFailure({ reason, retrying, onRetry, t }: {
   reason: string
+  retrying: boolean
   onRetry: () => void
   t: MessageFeedbackActionProps['t']
 }) {
+  const bounded = boundReason(reason)
   return (
     <>
       <span className={css.failure} role="status">
-        {reason === '' ? t('error.load') : t('error.loadReason', { reason })}
+        {bounded === '' ? t('error.load') : t('error.loadReason', { reason: bounded })}
       </span>
-      <button type="button" className={css.retry} onClick={onRetry}>{t('error.retry')}</button>
+      <button type="button" className={css.retry} disabled={retrying} onClick={onRetry}>
+        {retrying ? t('error.retrying') : t('error.retry')}
+      </button>
     </>
   )
 }

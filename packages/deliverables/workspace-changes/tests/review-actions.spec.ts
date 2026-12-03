@@ -400,7 +400,9 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     expect(new Set(restored.files.flatMap((file, index) => file.reverted ? [index] : [])))
       .toEqual(new Set([at('renamed.txt'), at('new.txt'), at('gone.txt')]))
     expect(await second.ctx.workspaceChanges.revert(session.id, seq, 99, undefined, signal)).toBeUndefined()
-    // A binary comparison keeps both copies, so a whole-file revert restores it and its hunks are not compared.
+    // A binary comparison keeps both snapshot sides: its file still stages, reverts and serves no hunks.
+    expect(restored.files[at('bin.dat')]).toMatchObject({ stageable: true, revertible: true })
+    expect(await second.ctx.workspaceChanges.stage(session.id, seq, at('bin.dat'), true, signal)).toEqual({ ok: true })
     expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('bin.dat'), undefined, signal)).toEqual({ ok: true })
     expect([...await readFile(join(cwd, 'bin.dat'))]).toEqual([0, 1, 2])
     expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('bin.dat'), 0, signal)).toEqual({ ok: false, reason: 'unavailable' })
@@ -449,6 +451,44 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     expect(await readFile(join(cwd, '.env'), 'utf8')).toBe('A=1\n')
     // The turn-start content comes back to the listed file, not to a copy under `captures`.
     expect(git(cwd, 'status', '--porcelain', '--untracked-files=all')).toBe(listing)
+  })
+
+  it('restores a captured binary file whose record kept both sides', async () => {
+    const cwd = await repository()
+    await writeFile(join(cwd, '.bin'), Uint8Array.of(0, 1, 2))
+    const first = await boot()
+    const session = first.ctx.sessions.create(brandString<SessionId>('captured-binary-restart'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(first.ctx, session)
+    await mutate(first.ctx, session, 1, 'write', { file_path: '.bin', content: 'binary' }, '.bin', () => writeFile(join(cwd, '.bin'), Uint8Array.of(0, 9, 9)))
+    endTurn(session, 1)
+    await settle(first.ctx, session)
+    const seq = announcedSeq(session)
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ dshHome: first.dshHome })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, 0, undefined, signal)).toEqual({ ok: true })
+    expect([...await readFile(join(cwd, '.bin'))]).toEqual([0, 1, 2])
+  })
+
+  it('serves a record written before binary comparisons kept their sides', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq, at } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+    // Older Hosts stored the refusal alone; the summary and comparison must keep serving, read-only.
+    const [directory] = await readdir(join(first.dshHome, 'state', 'workspace-changes'))
+    const file = join(first.dshHome, 'state', 'workspace-changes', directory!, 'records', `${seq}.json`)
+    const record = JSON.parse(await readFile(file, 'utf8')) as { sources: Array<Record<string, unknown>> }
+    record.sources[at('bin.dat')] = { refusal: 'binary' }
+    await writeFile(file, JSON.stringify(record))
+
+    const second = await boot({ dshHome: first.dshHome })
+    expect(await second.ctx.workspaceChanges.summary(session.id, seq)).toMatchObject({ turn: 1 })
+    const state = await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(state?.git === true && state.files[at('bin.dat')]).toMatchObject({ revertible: false })
+    expect(await second.ctx.workspaceChanges.diff(session.id, seq, at('bin.dat'), signal)).toMatchObject({ kind: 'binary' })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('bin.dat'), undefined, signal)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
   it('reports an unreadable record file as no review and settles its actions as failed', async () => {

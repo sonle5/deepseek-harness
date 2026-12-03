@@ -168,7 +168,7 @@ export function apply(ctx: Context, config: Config): void {
     }
     const remembered = known.get(seq)
     if (remembered !== undefined) return remembered
-    const review: RecordReviewer | undefined = await (await stored(sessionId, seq))?.reviewer(await gitRunner())
+    const review: RecordReviewer | undefined = await (await stored(sessionId, seq))?.reviewer(await gitRunner(), limits)
     if (review === undefined) throw new Error(`record ${seq} of Session ${sessionId} is unreadable`)
     known.set(seq, review)
     return review
@@ -214,7 +214,7 @@ export function apply(ctx: Context, config: Config): void {
         const loaded = await stored(sessionId, seq)
         if (loaded === undefined) return undefined
         // A record whose repository has since been removed reports the repository it names, which can no longer be read.
-        const reviewer = await loaded.reviewer(await gitRunner()).catch(() => undefined)
+        const reviewer = await loaded.reviewer(await gitRunner(), limits).catch(() => undefined)
         if (reviewer === undefined) {
           const { snapshot, files } = loaded.summary
           if (snapshot === undefined) return undefined

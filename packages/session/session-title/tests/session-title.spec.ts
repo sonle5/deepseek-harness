@@ -67,6 +67,10 @@ describe('session title normalization', () => {
     expect(normalizeSessionTitle(input, 200)).toBe(input)
   })
 
+  it('drops the label from the deterministic fallback', () => {
+    expect(fallbackSessionTitle('**Title: Fix the bug**', 10, 200)).toBe('Fix the bug')
+  })
+
   it('rejects non-positive and fractional public limits', () => {
     expect(() => truncateTitleUtf8('title', 0)).toThrow(/maxBytes must be a positive integer/)
     expect(() => fallbackSessionTitle('title', 1.5, 10)).toThrow(/maxWords must be a positive integer/)

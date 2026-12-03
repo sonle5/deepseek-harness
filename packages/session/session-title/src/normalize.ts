@@ -13,12 +13,10 @@ const DIRECTIONAL_CONTROL = /[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066
 /** Leading Markdown heading or blockquote marker, as in `## Title` or `> Title`. */
 const MARKDOWN_HEADING = /^(?:#{1,6}|>)[ \t]+/
 /**
- * The word a model prepends to its own title, such as `Title:` or
- * `Session title:`, case-insensitively.
+ * Words a model prepends to its own title, each with its colon, as in `Title:`
+ * or `Session title:`, matched case-insensitively.
  */
 const LABEL_WORDS = ['session title:', 'title:'] as const
-/** Emphasis wrappers a model may put around its label word, longest first. */
-const LABEL_STARS = ['**', '*', ''] as const
 /** Leading Markdown list marker without stars, as in `- Title`, `+ Title`, or `1) Title`. */
 const MARKDOWN_BULLET = /^(?:[-+]|\d+[.)])[ \t]+/
 
@@ -30,42 +28,86 @@ function assertPositiveInteger(name: string, value: number): void {
 }
 
 /**
- * Drop one label at the start of the text, including the emphasis stars that
- * wrap the label word itself, the colon, and the space after it. Emphasis that
- * wraps the label text is dropped too, so the label's own markers cannot
- * become new ones.
- * @param text - trimmed title text.
- * @returns the text after the label, or `undefined` when no label starts it or
- *   the label leaves no title.
+ * Read the run of emphasis stars at the start of `text`, up to three.
+ * @param text - the text to inspect.
+ * @returns the number of leading stars.
  */
-function dropLabel(text: string): string | undefined {
-  const lower = text.toLowerCase()
-  for (const stars of LABEL_STARS) {
-    for (const word of LABEL_WORDS) {
-      const head = stars + word
-      if (!lower.startsWith(head)) continue
-      return unwrapEmphasis(text.slice(head.length + stars.length))
-    }
-  }
-  return undefined
+function starRun(text: string): number {
+  let stars = 0
+  while (stars < 3 && text[stars] === '*') stars++
+  return stars
 }
 
 /**
- * Drop one emphasis pair that wraps all of `text`, as in `Title: **Bold**`.
- * @param text - the label text, including an emphasis pair around it.
- * @returns the text without that pair; text whose inner text starts with a
- *   star keeps the pair.
+ * Match one label word at `offset`, ignoring case.
+ * @param text - the title text.
+ * @param offset - where the label word may start.
+ * @returns the length of the matched label word, or zero when none matches.
  */
-function unwrapEmphasis(text: string): string | undefined {
-  const trimmed = text.trim()
-  if (trimmed.length === 0) return undefined
-  for (const marker of ['***', '**', '*']) {
-    if (!trimmed.startsWith(marker) || !trimmed.endsWith(marker)) continue
-    const inner = trimmed.slice(marker.length, trimmed.length - marker.length)
-    const unmarked = inner.startsWith('*') ? '' : inner.trim()
-    return unmarked.length > 0 ? unmarked : trimmed
-  }
-  return trimmed
+function labelWordAt(text: string, offset: number): number {
+  const candidate = text.slice(offset, offset + 20).toLowerCase()
+  const word = LABEL_WORDS.find(item => candidate.startsWith(item))
+  return word === undefined ? 0 : word.length
+}
+
+/**
+ * Count the stars that immediately follow the colon at `offset`.
+ * @param text - the title text.
+ * @param offset - the index just after the colon.
+ * @returns the number of consecutive stars there.
+ */
+function starsAfter(text: string, offset: number): number {
+  let stars = 0
+  while (text[offset + stars] === '*') stars++
+  return stars
+}
+
+/**
+ * Drop one label at the start of the text: the label word, the stars that
+ * close the run opened before it, and one emphasis pair around the label
+ * text. A title renders as plain text, so stars that wrap the label text are
+ * dropped only when that text also closes them.
+ * @param text - trimmed title text.
+ * @returns the text after the label, or `undefined` when no label starts the
+ *   text or the label leaves no title.
+ */
+function dropLabel(text: string): string | undefined {
+  const opening = starRun(text)
+  const word = labelWordAt(text, opening)
+  if (word === 0) return undefined
+  // Label words carry their colon, which a closing star run follows.
+  const afterColon = opening + word
+  const afterWord = text.slice(afterColon).trimStart()
+  const closedBefore = opening > 0 && starsAfter(afterWord, 0) === opening
+  const body = closedBefore ? afterWord.slice(opening) : afterWord
+  const trailing = opening > 0 && !closedBefore && starsAtEnd(body) === opening
+  const label = (trailing ? body.slice(0, body.length - opening) : body).trim()
+  if (label.length === 0) return undefined
+  const wrap = starRun(label)
+  if (wrap === 0 || starsAtEnd(label) !== wrap) return label
+  return starRunText(label, wrap)
+}
+
+/**
+ * Count the stars that end `text`.
+ * @param text - the text to inspect.
+ * @returns the number of consecutive trailing stars.
+ */
+function starsAtEnd(text: string): number {
+  let stars = 0
+  while (stars < text.length && text[text.length - 1 - stars] === '*') stars++
+  return stars
+}
+
+/**
+ * Remove the star pair of `count` stars around `text`.
+ * @param text - trimmed text whose first `count` and last `count` characters
+ *   are stars.
+ * @param count - the pair length.
+ * @returns the text inside the pair, or the text itself when that body is empty.
+ */
+function starRunText(text: string, count: number): string {
+  return text.slice(count, text.length - count).trim()
 }
 
 /**
@@ -89,10 +131,8 @@ function dropMarkup(text: string): string | undefined {
  */
 function stripMarkdownPrefix(input: string): string {
   let text = input
-  for (let dropped = dropMarkup(text); dropped !== undefined; dropped = dropMarkup(text)) {
-    const rest = dropped.trim()
-    if (rest.length === 0) return input
-    text = rest
+  for (let dropped = dropMarkup(text)?.trim(); dropped !== undefined && dropped.length > 0; dropped = dropMarkup(text)?.trim()) {
+    text = dropped
   }
   return text
 }

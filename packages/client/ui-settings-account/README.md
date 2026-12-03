@@ -15,7 +15,7 @@ Server-expired account credentials clear the displayed account details and emit 
 
 The Account settings section displays DeepSeek login state and offers browser sign-in and cancellation; the sidebar account menu provides Platform sign-out. Desktop users also receive a resumable introduction to account credit and presentation preferences.
 
-The sign-in dialog offers network troubleshooting only for `no-response` failures. HTTP, business, response-validation, storage, and account-stream failures retain the generic retry message.
+The sign-in dialog names the failed sign-in step: no response offers network troubleshooting, an HTTP error from the sign-in service asks the user to try later, a Platform business rejection says the sign-in was refused, and a local credential-store fault tells the user to restart the app because retrying alone does not help. Local and account-stream failures that carry no code, and failures from starting or cancelling an attempt, retain the generic retry message. Platform business codes are not exposed; their copy is owed by product design.
 
 ## Table of Contents
 

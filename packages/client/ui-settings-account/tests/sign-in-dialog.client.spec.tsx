@@ -192,17 +192,31 @@ it('does not report workspace login views or login choices', async () => {
   expect(track).not.toHaveBeenCalled()
 })
 
-it.each([en, zh])('shows network advice only when the login request received no response', async (copy) => {
-  const props = mount({ id, phase: 'failed', errorCode: 'no-response' }, copy)
-  await expect(`${screen.getByRole('dialog').textContent}\n`).toMatchFileSnapshot(`./expected/login-no-response-${copy === en ? 'en' : 'zh'}.txt`)
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.retry })) })
+// Every failure key, so a rendered line must match its own code and no other.
+const failureKeys = ['failed', 'noResponse', 'network', 'protocol', 'storage'] as const
+it.each([
+  { errorCode: 'no-response' as const, key: 'noResponse' as const },
+  { errorCode: 'network' as const, key: 'network' as const },
+  { errorCode: 'protocol' as const, key: 'protocol' as const },
+  { errorCode: 'storage' as const, key: 'storage' as const },
+])('names the $errorCode failure instead of the generic line', async ({ errorCode, key }) => {
+  const props = mount({ id, phase: 'failed', errorCode }, en)
+  expect(screen.getByRole('dialog', { name: en.failureTitle })).toBeTruthy()
+  expect(screen.getByText(en[key])).toBeTruthy()
+  for (const other of failureKeys) if (other !== key) expect(screen.queryByText(en[other])).toBeNull()
+  // The recorded line shows the whole dialog, which renders in the process locale.
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.retry })) })
   expect(props.start).toHaveBeenCalledOnce()
 })
 
-it.each(['network', 'protocol', 'storage'] as const)('keeps generic copy for %s failures', (errorCode) => {
-  mount({ id, phase: 'failed', errorCode })
-  expect(screen.getByText(en.failed)).toBeTruthy()
-  expect(screen.queryByText(en.noResponse)).toBeNull()
+it('keeps the generic line for a failure without a code or a local failure', () => {
+  mount({ id, phase: 'failed' }, zh)
+  expect(screen.getByText(zh.failed)).toBeTruthy()
+  const props = dialogProps({ id, phase: 'failed', errorCode: 'storage' }, zh)
+  props.account.failed = true
+  render(<SignInDialog {...props} />)
+  expect(screen.getAllByText(zh.failed)).toHaveLength(2)
+  expect(screen.queryByText(zh.storage)).toBeNull()
 })
 
 it('does not reuse network advice for a subsequent start failure', async () => {

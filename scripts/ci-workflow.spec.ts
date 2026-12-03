@@ -1084,11 +1084,58 @@ describe('CI workflow', () => {
       expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github, inputs: release })).toBe('macos-15-xlarge')
       expect(builderRoute({ target: 'node24-macos-x64', value: 'selfhosted', github, inputs: release })).toBe('macos-15-large')
     }
-    // Without the CI input the leg is a direct builder dispatch, which keeps the
-    // matrix's hosted target.
-    expect(builderRoute({
-      target: 'node24-macos-arm64', value: 'selfhosted', github: { event_name: 'workflow_dispatch', event: {} }, inputs: {},
-    })).toBe('macos-latest')
+    // A manual dispatch reaches the Mac only as a CI dispatch; a direct
+    // builder dispatch keeps the matrix's hosted target.
+    {
+      const github = { event_name: 'workflow_dispatch', event: {} }
+      const ci = { ci: true, release: false }
+      expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github, inputs: ci })).toEqual(mac)
+      for (const value of ['', 'hosted', 'true']) {
+        expect(builderRoute({ target: 'node24-macos-arm64', value, github, inputs: ci })).toBe('macos-latest')
+      }
+      expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github: { ...github, actor: 'dependabot[bot]' }, inputs: ci }))
+        .toBe('macos-latest')
+      expect(builderRoute({ target: 'node24-macos-x64', value: 'selfhosted', github, inputs: ci })).toBe('macos-latest')
+      expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github, inputs: { ci: true, release: true } }))
+        .toBe('macos-15-xlarge')
+      expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github, inputs: {} })).toBe('macos-latest')
+    }
+  })
+
+  it('runs the Python runtime carriers from a manual python-runtime suite dispatch on any ref', () => {
+    const master = loadWorkflow('.github/workflows/ci-master.yml')
+    const runtime = workflowJob(master, 'python-runtime')
+    const aggregate = loadWorkflow('.github/workflows/ci-python.yml')
+    if (typeof runtime.if !== 'string') throw new TypeError('Python runtime carrier must define its trigger condition')
+    for (const [event, ref, suite, expected] of [
+      ['push', 'refs/heads/master', '', true],
+      ['push', 'refs/heads/develop', '', true],
+      ['push', 'refs/heads/topic', '', false],
+      ['repository_dispatch', 'refs/heads/develop', '', true],
+      ['repository_dispatch', 'refs/heads/topic', '', false],
+      ['workflow_dispatch', 'refs/heads/develop', '', false],
+      ['workflow_dispatch', 'refs/heads/topic', 'python-runtime', true],
+      ['workflow_dispatch', 'refs/heads/topic', 'wine', false],
+      ['workflow_dispatch', 'refs/heads/topic', 'ssh-helper', false],
+      ['pull_request', 'refs/pull/42/merge', 'python-runtime', false],
+    ] as const) {
+      expect(runInNewContext(runtime.if, { github: { event_name: event, ref }, inputs: { suite } }, { timeout: 1000 }),
+        `${event} ${ref} suite=${suite}`).toBe(expected)
+    }
+    // The dispatch runs the same carriers and secrets as a develop push, apart
+    // from the x64 carriers the post-merge lane keeps in the pull-request job.
+    expect(runtime).toMatchObject({
+      uses: './.github/workflows/build-exe-for-python-sdk.yml',
+      with: { targets: 'node24-linux-arm64,node24-macos-arm64,node24-macos-x64', ci: true },
+      secrets: {
+        DEEPSEEK_API_KEY_EXTERNAL: '${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}',
+        DSH_E2E_API_KEY: '${{ secrets.DSH_E2E_API_KEY }}',
+      },
+    })
+    expect(workflowJob(aggregate, 'python-runtime')).toMatchObject({
+      with: { targets: 'node24-linux-x64,node24-win-x64', ci: true },
+      secrets: runtime.secrets,
+    })
   })
 
   it('gates standalone keyless blacksmith jobs and benchmark tiers on the failover variables', () => {
@@ -1261,7 +1308,7 @@ describe('CI workflow', () => {
       || !isRecord(master.on.workflow_dispatch.inputs) || !isRecord(master.on.workflow_dispatch.inputs.suite)
       || !isRecord(master.jobs)) throw new TypeError('CI master must define manual suites and jobs')
     expect(master.on.workflow_dispatch.inputs.suite.options).toEqual([
-      'larger-runner-benchmark', 'consolidated-runner-benchmark', 'ssh-helper', 'wine',
+      'larger-runner-benchmark', 'consolidated-runner-benchmark', 'python-runtime', 'ssh-helper', 'wine',
     ])
     const wine = workflowJob(master, 'windows')
     if (typeof wine.if !== 'string') throw new TypeError('Wine must define a trigger condition')
@@ -1276,6 +1323,7 @@ describe('CI workflow', () => {
       ['workflow_dispatch', 'refs/heads/topic', 'ssh-helper', false],
       ['workflow_dispatch', 'refs/heads/topic', 'larger-runner-benchmark', false],
       ['workflow_dispatch', 'refs/heads/topic', 'consolidated-runner-benchmark', false],
+      ['workflow_dispatch', 'refs/heads/topic', 'python-runtime', false],
     ] as const) {
       expect(runInNewContext(wine.if, { github: { event_name: event, ref }, inputs: { suite } }, { timeout: 1000 })).toBe(expected)
     }
@@ -1336,23 +1384,32 @@ describe('CI workflow', () => {
       expectStandbyPushes(job.if, variable)
     }
 
-    // Pin the post-merge runtime, Wine, and standby inventory.
-    const NOT_PUSH_REACHABLE = new Set([
+    // Pin the post-merge runtime, Wine, and standby inventory: every job except
+    // the manual-only suites starts on a master or develop push and on the
+    // Parity loop's loop-merged dispatch.
+    const MANUAL_ONLY = [
       "github.event_name == 'workflow_dispatch' && inputs.suite == 'larger-runner-benchmark'",
       "github.event_name == 'workflow_dispatch' && inputs.suite == 'consolidated-runner-benchmark'",
       "github.event_name == 'workflow_dispatch' && inputs.suite == 'ssh-helper'",
-    ])
-    const pushReachable = Object.entries(workflow.jobs)
+    ]
+    const jobs: Record<string, unknown> = workflow.jobs
+    const reachable = (event: 'push' | 'repository_dispatch') => Object.entries(jobs)
       .filter(([, job]) => {
         if (!isRecord(job)) return false
         if (job.if === undefined) return true // unconditional: runs on every event
         if (job.if === false) return false // `if: false` parses as a boolean
         if (typeof job.if !== 'string') return true // unrecognized shape: surface it
-        return !NOT_PUSH_REACHABLE.has(job.if.trim())
+        if (MANUAL_ONLY.includes(job.if.trim())) return false
+        return runInNewContext(job.if, {
+          github: { event_name: event, ref: 'refs/heads/develop' },
+          inputs: { suite: 'larger-runner-benchmark' },
+          vars: { DSH_CI_FAILOVER_LINUX: 'selfhosted', DSH_CI_FAILOVER_WINDOWS: 'selfhosted' },
+        }, { timeout: 1000 }) === true
       })
       .map(([name]) => name)
       .sort()
-    expect(pushReachable).toEqual(['python-runtime', 'serial-linux-selfhosted', 'serial-windows', 'windows'])
+    expect(reachable('push')).toEqual(['python-runtime', 'serial-linux-selfhosted', 'serial-windows', 'windows'])
+    expect(reachable('repository_dispatch')).toEqual(['python-runtime', 'serial-linux-selfhosted', 'serial-windows', 'windows'])
 
     // Manual benchmarks retain their bounded fan-out.
     for (const name of ['larger-runner-benchmark', 'consolidated-runner-benchmark']) {

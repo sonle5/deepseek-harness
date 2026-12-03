@@ -147,6 +147,19 @@ it('reports a system refusal once, as a blocked state that a later shown notific
   warn.mockRestore()
 })
 
+it('reports a refusal as blocked only where a settings page can remedy it', () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const f = setup('en', 'linux')
+  f.attention.notify({ kind: 'completed', sessionId: sessionA, title: 'a' })
+  native.notices[0]!.emit('failed', {}, 'no service')
+  expect(f.attention.blocked).toBe(false)
+  expect(f.blockedChanged).not.toHaveBeenCalled()
+  expect(warn).toHaveBeenCalledOnce()
+  native.notices[0]!.emit('failed', {}, 'no service')
+  expect(warn).toHaveBeenCalledOnce()
+  warn.mockRestore()
+})
+
 it('opens the notification settings page of macOS and Windows only', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   expect(await setup('en', 'darwin').attention.openSettings()).toBe(true)

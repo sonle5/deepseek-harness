@@ -63,7 +63,8 @@ export class DesktopTurnAttention {
       notification.on('failed', (_event, error) => {
         this.forget(notice.sessionId, notification)
         if (!this.blockedBySystem) console.warn('desktop notifications: the system refused a notification', error)
-        this.setBlocked(true)
+        // Only a platform with a settings page can offer a remedy; elsewhere the warning is the whole report.
+        if (this.settingsUrl() !== undefined) this.setBlocked(true)
       })
       notification.on('close', () => { this.forget(notice.sessionId, notification) })
       notification.once('click', () => {
@@ -97,7 +98,7 @@ export class DesktopTurnAttention {
    * @returns whether the platform has such a page and the system accepted the request.
    */
   async openSettings(): Promise<boolean> {
-    const url = NOTIFICATION_SETTINGS_URLS[this.options.platform]
+    const url = this.settingsUrl()
     if (url === undefined) return false
     try {
       await shell.openExternal(url)
@@ -121,6 +122,10 @@ export class DesktopTurnAttention {
     notification.removeAllListeners()
     try { notification.close() }
     catch (error) { console.warn('desktop notifications: could not close notification', error) }
+  }
+
+  private settingsUrl(): string | undefined {
+    return NOTIFICATION_SETTINGS_URLS[this.options.platform]
   }
 
   private setBlocked(blocked: boolean): void {

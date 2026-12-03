@@ -147,8 +147,18 @@ jobs:
           python-version: '3.10'
           cache-python: true
 
-      - name: Install Python build tooling
-        run: uv python install 3.10
+      # setup-uv exports only UV_PYTHON, so later `python` calls need this
+      # interpreter first on PATH; it keeps python3.10 alone out of the bin.
+      - name: Install Python 3.10
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        run: |
+          set -euo pipefail
+          uv python install 3.10 --no-bin
+          python_bin="$(dirname "$(uv python find 3.10)")"
+          [ -x "$python_bin/python" ] || { echo "::error::$python_bin/python missing"; exit 1; }
+          echo "$python_bin" >> "$GITHUB_PATH"
+          "$python_bin/python" -c 'import sys; print(sys.version)'
 
       - name: Build release-shaped SDK wheel
         run: >-
@@ -217,8 +227,8 @@ jobs:
       # setup-python rewrites AGENT_TOOLSDIRECTORY to /Users/runner/hostedtoolcache
       # on macOS and installs through an admin pkg target, neither of which a
       # self-hosted Mac allows. uv unpacks a relocatable CPython 3.10 under HOME.
-      # The tool directories keep that export private to the run, as the pnpm
-      # and node destinations above do.
+      # The tool and interpreter directories keep those exports private to the
+      # run, as the pnpm and node destinations above do.
       - name: Set up uv and Python 3.10
         uses: astral-sh/setup-uv@v10.4.1
         with:
@@ -227,8 +237,18 @@ jobs:
           tool-dir: ${{ runner.temp }}/setup-uv-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/tools
           tool-bin-dir: ${{ runner.temp }}/setup-uv-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/bin
 
+      # setup-uv exports only UV_PYTHON, so later `python` calls need this
+      # interpreter first on PATH; it keeps python3.10 alone out of the bin.
       - name: Install Python 3.10
-        run: uv python install 3.10
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        run: |
+          set -euo pipefail
+          uv python install 3.10 --no-bin
+          python_bin="$(dirname "$(uv python find 3.10)")"
+          [ -x "$python_bin/python" ] || { echo "::error::$python_bin/python missing"; exit 1; }
+          echo "$python_bin" >> "$GITHUB_PATH"
+          "$python_bin/python" -c 'import sys; print(sys.version)'
 
       # Cache pkg's target Node binary; lockfile changes roll the
       # exact key while the restore prefix can seed its replacement.

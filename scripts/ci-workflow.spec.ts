@@ -320,13 +320,22 @@ describe('CI workflow', () => {
     expect(wheel.find(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@')))
       .toMatchObject({ with: { version: '0.11.23', 'python-version': '3.10', 'cache-python': true } })
 
+    // setup-uv exports only UV_PYTHON, so the jobs must also put the managed
+    // interpreter first on PATH before any later `python` runs.
+    for (const name of ['sdk-wheel', 'build']) {
+      const install = stepsOf(name).find(step => step.name === 'Install Python 3.10')
+      expect(install).toBeDefined()
+      expect(String(install?.run), name).toContain('uv python install 3.10 --no-bin')
+      expect(String(install?.run), name).toContain('$(dirname "$(uv python find 3.10)")')
+      expect(String(install?.run), name).toContain('>> "$GITHUB_PATH"')
+      expect(install?.env, name).toMatchObject({
+        UV_PYTHON_INSTALL_DIR: '${{ runner.temp }}/setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}',
+      })
+    }
     const steps = stepsOf('build')
     const setupIndex = steps.findIndex(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@'))
     const nodeIndex = steps.findIndex(step => typeof step.uses === 'string' && step.uses.startsWith('actions/setup-node@'))
     expect(setupIndex).toBeGreaterThan(nodeIndex)
-    // uv materializes the interpreter itself, so a wrong version fails here
-    // instead of falling back to another interpreter.
-    expect(steps.find(step => step.name === 'Install Python 3.10')).toMatchObject({ run: 'uv python install 3.10' })
     // The persistent Mac exports uv to its own tool directories so later runs
     // reuse it instead of sharing one machine-wide binary.
     const toolDirectory = '${{ runner.temp }}/setup-uv-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}'

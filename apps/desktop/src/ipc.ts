@@ -7,8 +7,8 @@ import type { DesktopKeyboardApi, DesktopShortcutsApi } from '@deepseek-ai/dsh-c
 import type { IpcMainInvokeEvent } from 'electron'
 import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import type { DesktopFileDrag } from '@deepseek-ai/dsh-util-file-drag'
-import type { DesktopTurnAttention } from '@deepseek-ai/dsh-client-ui-turn-notifications/types'
 import type { DesktopThreadLinks } from '@deepseek-ai/dsh-client-ui-workspace/types'
+import type { DesktopTurnAttention } from '@deepseek-ai/dsh-client-ui-turn-notifications/types'
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
@@ -46,12 +46,15 @@ export const DESKTOP_IPC = {
   windowFullscreen: 'dsh-desktop:window-fullscreen',
   windowsAppearance: 'dsh-desktop:windows-appearance',
   windowsMenu: 'dsh-desktop:windows-menu',
-  turnNotify: 'dsh-desktop:turn-notify',
-  turnBadge: 'dsh-desktop:turn-badge',
-  turnOpen: 'dsh-desktop:turn-open',
   threadLinkCopy: 'dsh-desktop:thread-link-copy',
   threadLinkReady: 'dsh-desktop:thread-link-ready',
   threadLinkOpen: 'dsh-desktop:thread-link-open',
+  turnNotify: 'dsh-desktop:turn-notify',
+  turnBadge: 'dsh-desktop:turn-badge',
+  turnOpen: 'dsh-desktop:turn-open',
+  turnBlocked: 'dsh-desktop:turn-blocked',
+  turnBlockedChanged: 'dsh-desktop:turn-blocked-changed',
+  turnSettings: 'dsh-desktop:turn-settings',
 } as const
 
 /** Desktop release update state rendered by desktop-owned UI. */
@@ -105,8 +108,8 @@ export interface DshDesktopProductApi {
   readonly fileDrag: DesktopFileDrag
   readonly keyboard: DesktopKeyboardApi
   readonly shortcuts: DesktopShortcutsApi
-  readonly turnAttention: DesktopTurnAttention
   readonly threadLinks: DesktopThreadLinks
+  readonly turnAttention: DesktopTurnAttention
   /**
    * Local machine description for the feedback questionnaire.
    * @returns `name=value` fields separated by `; `, with no hostname, user name, or serial number.

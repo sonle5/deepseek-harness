@@ -73,15 +73,6 @@ function createProductApi(): DshDesktopProductApi {
         return () => { ipcRenderer.off(DESKTOP_IPC.shortcutsChanged, handle) }
       },
     },
-    turnAttention: {
-      notify: notice => ipcRenderer.invoke(DESKTOP_IPC.turnNotify, notice) as Promise<boolean>,
-      setBadge: count => ipcRenderer.invoke(DESKTOP_IPC.turnBadge, count) as Promise<void>,
-      onOpen(listener) {
-        const handle = (_event: Electron.IpcRendererEvent, sessionId: SessionId): void => { listener(sessionId) }
-        ipcRenderer.on(DESKTOP_IPC.turnOpen, handle)
-        return () => { ipcRenderer.off(DESKTOP_IPC.turnOpen, handle) }
-      },
-    },
     threadLinks: {
       copy: sessionId => ipcRenderer.invoke(DESKTOP_IPC.threadLinkCopy, sessionId) as Promise<boolean>,
       subscribe(listener) {
@@ -91,6 +82,22 @@ function createProductApi(): DshDesktopProductApi {
         ipcRenderer.send(DESKTOP_IPC.threadLinkReady)
         return () => { ipcRenderer.off(DESKTOP_IPC.threadLinkOpen, handle) }
       },
+    },
+    turnAttention: {
+      notify: notice => ipcRenderer.invoke(DESKTOP_IPC.turnNotify, notice) as Promise<boolean>,
+      setBadge: count => ipcRenderer.invoke(DESKTOP_IPC.turnBadge, count) as Promise<void>,
+      onOpen(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, sessionId: SessionId): void => { listener(sessionId) }
+        ipcRenderer.on(DESKTOP_IPC.turnOpen, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.turnOpen, handle) }
+      },
+      blocked: () => ipcRenderer.invoke(DESKTOP_IPC.turnBlocked) as Promise<boolean>,
+      onBlockedChange(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, blocked: boolean): void => { listener(blocked) }
+        ipcRenderer.on(DESKTOP_IPC.turnBlockedChanged, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.turnBlockedChanged, handle) }
+      },
+      openSettings: () => ipcRenderer.invoke(DESKTOP_IPC.turnSettings) as Promise<boolean>,
     },
     updates: {
       ...facts.updateChannels ? { channels: {

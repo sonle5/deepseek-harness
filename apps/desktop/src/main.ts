@@ -1094,9 +1094,16 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return readDeviceInfo()
   })
-  const turnAttention = new DesktopTurnAttention(() => locale, () => mainWindow, (sessionId) => {
+  const sendToMainWindow = (channel: string, value: unknown): void => {
     const window = mainWindow
-    if (window !== undefined && !window.isDestroyed()) window.webContents.send(DESKTOP_IPC.turnOpen, sessionId)
+    if (window !== undefined && !window.isDestroyed()) window.webContents.send(channel, value)
+  }
+  const turnAttention = new DesktopTurnAttention({
+    locale: () => locale,
+    window: () => mainWindow,
+    open: (sessionId) => { sendToMainWindow(DESKTOP_IPC.turnOpen, sessionId) },
+    blockedChanged: (blocked) => { sendToMainWindow(DESKTOP_IPC.turnBlockedChanged, blocked) },
+    platform: process.platform,
   })
   ipcMain.handle(DESKTOP_IPC.turnNotify, (event, notice: unknown) => {
     assertProductSender(event)
@@ -1108,6 +1115,14 @@ async function main(): Promise<void> {
     assertProductSender(event)
     if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) throw new Error('dsh desktop: invalid badge count')
     turnAttention.setBadge(count)
+  })
+  ipcMain.handle(DESKTOP_IPC.turnBlocked, (event) => {
+    assertProductSender(event)
+    return turnAttention.blocked
+  })
+  ipcMain.handle(DESKTOP_IPC.turnSettings, (event) => {
+    assertProductSender(event)
+    return turnAttention.openSettings()
   })
   ipcMain.handle(DESKTOP_IPC.onboardingApiKey, async (event) => {
     assertProductSender(event)

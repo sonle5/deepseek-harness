@@ -275,7 +275,7 @@ export class TurnRecorder {
       if (record.repository === null) return { ok: false, reason: 'not-git' }
       const result = hunk === undefined
         ? await this.revertFile(record.repository, target, combined)
-        : await this.revertHunk(record, index, hunk, target, combined)
+        : await this.revertHunk(record, index, hunk, target.absolute, combined)
       if (result.ok && hunk === undefined) record.reverted.add(index)
       else if (result.ok && hunk !== undefined) record.revertedHunks.set(index, new Set(record.revertedHunks.get(index)).add(hunk))
       return result
@@ -366,7 +366,7 @@ export class TurnRecorder {
 
   /** Apply the reverse of one comparison hunk to the file's current text. */
   private async revertHunk(
-    record: LiveRecord, index: number, hunk: number, { absolute }: ReviewTarget, signal: AbortSignal,
+    record: TurnRecord, index: number, hunk: number, absolute: string, signal: AbortSignal,
   ): Promise<WorkspaceActionResult> {
     const { maxFileBytes, diffTimeoutMs } = this.env
     const diff = await diffRecord(record, index, { maxFileBytes, diffTimeoutMs }, signal)
@@ -459,7 +459,9 @@ export class TurnRecorder {
         const before: ContentSource = { kind: 'snapshot', repository, tree: baseline.tree, path: entry.oldPath ?? entry.path }
         listed.set(absolute, {
           file: changedFile(paths, root, absolute, entry),
-          sources: entry.binary ? { refusal: 'binary' } : { before, after: { kind: 'snapshot', repository, tree: after, path: entry.path } },
+          sources: entry.binary
+            ? { refusal: 'binary', before, after: { kind: 'snapshot', repository, tree: after, path: entry.path } }
+            : { before, after: { kind: 'snapshot', repository, tree: after, path: entry.path } },
           target: { absolute, origin: before, paths: entry.oldPath === undefined ? [entry.path] : [entry.path, entry.oldPath] },
         })
       }
@@ -512,7 +514,7 @@ export class TurnRecorder {
     this.records.set(event.seq, record)
     state.recordedAfterSeq = event.seq
     const directory = await this.sessionDir()
-    await writeRecord(directory, event.seq, record, state.cwd)
+    await writeRecord(directory, event.seq, record, record.repository)
     // The directory's modification time dates the Session's last recorded turn for the retention sweep.
     const now = new Date()
     await utimes(directory, now, now)
@@ -529,7 +531,7 @@ export class TurnRecorder {
     if (before.kind === 'oversized' || after.kind === 'oversized') {
       return list({ added: 0, deleted: 0, binary: false, oversized: true }, { refusal: 'oversized' })
     }
-    if (isBinary(before) || isBinary(after)) return list({ added: 0, deleted: 0, binary: true }, { refusal: 'binary' })
+    if (isBinary(before) || isBinary(after)) return list({ added: 0, deleted: 0, binary: true }, { refusal: 'binary', before, after })
     const text = async (side: typeof before): Promise<string | null> => side.kind === 'file' ? readFile(side.file, 'utf8') : null
     const { added, deleted } = compareText(await text(before), await text(after), this.env.diffTimeoutMs)
     return list({ added, deleted, binary: false }, { before, after })

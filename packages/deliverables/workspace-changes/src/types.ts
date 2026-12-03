@@ -143,8 +143,8 @@ export interface WorkspaceChanges {
    * @param sessionId - the Session that appended the event.
    * @param seq - the event's sequence number.
    * @param signal - cancels the index read.
-   * @returns the state, or undefined when this Host never recorded it; a record read back after a restart reports no
-   * reverted file or hunk, since reverts are not stored.
+   * @returns the state, or undefined when this Host never recorded it; a record read back after a restart reports the
+   * reverts this Host performed on it, since reverts are not stored.
    * @throws when the record file is unreadable or git fails to read the repository's index.
    */
   reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>

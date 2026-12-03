@@ -94,12 +94,12 @@ describe('review actions in a repository', () => {
     // A file captured around a file-tool edit in an ignored path is revertible but not stageable.
     expect(file('.env')).toEqual({ stageable: false, staged: false, revertible: true, reverted: false, revertedHunks: [] })
     expect(await ctx.workspaceChanges.reviewState(session.id, seq + 1000, signal)).toBeUndefined()
-    // A Session the plugin never recorded has no review.
+    // A Session the plugin never recorded has no record file, so its review reads and actions report nothing.
     const other = brandString<SessionId>('other')
     expect(await ctx.workspaceChanges.reviewState(other, seq, signal)).toBeUndefined()
-    expect(await ctx.workspaceChanges.revert(other, seq, 0, undefined, signal)).toBeUndefined()
-    expect(await ctx.workspaceChanges.stage(other, seq, 0, true, signal)).toBeUndefined()
-    expect(await ctx.workspaceChanges.commit(other, seq, 'x', signal)).toBeUndefined()
+    expect(await ctx.workspaceChanges.revert(other, seq, 0, undefined, signal)).toMatchObject({ ok: false, reason: 'failed' })
+    expect(await ctx.workspaceChanges.stage(other, seq, 0, true, signal)).toMatchObject({ ok: false, reason: 'failed' })
+    expect(await ctx.workspaceChanges.commit(other, seq, 'x', signal)).toMatchObject({ ok: false, reason: 'failed' })
   })
 
   it('reverts one hunk in the working tree, leaving the index and the other hunk alone', async () => {
@@ -394,11 +394,15 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     await expect(stat(join(cwd, 'new.txt'))).rejects.toThrow()
     expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('gone.txt'), undefined, signal)).toEqual({ ok: true })
     expect(await readFile(join(cwd, 'gone.txt'), 'utf8')).toBe('gone\n')
-    // Reverts on a record read back stay in the process that made them, so the file reports none.
+    // Reverts on a record read back stay in the process that made them, and the review reports them from then on.
     const restored = await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)
-    expect(restored?.git === true && restored.files.map(file => file.reverted).some(Boolean)).toBe(false)
+    if (restored?.git !== true) throw new Error('expected a repository')
+    expect(new Set(restored.files.flatMap((file, index) => file.reverted ? [index] : [])))
+      .toEqual(new Set([at('renamed.txt'), at('new.txt'), at('gone.txt')]))
     expect(await second.ctx.workspaceChanges.revert(session.id, seq, 99, undefined, signal)).toBeUndefined()
-    // A binary comparison serves no hunks to revert.
+    // A binary comparison keeps both copies, so a whole-file revert restores it and its hunks are not compared.
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('bin.dat'), undefined, signal)).toEqual({ ok: true })
+    expect([...await readFile(join(cwd, 'bin.dat'))]).toEqual([0, 1, 2])
     expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('bin.dat'), 0, signal)).toEqual({ ok: false, reason: 'unavailable' })
     // Committing writes the repository's own index and refs.
     expect(await second.ctx.workspaceChanges.commit(session.id, seq, '  ', signal)).toEqual({ ok: false, reason: 'empty' })
@@ -406,6 +410,45 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
       .toEqual({ ok: true, commit: git(cwd, 'rev-parse', '--short', 'HEAD').trim() })
     expect(git(cwd, 'log', '-1', '--format=%s')).toBe('Apply the turn’s edits\n')
     expect(await second.ctx.workspaceChanges.commit(session.id, seq, 'again', signal)).toEqual({ ok: false, reason: 'empty' })
+  })
+
+  it('reverts one hunk of a tracked file from the record file, leaving its other hunk alone', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq, at } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+    const second = await boot({ dshHome: first.dshHome })
+    // The comparison reads both snapshot trees through the record's repository.
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), 1, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(LINES.replace('l2\n', 'l2 model\n'))
+    const state = await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(state?.git === true && state.files[at('a.txt')]).toMatchObject({ reverted: false, revertedHunks: [1] })
+    // The same hunk no longer matches the file once reverted.
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), 1, signal)).toEqual({ ok: false, reason: 'conflict' })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), 7, signal)).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('restores a captured ignored file at the path its summary lists', async () => {
+    const cwd = await repository()
+    await writeFile(join(cwd, '.env'), 'A=1\n')
+    const first = await boot()
+    const session = first.ctx.sessions.create(brandString<SessionId>('captured-restart'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(first.ctx, session)
+    await mutate(first.ctx, session, 1, 'write', { file_path: '.env', content: 'A=2\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=2\n'))
+    endTurn(session, 1)
+    await settle(first.ctx, session)
+    const seq = announcedSeq(session)
+    const listing = git(cwd, 'status', '--porcelain', '--untracked-files=all')
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ dshHome: first.dshHome })
+    // A turn whose listed files are all captured still names its repository, so its review is served.
+    expect(await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)).toMatchObject({ git: true })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, 0, undefined, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, '.env'), 'utf8')).toBe('A=1\n')
+    // The turn-start content comes back to the listed file, not to a copy under `captures`.
+    expect(git(cwd, 'status', '--porcelain', '--untracked-files=all')).toBe(listing)
   })
 
   it('reports an unreadable record file as no review and settles its actions as failed', async () => {

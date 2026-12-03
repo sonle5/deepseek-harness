@@ -24,7 +24,7 @@ import { dshPath } from '@deepseek-ai/dsh-home-paths'
 import { GitRunner } from './git.ts'
 import { TurnRecorder } from './recorder.ts'
 import { diffRecord, readRecord, sessionDirectory, sweepSessionDirectories } from './records.ts'
-import type { RecordReview } from './records.ts'
+import type { RecordReview, RecordReviewer } from './records.ts'
 import type { WorkspaceChanges } from './types.ts'
 
 export type {
@@ -155,6 +155,25 @@ export function apply(ctx: Context, config: Config): void {
     return readRecord(sessionDirectory(root, sessionId), seq)
   }
   /**
+   * Reviews of records read back from their files, by Session and sequence, so a revert stays reported after the call
+   * that performed it. An unreadable record is not kept, since it may be readable later.
+   */
+  const reviewers = new Map<SessionId, Map<number, RecordReviewer>>()
+  ctx.effect(() => () => { reviewers.clear() })
+  const reviewerFor = async (sessionId: SessionId, seq: number): Promise<RecordReviewer> => {
+    let known = reviewers.get(sessionId)
+    if (known === undefined) {
+      known = new Map()
+      reviewers.set(sessionId, known)
+    }
+    const remembered = known.get(seq)
+    if (remembered !== undefined) return remembered
+    const review: RecordReviewer | undefined = await (await stored(sessionId, seq))?.reviewer(await gitRunner())
+    if (review === undefined) throw new Error(`record ${seq} of Session ${sessionId} is unreadable`)
+    known.set(seq, review)
+    return review
+  }
+  /**
    * Serve one review read or action from a record file this process did not write, one review action per Session at a
    * time and in the repository the record names. An unreadable record answers a read with undefined and settles an
    * action as `failed`.
@@ -166,8 +185,7 @@ export function apply(ctx: Context, config: Config): void {
   ): Promise<T | undefined> => {
     if (disposed.has(sessionId)) return undefined
     try {
-      const review = await (await stored(sessionId, seq))?.review(await gitRunner())
-      if (review === undefined) return undefined
+      const review = (await reviewerFor(sessionId, seq)).record()
       return await read(review, AbortSignal.any([signal, lifetime.signal]))
     } catch (error: unknown) {
       signal.throwIfAborted()

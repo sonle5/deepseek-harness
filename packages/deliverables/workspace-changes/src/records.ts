@@ -31,10 +31,12 @@ export type ContentSource =
 
 /**
  * What a listed file's comparison is served from: a refusal decided when the
- * turn was recorded, or the two sides to read and compare when asked for.
+ * turn was recorded, or the two sides to read and compare when asked for. A
+ * binary comparison keeps both sides, whose copies a revert restores.
  */
 export type FileSources =
-  | { refusal: 'binary' | 'oversized' }
+  | { refusal: 'oversized' }
+  | { refusal: 'binary'; before: ContentSource; after: ContentSource }
   | { refusal?: undefined; before: ContentSource; after: ContentSource }
 
 /** A served summary with the content sources of its listed files, index-aligned with `summary.files`. */
@@ -59,13 +61,26 @@ const SESSION_DIRECTORY = new RegExp(`^[0-9a-f]{${SESSION_DIRECTORY_HEX}}$`)
 const OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
 const CAPTURE_NAME = /^[0-9a-f]{40}$/
 
+/** Reverts one record performed in this process, which its reviews report; reverts are not stored. */
+export interface Reverts {
+  /** Files whose whole-file revert succeeded. */
+  files: Set<number>
+  /** Hunk indexes whose revert succeeded, by file. */
+  hunks: Map<number, Set<number>>
+}
+
 /** One side of a listed file as its record file stores it; a copy is named by the SHA-1 of its bytes. */
 type StoredSide =
   | { kind: 'snapshot'; tree: string; path: string }
   | { kind: 'absent' }
   | { kind: 'file'; name: string; binary: boolean }
 
-type StoredSources = { refusal: 'binary' | 'oversized' } | { before: StoredSide; after: StoredSide }
+/** A file whose comparison was refused; a binary comparison names the sides whose copies were kept. */
+type StoredRefusal =
+  | { refusal: 'oversized' }
+  | { refusal: 'binary'; before: Extract<StoredSide, { kind: 'file' }>; after: Extract<StoredSide, { kind: 'file' }> }
+
+type StoredSources = StoredRefusal | { before: StoredSide; after: StoredSide }
 
 /** The JSON a record file holds; validation keeps an absent optional object as `undefined`. */
 interface StoredRecord {
@@ -83,6 +98,7 @@ const StoredSide = z.union([
   z.object({ kind: z.const('absent').required() }),
   z.object({ kind: z.const('file').required(), name: z.string().pattern(CAPTURE_NAME).required(), binary: z.boolean().required() }),
 ])
+const StoredCopy = z.object({ kind: z.const('file').required(), name: z.string().pattern(CAPTURE_NAME).required(), binary: z.boolean().required() })
 const StoredRecord: z<StoredRecord> = z.object({
   version: z.const(RECORD_VERSION).required(),
   summary: z.object({
@@ -107,7 +123,10 @@ const StoredRecord: z<StoredRecord> = z.object({
     z.object({ root: z.string().required(), gitDir: z.string().required(), alternate: z.string().required() }),
   ]),
   sources: z.array(z.union([
-    z.object({ refusal: z.union(['binary', 'oversized'] as const).required() }),
+    z.union([
+      z.object({ refusal: z.const('oversized').required() }),
+      z.object({ refusal: z.const('binary').required(), before: StoredCopy.required(), after: StoredCopy.required() }),
+    ]),
     z.object({ before: StoredSide.required(), after: StoredSide.required() }),
   ])).required(),
 })
@@ -139,24 +158,26 @@ function toStored(side: ContentSource): StoredSide {
  * @param directory - the Session's directory.
  * @param seq - sequence of the announcing event.
  * @param record - the record served for that event.
- * @param cwd - the working directory the turn started in, which names the listed copies' files.
+ * @param repository - the repository the turn snapshotted, or null for a turn that took no snapshot.
  * @returns once the file is replaced in one step.
  * @throws when the file cannot be written.
  */
-export async function writeRecord(directory: string, seq: number, record: TurnRecord, cwd: string): Promise<void> {
-  const workspace = record.sources.flatMap(sources =>
-    sources.refusal === undefined ? [sources.before, sources.after] : []).find(side => side.kind === 'snapshot')?.repository.workspace
+export async function writeRecord(
+  directory: string, seq: number, record: TurnRecord, repository: Repository | null,
+): Promise<void> {
   const stored: StoredRecord = {
     version: RECORD_VERSION,
     summary: record.summary,
-    ...workspace === undefined ? {} : { repository: { root: workspace.root, gitDir: workspace.gitDir, alternate: workspace.alternate } },
-    sources: record.sources.map(sources => sources.refusal === undefined
+    ...repository === null ? {} : {
+      repository: { root: repository.workspace.root, gitDir: repository.workspace.gitDir, alternate: repository.workspace.alternate },
+    },
+    sources: record.sources.map((sources): StoredSources => sources.refusal === undefined
       ? { before: toStored(sources.before), after: toStored(sources.after) }
-      : { refusal: sources.refusal }),
+      : sources.refusal === 'oversized'
+        ? { refusal: sources.refusal }
+        : { refusal: sources.refusal, before: toStored(sources.before) as Extract<StoredSide, { kind: 'file' }>, after: toStored(sources.after) as Extract<StoredSide, { kind: 'file' }> }),
   }
   await writeFileAtomic(recordFile(directory, seq), `${JSON.stringify(stored)}\n`, { mode: 0o600, dirMode: 0o700 })
-  // A copy's name holds no path, so a review restores it against the working directory the turn started in.
-  await writeFileAtomic(join(directory, 'cwd'), `${cwd}\n`, { mode: 0o600 })
 }
 
 /** A record read back from its file: the summary, and the sources once git is known. */
@@ -170,12 +191,12 @@ export interface LoadedRecord {
    */
   materialize(git: GitRunner | null): Promise<TurnRecord>
   /**
-   * Reviews of the record read back from its file; see {@link RecordReview}.
+   * A reviewer of the record read back from its file, which remembers the reverts it performs.
    * @param git - the runner that reads snapshot sides, or null when git is unavailable.
-   * @returns the review, or undefined for a record read from a directory whose turn started in no known directory.
+   * @returns the reviewer, or undefined for a record that names no repository.
    * @throws when git is unavailable to address the record's repository.
    */
-  review(git: GitRunner | null): Promise<RecordReview | undefined>
+  reviewer(git: GitRunner | null): Promise<RecordReviewer | undefined>
 }
 
 /**
@@ -216,25 +237,32 @@ export async function readRecord(directory: string, seq: number): Promise<Loaded
     const repository = await address(git)
     return {
       summary,
-      sources: stored.sources.map(sources => 'refusal' in sources ? sources : { before: side(sources.before, repository), after: side(sources.after, repository) }),
+      sources: stored.sources.map((sources): FileSources => !('refusal' in sources)
+        ? { before: side(sources.before, repository), after: side(sources.after, repository) }
+        : sources.refusal === 'oversized'
+          ? { refusal: sources.refusal }
+          : { refusal: sources.refusal, before: side(sources.before, repository), after: side(sources.after, repository) }),
     }
   }
   return {
     summary,
     materialize,
-    async review(git) {
+    async reviewer(git) {
       const repository = await address(git)
-      return repository === undefined ? undefined : reviewRecord(directory, stored.sources, repository)
+      if (repository === undefined) return undefined
+      const reverts: Reverts = { files: new Set(), hunks: new Map() }
+      return { record: () => reviewRecord(directory, summary, stored.sources, repository, reverts) }
     },
   }
 }
 
-/** Reverts one record performed in this process, which its review reports; reverts are not stored. */
-interface Reverts {
-  /** Files whose whole-file revert succeeded. */
-  files: Set<number>
-  /** Hunk indexes whose revert succeeded, by file. */
-  hunks: Map<number, Set<number>>
+/** A review of one record file, created when asked so every call reports the reverts performed so far. */
+export interface RecordReviewer {
+  /**
+   * The review.
+   * @returns the review.
+   */
+  record(): RecordReview
 }
 
 /** What a review of one record file acts on; see `WorkspaceChanges`. */
@@ -249,49 +277,59 @@ export interface RecordReview {
   commit(message: string, signal: AbortSignal): Promise<WorkspaceActionResult>
 }
 
+/** The absolute path of a listed file and the repository-relative paths its snapshots cover. */
+interface StoredPath {
+  absolute: string
+  paths: string[]
+}
+
 /**
- * A review of one record read back from its file: the repository its snapshots name, the repository-relative paths the
- * snapshots cover, and the captured copies of the rest. Reverts write the work tree only; staging and commits write the
- * repository's own index and refs, so they persist.
- * @param directory - the Session's directory, holding the record and its copies.
- * @param sides - each listed file's stored sides, index-aligned with the record's summary.
- * @param repository - the repository the record's snapshot sides name.
+ * A review of one record read back from its file, acting on the repository its snapshots name. Each listed file is
+ * located from the record alone: a snapshotted file at its turn-end path under the repository root, a captured one at
+ * the working directory the turn started in plus the path the summary lists. Reverts write the work tree only; staging
+ * and commits write the repository's own index and refs, so they persist.
+ * @param directory - the Session's directory, holding the copies a captured side names.
+ * @param summary - the record's summary, index-aligned with `sides`.
+ * @param sides - each listed file's stored sides.
+ * @param repository - the repository the record names.
+ * @param reverts - the reverts this process performed on the record.
  * @returns the review.
  */
-export function reviewRecord(directory: string, sides: readonly StoredSources[], repository: Repository): RecordReview {
-  const reverts: Reverts = { files: new Set(), hunks: new Map() }
-  /** Repository-relative paths of a listed file: the path it has after the turn, and a rename's old path. */
-  const snapshotPaths = (entry: Exclude<StoredSources, { refusal: 'binary' | 'oversized' }>): string[] =>
-    [...new Set([entry.before, entry.after].flatMap(side => side.kind === 'snapshot' ? [side.path] : []))]
-  /** The absolute work-tree path of a listed file, or undefined for one the record keeps no path to. */
-  const absolute = async (index: number): Promise<string | undefined> => {
+export function reviewRecord(
+  directory: string, summary: WorkspaceChangesSummary, sides: readonly StoredSources[], repository: Repository, reverts: Reverts,
+): RecordReview {
+  const workTree = (path: string): string => resolve(repository.workspace.root, path)
+  /** Where a listed file is now, from the record's snapshot sides or its summary path. */
+  const locate = (index: number): StoredPath | undefined => {
     const entry = sides[index]
-    if (entry === undefined || 'refusal' in entry) return undefined
-    const [path] = snapshotPaths(entry)
-    if (path !== undefined) return resolve(repository.workspace.root, path)
-    // A copy keeps no path, so it is restored under the working directory the turn started in, at the directory the
-    // copy's own directory occupies there.
-    const copy = entry.before.kind === 'file' ? entry.before : entry.after.kind === 'file' ? entry.after : undefined
-    const cwd = await readFile(join(directory, 'cwd'), 'utf8').catch(() => undefined)
-    if (copy === undefined || cwd === undefined) return undefined
-    // The copy sits under the Session directory's `captures`; the entry under the turn's directory holds its file.
-    const rest = relative(directory, join(directory, 'captures', basename(copy.name)))
-    return join(cwd.trim(), rest)
+    if (entry === undefined) return undefined
+    const snapshots = ['refusal' in entry ? [] : [entry.before, entry.after]]
+      .flat().flatMap(side => side.kind === 'snapshot' ? [side.path] : [])
+    if (snapshots.length > 0) return { absolute: workTree(snapshots[0] as string), paths: snapshots }
+    // A captured side keeps no path, so the summary's path, relative to the turn's directory, names the file.
+    return { absolute: resolve(summary.cwd, summary.files[index]?.path ?? ''), paths: [] }
   }
   const copyOf = (side: StoredSide) => side.kind === 'file' ? join(directory, 'captures', side.name) : undefined
+  const text = async (side: StoredSide, signal: AbortSignal): Promise<string | null> => {
+    const copy = copyOf(side)
+    if (copy !== undefined) return readFile(copy, { encoding: 'utf8', signal })
+    /* v8 ignore next -- a comparison of two snapshot sides reads them through the row diff, not here. */
+    if (side.kind !== 'snapshot') return null
+    const blob = await treeBlob(repository.git, repository.workspace, side.tree, side.path, signal)
+    return blob === null ? null : blobText(repository.git, repository.workspace, blob.oid, blob.size, signal)
+  }
   return {
     async reviewState(signal) {
-      const { git, workspace } = repository
-      const staged = await stagedPaths(git, workspace, signal)
+      const staged = await stagedPaths(repository.git, repository.workspace, signal)
       return {
         git: true,
         hasStaged: staged.size > 0,
         files: sides.map((entry, index) => {
-          const paths = 'refusal' in entry ? [] : snapshotPaths(entry)
+          const paths = locate(index)?.paths ?? []
           return {
             stageable: paths.length > 0,
             staged: paths.some(path => staged.has(path)),
-            // Stored sides never exceed the byte cap, so every turn-start side is kept.
+            // A binary comparison keeps both copies, so its files are revertible; an oversized side kept no content.
             revertible: 'refusal' in entry ? entry.refusal === 'binary' : true,
             reverted: reverts.files.has(index),
             revertedHunks: [...reverts.hunks.get(index) ?? []],
@@ -301,64 +339,67 @@ export function reviewRecord(directory: string, sides: readonly StoredSources[],
     },
     async revert(index, hunk, signal) {
       const entry = sides[index]
-      if (entry === undefined || 'refusal' in entry) return entry === undefined ? undefined : { ok: false, reason: 'unavailable' }
-      const { git, workspace } = repository
+      if (entry === undefined) return undefined
+      const location = locate(index)
+      if (location === undefined || 'refusal' in entry && (entry.refusal === 'oversized' || hunk !== undefined)) {
+        return { ok: false, reason: 'unavailable' }
+      }
       let result: WorkspaceActionResult
+      // A snapshotted side, including one of a binary comparison, restores through git; a rename restores its old path.
       if (hunk === undefined && entry.before.kind === 'snapshot') {
-        // A rename restores its old path and removes its new one.
-        for (const path of snapshotPaths(entry)) {
-          const blob = await treeBlob(git, workspace, entry.before.tree, path, signal)
-          if (blob === null) await rm(resolve(workspace.root, path), { force: true })
-          else await restoreWorkTree(git, workspace, entry.before.tree, path, signal)
+        const turnStart = entry.before
+        for (const path of location.paths.length > 0 ? location.paths : [relative(repository.workspace.root, location.absolute)]) {
+          const blob = await treeBlob(repository.git, repository.workspace, turnStart.tree, path, signal)
+          if (blob === null) await rm(workTree(path), { force: true })
+          else await restoreWorkTree(repository.git, repository.workspace, turnStart.tree, path, signal)
         }
         result = { ok: true }
+      } else if (hunk !== undefined) {
+        result = await revertHunk(entry, hunk, location.absolute, text, signal)
       } else {
-        const file = await absolute(index)
-        if (file === undefined) return { ok: false, reason: 'unavailable' }
-        if (hunk !== undefined) {
-          result = await revertHunk(entry, hunk, file, copyOf, signal)
+        // A captured side restores from its copy; a file the turn created kept none, so reverting it deletes it.
+        const copy = 'refusal' in entry ? undefined : copyOf(entry.before)
+        if (copy === undefined) {
+          await rm(location.absolute, { force: true })
         } else {
-          // A file the turn created from a path outside git kept no copy, so reverting it deletes it.
-          const copy = copyOf(entry.before)
-          if (copy === undefined) {
-            await rm(file, { force: true })
-          } else {
-            await mkdir(dirname(file), { recursive: true })
-            await copyFile(copy, file)
-          }
-          result = { ok: true }
+          await mkdir(dirname(location.absolute), { recursive: true })
+          await copyFile(copy, location.absolute)
         }
+        result = { ok: true }
       }
       if (result.ok && hunk === undefined) reverts.files.add(index)
       else if (result.ok && hunk !== undefined) reverts.hunks.set(index, new Set(reverts.hunks.get(index)).add(hunk))
       return result
     },
     async stage(index, staged, signal) {
-      const entry = sides[index]
-      if (entry === undefined) return undefined
-      const paths = 'refusal' in entry ? [] : snapshotPaths(entry)
+      const paths = locate(index)?.paths ?? []
+      if (sides[index] === undefined) return undefined
       if (paths.length === 0) return { ok: false, reason: 'unavailable' }
       await stagePaths(repository.git, repository.workspace, paths, staged, signal)
       return { ok: true }
     },
     async commit(message, signal) {
-      const { git, workspace } = repository
-      if (message.trim() === '' || (await stagedPaths(git, workspace, signal)).size === 0) return { ok: false, reason: 'empty' }
-      return { ok: true, commit: await commitIndex(git, workspace, message, signal) }
+      const { git: runner, workspace } = repository
+      if (message.trim() === '' || (await stagedPaths(runner, workspace, signal)).size === 0) return { ok: false, reason: 'empty' }
+      return { ok: true, commit: await commitIndex(runner, workspace, message, signal) }
     },
   }
 }
 
-/** Apply the reverse of one comparison hunk to a file's current text; a side without a copy reads as absent. */
+/**
+ * Apply the reverse of one comparison hunk to a file's current text.
+ * @param entry - the listed file's stored sides.
+ * @param hunk - an index into the comparison hunks.
+ * @param file - the file's current path.
+ * @param text - reads one side's text.
+ * @param signal - cancels the reads and the write.
+ * @returns the result.
+ */
 async function revertHunk(
   entry: Exclude<StoredSources, { refusal: 'binary' | 'oversized' }>, hunk: number, file: string,
-  copyOf: (side: StoredSide) => string | undefined, signal: AbortSignal,
+  text: (side: StoredSide, signal: AbortSignal) => Promise<string | null>, signal: AbortSignal,
 ): Promise<WorkspaceActionResult> {
-  const text = async (side: StoredSide): Promise<string | null> => {
-    const copy = copyOf(side)
-    return copy === undefined ? null : readFile(copy, { encoding: 'utf8', signal })
-  }
-  const [before, after] = await Promise.all([text(entry.before), text(entry.after)])
+  const [before, after] = await Promise.all([text(entry.before, signal), text(entry.after, signal)])
   const chosen = compareText(before, after, 0).hunks[hunk]
   if (chosen === undefined) return { ok: false, reason: 'unavailable' }
   let current: string

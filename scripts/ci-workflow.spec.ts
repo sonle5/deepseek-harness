@@ -1392,7 +1392,8 @@ describe('CI workflow', () => {
       "github.event_name == 'workflow_dispatch' && inputs.suite == 'consolidated-runner-benchmark'",
       "github.event_name == 'workflow_dispatch' && inputs.suite == 'ssh-helper'",
     ]
-    const reachable = (event: 'push' | 'repository_dispatch') => Object.entries(workflow.jobs)
+    const jobs: Record<string, unknown> = workflow.jobs
+    const reachable = (event: 'push' | 'repository_dispatch') => Object.entries(jobs)
       .filter(([, job]) => {
         if (!isRecord(job)) return false
         if (job.if === undefined) return true // unconditional: runs on every event

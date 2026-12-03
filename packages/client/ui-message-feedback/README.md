@@ -29,7 +29,7 @@ Mount this plugin alongside `ui-conversation` and `ui-commands`; the Like/Dislik
 
 ### Failures
 
-A rating failure shows inline in the row that recorded it; a submission failure shows in a warning toast while the dialog stays open so the draft can be corrected. The Session's feedback list is one shared read, so a load failure appears only on the row whose own read failed, with the reason the controller published, cut to one short line, and a Retry action that holds the notice in place while the read runs; a later successful load retires it, and rows nobody interacted with stay silent. Only finalized messages reach the message entry — an interruption-frozen partial carries no `messageId` and therefore no feedback controls.
+A rating failure shows inline in the row that recorded it; a submission failure shows in a warning toast while the dialog stays open so the draft can be corrected. The Session's feedback list is one shared read, so a load failure appears only on the row whose own read failed, with the reason the controller published, normalized to one line, bounded to 120 characters with an ellipsis and shrunk (not wrapped) inside the action row, and a Retry action that holds the notice in place while the read runs; a later successful load retires it, and rows nobody interacted with stay silent. Only finalized messages reach the message entry — an interruption-frozen partial carries no `messageId` and therefore no feedback controls.
 
 Access: the rating buttons render only while the current Peer may call `messageFeedback/put` on the Session; the `/feedback` decoration has no Client check, and the Host refuses a submission without access.
 

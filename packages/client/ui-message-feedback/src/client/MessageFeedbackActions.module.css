@@ -40,7 +40,10 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* The action row is flex and never shrinks a child on its own, so the notice
+   must opt into shrinking for its ellipsis to apply inside the row. */
 .failure {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   padding-left: 4px;

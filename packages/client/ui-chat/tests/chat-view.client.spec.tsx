@@ -2898,7 +2898,7 @@ describe('ChatView', () => {
     expect(view.container.querySelector('[data-chat-flow-key="fixture:tool:ok"]')?.closest('[hidden]')).not.toBeNull()
   })
 
-  it('reports a refused Tool call as denied and stops the Turn it leaves incomplete', () => {
+  it('reports a refused Tool call as denied beside the Turn it completed', () => {
     const refused: ToolResultNode = {
       ...toolResult(4, 'refused', 'bash'),
       content: [{ type: 'text', text: 'the user rejected tool "bash"' }],
@@ -2912,10 +2912,10 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
     // The Turn's final answer still stands, so the control keeps its duration beside the refusal.
-    const toggle = view.getByRole('button', { name: /^已停止4秒 · 1 次工具调用被拒绝$/ })
+    const toggle = view.getByRole('button', { name: '已完成，用时 4秒 · 1 次工具调用被拒绝' })
     expect(toggle.getAttribute('data-turn-process-failed-tool-calls')).toBe('0')
     expect(toggle.getAttribute('data-turn-process-denied-tool-calls')).toBe('1')
-    expect(view.getByRole('status').textContent).toBe('已停止 · 1 次工具调用被拒绝')
+    expect(view.getByRole('status').textContent).toBe('已完成 · 1 次工具调用被拒绝')
   })
 
   it('folds Think and Tool rows around visible replies without unmounting them', () => {

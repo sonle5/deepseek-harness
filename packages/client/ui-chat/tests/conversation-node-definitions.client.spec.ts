@@ -623,6 +623,22 @@ describe('built-in conversation node Definitions', () => {
       at(6, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } }),
     ])
     expect(snapshot(stopped).timeline.turns.get(1)?.data.get('turn-process')).toMatchObject({ failedToolCallCount: 0 })
+    // A stopped Turn counts nothing even when its results carry real failure codes, matching their folded rows.
+    const stoppedFailure = assembler([
+      at(1, 'turn/start', { turn: 1 }),
+      at(2, 'step/start', { turn: 1, step: 1 }),
+      at(3, 'tool/call', { turn: 1, step: 1, callId: 'denied', name: 'write', arguments: '{}' }),
+      at(4, 'tool/result', {
+        turn: 1, step: 1, message: toolResult('denied', 'denied', true),
+        error: { name: 'FsError', code: 'FS_SANDBOX_DENIED' },
+      }, { surfaceOp: 'append' }),
+      at(5, 'step/end', { turn: 1, step: 1 }),
+      at(6, 'turn/end', { turn: 1, reason: { kind: 'aborted', reason: { kind: 'user' } } }),
+    ])
+    const stoppedSnapshot = snapshot(stoppedFailure)
+    expect(stoppedSnapshot.timeline.turns.get(1)?.data.get('turn-process')).toMatchObject({ failedToolCallCount: 0 })
+    expect([...stoppedSnapshot.nodes.values()]
+      .filter(chat => chat.kind === 'tool-call').map(chat => chat.groupTree)).toEqual([undefined])
     const forked = assembler([
       at(1, 'turn/start', { turn: 1 }),
       at(2, 'step/start', { turn: 1, step: 1 }),

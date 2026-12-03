@@ -8,7 +8,8 @@
  * service from memory while the Session lives and from the Session's record
  * files under the harness home afterwards, including after a Host restart.
  * Outside a git repository, or without git, the summary lists file-tool edits
- * only.
+ * only. A review reads and acts through the record file itself once no
+ * recorder holds its Session, as after a Host restart.
  */
 import { homedir } from 'node:os'
 import type { Context } from '@deepseek-ai/cordis'
@@ -23,6 +24,7 @@ import { dshPath } from '@deepseek-ai/dsh-home-paths'
 import { GitRunner } from './git.ts'
 import { TurnRecorder } from './recorder.ts'
 import { diffRecord, readRecord, sessionDirectory, sweepSessionDirectories } from './records.ts'
+import type { RecordReview, RecordReviewer } from './records.ts'
 import type { WorkspaceChanges } from './types.ts'
 
 export type {
@@ -118,15 +120,23 @@ export function apply(ctx: Context, config: Config): void {
   const lifetime = new AbortController()
   const root = dshPath({ category: 'state', dshHome: config.dshHome }, 'workspace-changes')
   const warn = (message: string): void => { ctx.logger.warn(message) }
+  /** The detail of an action failure; the record path rejects with Error values. */
+  const failureDetail = (error: unknown): string => {
+    /* v8 ignore next -- the record path rejects with Error values; the String arm keeps the detail total. */
+    return error instanceof Error ? error.message : String(error)
+  }
   const swept = sweepSessionDirectories(root, Date.now() - config.retentionDays * 86_400_000, warn)
   const limits = { maxFileBytes: config.maxFileBytes, diffTimeoutMs: config.diffTimeoutMs }
   const recorders = new Map<Session, TurnRecorder>()
   const mutations = new WeakMap<object, TurnRecorder>()
   const byId = new Map<SessionId, TurnRecorder>()
+  /** Sessions this Host disposed, which review nothing through their record files until a turn opens them again. */
+  const disposed = new Set<SessionId>()
   const forget = (session: Session): Promise<void> => {
     const recorder = recorders.get(session)
     recorders.delete(session)
     byId.delete(session.id)
+    disposed.add(session.id)
     return recorder?.dispose() ?? Promise.resolve()
   }
   ctx.effect(() => async () => {
@@ -149,6 +159,53 @@ export function apply(ctx: Context, config: Config): void {
     await swept
     return readRecord(sessionDirectory(root, sessionId), seq)
   }
+  /**
+   * Reviews of records read back from their files, by Session and sequence, so a revert stays reported after the call
+   * that performed it. An unreadable record is not kept, since it may be readable later.
+   */
+  const reviewers = new Map<SessionId, Map<number, RecordReviewer>>()
+  ctx.effect(() => () => { reviewers.clear() })
+  const cachedReviewerFor = async (sessionId: SessionId, seq: number): Promise<RecordReviewer | undefined> => {
+    let known = reviewers.get(sessionId)
+    if (known === undefined) {
+      known = new Map()
+      reviewers.set(sessionId, known)
+    }
+    const remembered = known.get(seq)
+    if (remembered !== undefined) return remembered
+    const loaded = await stored(sessionId, seq)
+    const review = await loaded?.reviewer(await gitRunner(), limits)
+    if (review === undefined) return undefined
+    known.set(seq, review)
+    return review
+  }
+  const reviewerFor = async (sessionId: SessionId, seq: number): Promise<RecordReviewer> => {
+    const review = await cachedReviewerFor(sessionId, seq)
+    if (review !== undefined) return review
+    const loaded = await stored(sessionId, seq)
+    throw new Error(loaded === undefined
+      ? `record ${seq} of Session ${sessionId} is missing`
+      : `record ${seq} of Session ${sessionId} names no readable repository`)
+  }
+  /**
+   * Serve one review read or action from a record file this process did not write, one review action per Session at a
+   * time and in the repository the record names. An unreadable record answers a read with undefined and settles an
+   * action as `failed`.
+   */
+  const reviewRecordFile = async <T>(
+    sessionId: SessionId, seq: number, signal: AbortSignal,
+    read: (review: RecordReview, signal: AbortSignal) => Promise<T | undefined>,
+    failure: (error: unknown) => T | undefined,
+  ): Promise<T | undefined> => {
+    if (disposed.has(sessionId)) return undefined
+    try {
+      const review = (await reviewerFor(sessionId, seq)).record()
+      return await read(review, AbortSignal.any([signal, lifetime.signal]))
+    } catch (error: unknown) {
+      signal.throwIfAborted()
+      return failure(error)
+    }
+  }
   const service: WorkspaceChanges = {
     async summary(sessionId, seq) {
       const live = byId.get(sessionId)?.record(seq)
@@ -164,10 +221,40 @@ export function apply(ctx: Context, config: Config): void {
       const record = byId.get(sessionId)?.record(seq) ?? await (await stored(sessionId, seq))?.materialize(await gitRunner())
       return record === undefined ? undefined : diffRecord(record, index, limits, AbortSignal.any([signal, lifetime.signal]))
     },
-    reviewState: (sessionId, seq, signal) => byId.get(sessionId)?.reviewState(seq, signal) ?? Promise.resolve(undefined),
-    revert: (sessionId, seq, index, hunk, signal) => byId.get(sessionId)?.revert(seq, index, hunk, signal) ?? Promise.resolve(undefined),
-    stage: (sessionId, seq, index, staged, signal) => byId.get(sessionId)?.stage(seq, index, staged, signal) ?? Promise.resolve(undefined),
-    commit: (sessionId, seq, message, signal) => byId.get(sessionId)?.commit(seq, message, signal) ?? Promise.resolve(undefined),
+    async reviewState(sessionId, seq, signal) {
+      if (disposed.has(sessionId)) return undefined
+      const live = byId.get(sessionId)
+      if (live?.record(seq) !== undefined) return live.reviewState(seq, signal)
+      try {
+        const loaded = await stored(sessionId, seq)
+        if (loaded === undefined) return undefined
+        // A record whose repository has since been removed, or one that predates stored repositories, stays view-only.
+        const reviewer = await cachedReviewerFor(sessionId, seq)
+        if (reviewer === undefined) {
+          const { snapshot, files } = loaded.summary
+          if (snapshot === undefined) return { git: false }
+          return {
+            git: true,
+            hasStaged: false,
+            files: files.map(() => ({ stageable: false, staged: false, revertible: false, reverted: false, revertedHunks: [] })),
+          }
+        }
+        return await reviewer.record().reviewState(AbortSignal.any([signal, lifetime.signal]))
+      } catch (error: unknown) {
+        signal.throwIfAborted()
+        warn(`workspace-changes: unreadable record ${seq} of Session ${sessionId}: ${String(error)}`)
+        return undefined
+      }
+    },
+    revert: (sessionId, seq, index, hunk, signal) => byId.get(sessionId)?.revert(seq, index, hunk, signal)
+      ?? reviewRecordFile(sessionId, seq, signal, (record, combined) => record.revert(index, hunk, combined),
+        (error: unknown) => ({ ok: false, reason: 'failed', detail: failureDetail(error) })),
+    stage: (sessionId, seq, index, staged, signal) => byId.get(sessionId)?.stage(seq, index, staged, signal)
+      ?? reviewRecordFile(sessionId, seq, signal, (record, combined) => record.stage(index, staged, combined),
+        (error: unknown) => ({ ok: false, reason: 'failed', detail: failureDetail(error) })),
+    commit: (sessionId, seq, message, signal) => byId.get(sessionId)?.commit(seq, message, signal)
+      ?? reviewRecordFile(sessionId, seq, signal, (record, combined) => record.commit(message, combined),
+        (error: unknown) => ({ ok: false, reason: 'failed', detail: failureDetail(error) })),
   }
   ctx.provide('workspaceChanges', service)
   const recorderFor = (session: Session, original: string): TurnRecorder => {
@@ -180,6 +267,7 @@ export function apply(ctx: Context, config: Config): void {
       })
       recorders.set(session, recorder)
       byId.set(session.id, recorder)
+      disposed.delete(session.id)
     }
     return recorder
   }

@@ -11,7 +11,7 @@ import { scratchDir } from './support.ts'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
-  return { ...actual, rm: vi.fn(actual.rm) }
+  return { ...actual, rm: vi.fn(actual.rm), stat: vi.fn(actual.stat) }
 })
 
 const cleanups: Array<() => Promise<unknown>> = []
@@ -37,6 +37,16 @@ describe('readRecord', () => {
     expect(await readRecord(directory, 1)).toBeUndefined()
     await mkdir(join(directory, 'records', '2.json'))
     await expect(readRecord(directory, 2)).rejects.toMatchObject({ code: 'EISDIR' })
+  })
+
+  it('fails a reviewer whose repository it cannot inspect', async () => {
+    const directory = await sessionDir()
+    const repository = { root: '/w', gitDir: '/w/.git', alternate: '/w/.git/objects' }
+    await writeFile(join(directory, 'records', '3.json'), JSON.stringify({ version: 1, summary, repository, sources: snapshotSides }))
+    const loaded = await readRecord(directory, 3)
+    const denied = Object.assign(new Error('denied'), { code: 'EACCES' })
+    vi.mocked(fs.stat).mockRejectedValueOnce(denied)
+    await expect(loaded!.reviewer({} as GitRunner, { maxFileBytes: 1024, diffTimeoutMs: 100 })).rejects.toMatchObject({ code: 'EACCES' })
   })
 
   it('refuses to resolve snapshot sides without git or without a named repository', async () => {

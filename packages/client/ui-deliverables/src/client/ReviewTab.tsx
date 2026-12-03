@@ -143,6 +143,8 @@ export function ReviewTab({
   const [pending, setPending] = useState<PendingRevert | null>(null)
   const [message, setMessage] = useState('')
   const git = typeof review === 'object' && review.git ? review : undefined
+  // A record whose repository is gone still lists the turn, without any file it could act on.
+  const repositoryGone = git !== undefined && git.files.every(file => !file.stageable && !file.revertible)
   const reviewFile = git?.files[index]
   const running = action?.kind === 'running'
   const feedback = phaseMessage(action, t)
@@ -215,6 +217,7 @@ export function ReviewTab({
         </span>
       </div>
       {typeof review === 'object' && !review.git && <p className={css.notice} data-review-notice="read-only">{t('review.readOnly')}</p>}
+      {repositoryGone && files.length > 0 && <p className={css.notice} data-review-notice="repository-gone">{t('review.repositoryGone')}</p>}
       {feedback !== undefined && <p className={css.notice} role={action?.kind === 'failed' ? 'alert' : 'status'}
         data-review-notice={action?.kind}>{feedback}</p>}
       {summaryState === 'loading' && <p className={diffCss.status} role="status">{t('diff.loading')}</p>}
@@ -226,7 +229,7 @@ export function ReviewTab({
           reverted: position => reviewFile?.reverted === true || reviewFile?.revertedHunks.includes(position) === true,
           onRevert: (position) => { setPending({ hunk: position }) },
         }} />}
-      {git !== undefined && <form className={css.commit} data-review-commit
+      {git !== undefined && !repositoryGone && <form className={css.commit} data-review-commit
         onSubmit={(event) => { event.preventDefault(); commit() }}>
         <Input className={css.commitMessage as string} value={message} placeholder={t('review.commitPlaceholder')} aria-label={t('review.commitPlaceholder')}
           onChange={(event) => { setMessage(event.target.value) }} />

@@ -936,8 +936,10 @@ describe('CI workflow', () => {
     const mac = ['self-hosted', 'macOS', 'ARM64']
     const repository = 'owner/repo'
     const pullRequest = (login: string, head: string) => ({ user: { login }, head: { repo: { full_name: head, fork: true } } })
-    const route = (selector: unknown, value: string, github: Record<string, unknown>) => evaluateRunsOn(selector, {
-      fromJSON: JSON.parse, matrix: { os: 'macos' }, vars: { DSH_CI_MACOS: value, DSH_CI_FAILOVER_LINUX: '' },
+    // Each selector is evaluated against the matrix keys it reads: the
+    // publisher leg switches on matrix.os, the sandbox-e2e legs on matrix.runner.
+    const route = (selector: unknown, value: string, github: Record<string, unknown>, matrix: Record<string, string> = { os: 'macos' }) => evaluateRunsOn(selector, {
+      fromJSON: JSON.parse, matrix, vars: { DSH_CI_MACOS: value, DSH_CI_FAILOVER_LINUX: '' },
       github: { repository, actor: 'maintainer', ...github },
     })
     // A fork repository reports head.repo.fork for its own branches, so the
@@ -956,14 +958,31 @@ describe('CI workflow', () => {
       github: { repository, actor: 'maintainer', ...trustedPr },
     })).toBe('ubuntu-latest')
 
-    const pushJobs = [
-      workflowJob(loadWorkflow('.github/workflows/sandbox.yml'), 'unit-darwin')['runs-on'],
-      workflowJob(loadWorkflow('.github/workflows/ci-master.yml'), 'serial-macos')['runs-on'],
+    const sandboxE2e = workflowJob(loadWorkflow('.github/workflows/sandbox.yml'), 'sandbox-e2e')
+    const pushJobs: Array<[unknown, Record<string, string>]> = [
+      [workflowJob(loadWorkflow('.github/workflows/sandbox.yml'), 'unit-darwin')['runs-on'], {}],
+      [sandboxE2e['runs-on'], { os: 'macos-latest', runner: 'seatbelt' }],
+      [workflowJob(loadWorkflow('.github/workflows/ci-master.yml'), 'serial-macos')['runs-on'], {}],
     ]
-    for (const selector of pushJobs) {
-      expect(route(selector, 'selfhosted', { event_name: 'push', event: {} })).toEqual(mac)
-      expect(route(selector, '', { event_name: 'push', event: {} })).toBe('macos-latest')
-      expect(route(selector, 'selfhosted', { event_name: 'push', event: {}, actor: 'dependabot[bot]' })).toBe('macos-latest')
+    for (const [selector, matrix] of pushJobs) {
+      expect(route(selector, 'selfhosted', { event_name: 'push', event: {} }, matrix)).toEqual(mac)
+      expect(route(selector, 'selfhosted', { event_name: 'repository_dispatch', event: {} }, matrix)).toEqual(mac)
+      expect(route(selector, 'selfhosted', { event_name: 'workflow_dispatch', event: {} }, matrix)).toEqual(mac)
+      for (const value of ['', 'hosted', 'true']) {
+        expect(route(selector, value, { event_name: 'push', event: {} }, matrix)).toBe('macos-latest')
+      }
+      expect(route(selector, 'selfhosted', { event_name: 'push', event: {}, actor: 'dependabot[bot]' }, matrix)).toBe('macos-latest')
+    }
+    // sandbox.yml has no pull-request trigger, and the seatbelt leg names the
+    // events itself rather than inheriting unit-darwin's position in a
+    // push-only workflow.
+    expect(route(sandboxE2e['runs-on'], 'selfhosted', trustedPr, { os: 'macos-latest', runner: 'seatbelt' })).toBe('macos-latest')
+    // The Linux legs of the same matrix keep their images under the macOS
+    // switch; only the bwrap leg follows the Linux failover variable.
+    for (const value of ['', 'selfhosted']) {
+      for (const os of ['ubuntu-latest', 'ubuntu-24.04', 'ubuntu-24.04-arm']) {
+        expect(route(sandboxE2e['runs-on'], value, { event_name: 'push', event: {} }, { os, runner: 'landlock' })).toBe(os)
+      }
     }
 
     // The Python runtime builder resolves the runner per matrix target: its

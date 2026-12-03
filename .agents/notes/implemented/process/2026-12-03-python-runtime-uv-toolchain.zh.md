@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-构建器的两个作业都改用 `astral-sh/setup-uv@v10.4.1`，固定 `version: '0.11.23'` 与 `python-version: '3.10'`，随后以 `uv python install 3.10 --no-bin` 安装到 `runner.temp` 下私有的 `UV_PYTHON_INSTALL_DIR`。该动作只导出 `UV_PYTHON`，因此该步骤还把解释器所在目录（含 `python`）追加到 `GITHUB_PATH`，使受管的 3.10 在后续所有步骤中先于镜像自带解释器。`build` 作业还把 `UV_TOOL_DIR` 与 `UV_TOOL_BIN_DIR` 导出到 `runner.temp` 下的私有目录，与该作业私有的 pnpm 与 node 目标一致，使持久主机上的多个注册实例不会共用同一个全机二进制；`sdk-wheel` 运行在托管 Linux 上，使用该动作默认的工具 bin，即镜像的 `/opt/hostedtoolcache/uv/…/bin`。`sdk-wheel` 作业缓存受管解释器（`cache-python: true`），因为其运行耗时主要来自下载而非 wheel 构建。
+构建器的两个作业都改用 `astral-sh/setup-uv@v10.4.1`，固定 `version: '0.11.23'` 与 `python-version: '3.10'`，两个作业都为该动作设置指向 `runner.temp` 下私有目录 `setup-python-<run>-<attempt>-<job>` 的 `UV_PYTHON_INSTALL_DIR`，并以 `uv python install 3.10 --no-bin` 安装到其中。该动作只导出 `UV_PYTHON`，因此该步骤还把解释器所在目录（含 `python`）追加到 `GITHUB_PATH`，使受管的 3.10 在后续所有步骤中先于镜像自带解释器；在 Windows 通道的 bash 下，它通过 `cygpath` 写入 POSIX 路径。`build` 作业还把 `UV_TOOL_DIR` 与 `UV_TOOL_BIN_DIR` 导出到 `runner.temp` 下的私有目录，与该作业私有的 pnpm 与 node 目标一致，使持久主机上的多个注册实例不会共用同一个全机二进制；`sdk-wheel` 运行在托管 Linux 上，使用该动作默认的工具 bin，即镜像的 `/opt/hostedtoolcache/uv/…/bin`。`sdk-wheel` 作业缓存受管解释器（`cache-python: true`），因为其运行耗时主要来自下载而非 wheel 构建；共用同一目录使该缓存覆盖作业实际安装的解释器。
 
 后续命令保留普通的 `python` 入口，而不使用 `uv run`：后者的解释器选择跟随 `UV_PYTHON`，该值一旦漂移就会另行下载解释器。`pip install uv` 及其未预热的 pip 缓存一并移除；Python 测试通道与发布工作流仍在托管镜像上保留 `actions/setup-python`。
 

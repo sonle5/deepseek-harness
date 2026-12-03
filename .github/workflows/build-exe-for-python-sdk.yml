@@ -140,25 +140,36 @@ jobs:
       # setup-python rewrites AGENT_TOOLSDIRECTORY to /Users/runner/hostedtoolcache
       # on macOS, which a self-hosted Mac cannot create. uv unpacks a relocatable
       # CPython under HOME instead; the interpreter download dominates this job.
+      # The interpreter directory is set on the job so the action caches the
+      # interpreter this job installs.
       - name: Set up uv and Python 3.10
         uses: astral-sh/setup-uv@v10.4.1
         with:
           version: '0.11.23'
           python-version: '3.10'
           cache-python: true
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
 
       # setup-uv exports only UV_PYTHON, so later `python` calls need this
       # interpreter first on PATH; it keeps python3.10 alone out of the bin.
+      # bash gives the Windows leg the same `$(…)` and path expressions.
       - name: Install Python 3.10
-        env:
-          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        shell: bash
         run: |
           set -euo pipefail
           uv python install 3.10 --no-bin
           python_bin="$(dirname "$(uv python find 3.10)")"
-          [ -x "$python_bin/python" ] || { echo "::error::$python_bin/python missing"; exit 1; }
+          python_exe="$python_bin/python"
+          # Git for Windows resolves python.exe from a bare name; a POSIX path
+          # keeps GITHUB_PATH portable across cygpath versions.
+          if command -v cygpath >/dev/null 2>&1; then
+            python_exe="$python_bin/python.exe"
+            python_bin="$(cygpath -u "$python_bin")"
+          fi
+          [ -x "$python_exe" ] || { echo "::error::$python_exe missing"; exit 1; }
           echo "$python_bin" >> "$GITHUB_PATH"
-          "$python_bin/python" -c 'import sys; print(sys.version)'
+          "$python_exe" -c 'import sys; print(sys.version)'
 
       - name: Build release-shaped SDK wheel
         run: >-
@@ -236,19 +247,28 @@ jobs:
           python-version: '3.10'
           tool-dir: ${{ runner.temp }}/setup-uv-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/tools
           tool-bin-dir: ${{ runner.temp }}/setup-uv-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}/bin
+        env:
+          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
 
       # setup-uv exports only UV_PYTHON, so later `python` calls need this
       # interpreter first on PATH; it keeps python3.10 alone out of the bin.
+      # bash gives the Windows leg the same `$(…)` and path expressions.
       - name: Install Python 3.10
-        env:
-          UV_PYTHON_INSTALL_DIR: ${{ runner.temp }}/setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+        shell: bash
         run: |
           set -euo pipefail
           uv python install 3.10 --no-bin
           python_bin="$(dirname "$(uv python find 3.10)")"
-          [ -x "$python_bin/python" ] || { echo "::error::$python_bin/python missing"; exit 1; }
+          python_exe="$python_bin/python"
+          # Git for Windows resolves python.exe from a bare name; a POSIX path
+          # keeps GITHUB_PATH portable across cygpath versions.
+          if command -v cygpath >/dev/null 2>&1; then
+            python_exe="$python_bin/python.exe"
+            python_bin="$(cygpath -u "$python_bin")"
+          fi
+          [ -x "$python_exe" ] || { echo "::error::$python_exe missing"; exit 1; }
           echo "$python_bin" >> "$GITHUB_PATH"
-          "$python_bin/python" -c 'import sys; print(sys.version)'
+          "$python_exe" -c 'import sys; print(sys.version)'
 
       # Cache pkg's target Node binary; lockfile changes roll the
       # exact key while the restore prefix can seed its replacement.

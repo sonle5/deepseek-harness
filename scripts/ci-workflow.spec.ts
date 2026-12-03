@@ -321,16 +321,27 @@ describe('CI workflow', () => {
       .toMatchObject({ with: { version: '0.11.23', 'python-version': '3.10', 'cache-python': true } })
 
     // setup-uv exports only UV_PYTHON, so the jobs must also put the managed
-    // interpreter first on PATH before any later `python` runs.
+    // interpreter first on PATH before any later `python` runs. The build job
+    // also covers node24-win-x64, where bash and python.exe apply.
+    const installKey = 'setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}'
+    const interpreterDirectory = '${{ runner.temp }}/' + installKey
     for (const name of ['sdk-wheel', 'build']) {
+      const setupUv = stepsOf(name).find(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@'))
       const install = stepsOf(name).find(step => step.name === 'Install Python 3.10')
       expect(install).toBeDefined()
+      // setup-uv caches its own interpreter directory, so the job must make it
+      // the one the install step writes for `cache-python` to cover anything.
+      expect(setupUv?.env, name).toMatchObject({ UV_PYTHON_INSTALL_DIR: interpreterDirectory })
+      expect(install?.shell, name).toBe('bash')
       expect(String(install?.run), name).toContain('uv python install 3.10 --no-bin')
       expect(String(install?.run), name).toContain('$(dirname "$(uv python find 3.10)")')
-      expect(String(install?.run), name).toContain('>> "$GITHUB_PATH"')
-      expect(install?.env, name).toMatchObject({
-        UV_PYTHON_INSTALL_DIR: '${{ runner.temp }}/setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}',
-      })
+      // Windows runs the step under bash but resolves python.exe from a bare
+      // name; the POSIX directory keeps GITHUB_PATH portable.
+      expect(String(install?.run), name).toContain('if command -v cygpath >/dev/null 2>&1; then')
+      expect(String(install?.run), name).toContain('python_exe="$python_bin/python.exe"')
+      expect(String(install?.run), name).toContain('python_bin="$(cygpath -u "$python_bin")"')
+      expect(String(install?.run), name).toContain('echo "$python_bin" >> "$GITHUB_PATH"')
+      expect(install?.env, name).toBeUndefined()
     }
     const steps = stepsOf('build')
     const setupIndex = steps.findIndex(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@'))
@@ -1919,7 +1930,9 @@ describe('Python release workflows', () => {
     expect(workflowJson).toContain('/work/dist-python/$RUNTIME_WHEEL')
     expect(workflowJson).not.toContain('--find-links dist-python')
     expect(workflowJson).not.toContain('--find-links /work/dist-python')
-    expect(workflowJson).not.toContain('cygpath')
+    // Git for Windows' cygpath converts the interpreter directory; both
+    // toolchain steps guard it so hosted Linux and macOS skip the lookup.
+    expect(workflowJson.split('command -v cygpath').length - 1).toBe(2)
     expect(manylinuxAddon).toMatchObject({ if: "runner.os == 'Linux'" })
     expect(JSON.stringify(manylinuxAddon)).toContain('manylinux_2_28_x86_64')
     expect(JSON.stringify(manylinuxAddon)).toContain('manylinux_2_28_aarch64')

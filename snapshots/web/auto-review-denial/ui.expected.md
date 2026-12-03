@@ -35,6 +35,7 @@
     - tab "Trajectory"
 - text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Completed · 1 denied tool call
 - button "Completed in {{duration}} · 1 denied tool call" [expanded]
 - text: Failed

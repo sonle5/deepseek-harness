@@ -14,6 +14,10 @@ The primary Linux jobs (`node-24`, both `node-24-coverage` shard matrix entries 
 
 The [superseded-CI cancellation policy](../../../../.github/workflows/ci.yml) governs master pushes and manual runs in the same workflow/ref group, including standby drills. Rapid master updates can starve a drill before it reaches a verdict. Use the latest completed standby verdict and check its age and commit before treating it as readiness evidence; a cancelled or merely scheduled run is not proof of readiness.
 
+### The self-hosted Mac provisions its Python toolchain
+
+The `build-exe-for-python-sdk.yml` jobs provision CPython 3.10 with `astral-sh/setup-uv`, not `actions/setup-python`, so the `node24-macos-arm64` leg never needs the hosted `/Users/runner/hostedtoolcache` layout its host cannot create ([macOS Python runtime toolchain](2026-12-03-python-runtime-uv-toolchain.md)).
+
 ### Release rehearsals share the Linux switch
 
 `DSH_CI_FAILOVER_LINUX=selfhosted` also routes the credential-free dependency-layout job and both dsh/vendor pack jobs onto `vm-backup` for eligible same-repository PRs and master pushes. Their [release rehearsal reference](../../../../.github/workflows/release.yml) owns the stricter event eligibility and hosted manual dispatch. This coupling is intentional: keeping the variable set to save release minutes also keeps the eligible main-CI Linux jobs self-hosted. Clearing it returns both workloads to their hosted targets for subsequent runs; publication stays hosted regardless.

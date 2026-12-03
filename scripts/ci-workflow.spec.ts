@@ -298,6 +298,48 @@ describe('CI workflow', () => {
     }
   })
 
+  it('installs the Python 3.10 toolchain with uv in the SDK wheel and executable builder jobs', () => {
+    const workflow = loadWorkflow('.github/workflows/build-exe-for-python-sdk.yml')
+    const stepsOf = (name: string): Record<string, unknown>[] => {
+      const steps = workflowJob(workflow, name).steps
+      if (!Array.isArray(steps)) throw new TypeError(`${name} must define steps`)
+      return steps.filter(isRecord)
+    }
+    // setup-python rewrites AGENT_TOOLSDIRECTORY to /Users/runner/hostedtoolcache
+    // on macOS, which a self-hosted Mac cannot create, and its installer needs
+    // an admin pkg target. The uv toolchain stays under the runner's HOME.
+    for (const name of ['sdk-wheel', 'build']) {
+      const uses = stepsOf(name).map(step => step.uses)
+      expect(uses.filter(value => typeof value === 'string' && value.startsWith('actions/setup-python@')), name).toEqual([])
+      expect(uses.filter(value => typeof value === 'string' && value.startsWith('astral-sh/setup-uv@')), name).toHaveLength(1)
+      expect(JSON.stringify(workflowJob(workflow, name)), name).not.toContain('uv==')
+    }
+    const wheel = stepsOf('sdk-wheel')
+    // The SDK wheel job builds no artifacts that need its cache, so it
+    // restores the managed interpreter alone.
+    expect(wheel.find(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@')))
+      .toMatchObject({ with: { version: '0.11.23', 'python-version': '3.10', 'cache-python': true } })
+
+    const steps = stepsOf('build')
+    const setupIndex = steps.findIndex(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@'))
+    const nodeIndex = steps.findIndex(step => typeof step.uses === 'string' && step.uses.startsWith('actions/setup-node@'))
+    expect(setupIndex).toBeGreaterThan(nodeIndex)
+    // uv materializes the interpreter itself, so a wrong version fails here
+    // instead of falling back to another interpreter.
+    expect(steps.find(step => step.name === 'Install Python 3.10')).toMatchObject({ run: 'uv python install 3.10' })
+    // The persistent Mac exports uv to its own tool directories so later runs
+    // reuse it instead of sharing one machine-wide binary.
+    const toolDirectory = '${{ runner.temp }}/setup-uv-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}'
+    expect(steps[setupIndex]).toMatchObject({
+      with: {
+        version: '0.11.23',
+        'python-version': '3.10',
+        'tool-dir': `${toolDirectory}/tools`,
+        'tool-bin-dir': `${toolDirectory}/bin`,
+      },
+    })
+  })
+
   it('prepares confinement before Node compatibility smokes', () => {
     const job = workflowJob(loadWorkflow('.github/workflows/ci.yml'), 'node-compat')
     if (!Array.isArray(job.steps)) throw new TypeError('Node compatibility job must define steps')

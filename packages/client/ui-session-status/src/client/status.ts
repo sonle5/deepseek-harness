@@ -25,6 +25,16 @@ export interface SessionStatus {
   readonly completionUnread: boolean
   /** Latest unread completion ended with an execution error this Host observed. */
   readonly completionFailed: boolean
+  /** Latest turn that ended while this Host served the Session, whether read or not; absent when none did. */
+  readonly completion?: SessionCompletion
+}
+
+/** One turn end recorded by the Host reading service. */
+export interface SessionCompletion {
+  /** Turn number; a later completion of the same Session has a larger number. */
+  readonly turn: number
+  /** Whether the turn ended with an execution error. */
+  readonly failed: boolean
 }
 
 /** Current UI status indexed by Session identity. */
@@ -187,11 +197,15 @@ export class UiSessionStatus extends Service implements HostObservable<SessionSt
       const record = reading[id]
       const unread = record !== undefined
         && (record.manualUnread || (id !== viewing && record.completedTurn > record.readTurn))
+      const completion = record !== undefined && record.completedTurn > 0
+        ? { turn: record.completedTurn, failed: record.failed }
+        : undefined
       next.set(id, {
         running: this.running.get(id),
         pendingInteraction: pending.get(id),
         completionUnread: unread,
         completionFailed: unread && record.failed,
+        ...(completion === undefined ? {} : { completion }),
       })
     }
     if (sameSessionStatus(this.statusSnapshot, next)) return
@@ -230,7 +244,9 @@ function sameSessionStatus(left: SessionStatusSnapshot, right: SessionStatusSnap
       || candidate.running !== status.running
       || candidate.pendingInteraction !== status.pendingInteraction
       || candidate.completionUnread !== status.completionUnread
-      || candidate.completionFailed !== status.completionFailed) return false
+      || candidate.completionFailed !== status.completionFailed
+      || candidate.completion?.turn !== status.completion?.turn
+      || candidate.completion?.failed !== status.completion?.failed) return false
   }
   return true
 }

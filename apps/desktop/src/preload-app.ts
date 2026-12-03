@@ -17,6 +17,7 @@ import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
 import { readAppWindowArguments } from './app-window-arguments.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 function createProductApi(): DshDesktopProductApi {
   const facts = readAppWindowArguments(process.argv)
@@ -70,6 +71,15 @@ function createProductApi(): DshDesktopProductApi {
         const handle = (_event: Electron.IpcRendererEvent, snapshot: ShortcutConfigSnapshot): void => { listener(snapshot) }
         ipcRenderer.on(DESKTOP_IPC.shortcutsChanged, handle)
         return () => { ipcRenderer.off(DESKTOP_IPC.shortcutsChanged, handle) }
+      },
+    },
+    turnAttention: {
+      notify: notice => ipcRenderer.invoke(DESKTOP_IPC.turnNotify, notice) as Promise<boolean>,
+      setBadge: count => ipcRenderer.invoke(DESKTOP_IPC.turnBadge, count) as Promise<void>,
+      onOpen(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, sessionId: SessionId): void => { listener(sessionId) }
+        ipcRenderer.on(DESKTOP_IPC.turnOpen, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.turnOpen, handle) }
       },
     },
     threadLinks: {

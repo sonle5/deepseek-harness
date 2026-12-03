@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notificações da área de trabalho",
+    "description": "Mostra notificações do sistema quando uma tarefa termina, falha ou precisa de aprovação em segundo plano, e marca o ícone do aplicativo com as aprovações pendentes."
+  }
+}

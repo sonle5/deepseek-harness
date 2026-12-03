@@ -37,7 +37,7 @@ Web bundle 中唯一的 `ui-session-status` 行同时加载两个面：宿主阅
 | `mark(sessionId, unread)` | 把会话标为已读或未读；阅读状态未同步或宿主拒绝标记时拒绝 |
 | `readingReady` | 是否已取得当前宿主的阅读基线 |
 
-每个 `SessionStatus` 有四个字段：
+每个 `SessionStatus` 有五个字段：
 
 | 字段 | 来源 |
 |---|---|
@@ -45,6 +45,7 @@ Web bundle 中唯一的 `ui-session-status` 行同时加载两个面：宿主阅
 | `pendingInteraction` | `ctx.uiSession.pendingInteractions` 为该会话发布的同一个对象。领域插件通过 `ctx.uiSession.registerPendingInteraction(precedence)` 登记请求。 |
 | `completionUnread` | 宿主阅读记录带有手动未读标记，或其最近完成的轮次超过已读轮次；可见且聚焦的主视图正在显示该会话且其已打开时，不显示尚未确认的该轮次 |
 | `completionFailed` | 会话未读，且最近完成的轮次以本宿主观察到的执行错误结束 |
+| `completion` | 本宿主服务该会话期间最近结束的轮次（无论已读与否），含轮次号及是否以执行错误结束；没有时为缺省 |
 
 宿主面通过 `sessionStatus` Remote 命名空间提供 `mark` 和 `follow`；失败使用 `session-status/not-found` 和 `session-status/unavailable`。前端保存的阅读记录副本是私有的：除 `ctx.uiSession.sessionStatus` 外，没有其他前端服务暴露这些记录。
 

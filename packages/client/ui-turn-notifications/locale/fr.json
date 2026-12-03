@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notifications de bureau",
+    "description": "Affiche des notifications système lorsqu'une tâche se termine, échoue ou attend une approbation en arrière-plan, et indique les approbations en attente sur l'icône de l'application."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Desktop-Benachrichtigungen",
+    "description": "Zeigt Systembenachrichtigungen, wenn eine Aufgabe im Hintergrund abgeschlossen wird, fehlschlägt oder eine Genehmigung benötigt, und markiert das App-Symbol mit ausstehenden Genehmigungen."
+  }
+}

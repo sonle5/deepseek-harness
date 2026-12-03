@@ -107,3 +107,16 @@ it('does not rebuild the table when the viewed Session snapshot changes without 
   expect(b.service.getSnapshot()).toBe(before)
   expect(changed).not.toHaveBeenCalled()
 })
+
+it('reports every recorded turn end in completion, including one the viewed Session already hides', () => {
+  const b = bench()
+  expect(b.status(viewed)).toMatchObject({ completionUnread: false, completion: { turn: 1, failed: true } })
+  const before = b.service.getSnapshot()
+  b.reading.set({ ready: true, items: {
+    [viewed]: b.record(viewed, { completedTurn: 2, failed: false }), [other]: b.record(other, {}),
+  } })
+  expect(b.service.getSnapshot()).not.toBe(before)
+  expect(b.status(viewed)).toMatchObject({ completionUnread: false, completion: { turn: 2, failed: false } })
+  b.reading.set({ ready: true, items: { [viewed]: b.record(viewed, { completedTurn: 0, failed: false }) } })
+  expect(b.status(viewed)).not.toHaveProperty('completion')
+})

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Desktop notifications",
+    "description": "Show system notifications when a task finishes, fails or needs approval in the background, and badge the app icon with waiting approvals."
+  }
+}

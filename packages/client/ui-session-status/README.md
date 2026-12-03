@@ -37,7 +37,7 @@ Components read the status table through the `useSessionStatus` root hook. A Cli
 | `mark(sessionId, unread)` | Mark a Session read or unread; rejects while reading is not synchronized or when the Host rejects the mark |
 | `readingReady` | Whether the current Host reading baseline has arrived |
 
-Each `SessionStatus` has four fields:
+Each `SessionStatus` has five fields:
 
 | Field | Source |
 |---|---|
@@ -45,6 +45,7 @@ Each `SessionStatus` has four fields:
 | `pendingInteraction` | The same object `ctx.uiSession.pendingInteractions` publishes for that Session. Domain plugins register requests through `ctx.uiSession.registerPendingInteraction(precedence)`. |
 | `completionUnread` | The Host reading record carries a manual unread mark, or its latest completed turn is beyond the read turn; that unacknowledged turn is not shown while the visible, focused main view retains the Session and it is open |
 | `completionFailed` | The Session is unread and its latest completed turn ended with an execution error this Host observed |
+| `completion` | The latest turn that ended while this Host served the Session, read or not, with its turn number and whether it ended with an execution error; absent when none did |
 
 The Host face serves the `sessionStatus` Remote namespace with `mark` and `follow`; its failures use `session-status/not-found` and `session-status/unavailable`. The Client keeps its copy of the reading records private: no Client service other than `ctx.uiSession.sessionStatus` exposes them.
 

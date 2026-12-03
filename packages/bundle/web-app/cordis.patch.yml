@@ -403,6 +403,12 @@
     - id: ui-file-drag
       name: '@deepseek-ai/dsh-client-ui-file-drag'
 
+    # System notifications and the approval badge; only the Desktop build
+    # exposes the `dshDesktop.turnAttention` bridge, and the plugin registers
+    # nothing without it.
+    - id: ui-turn-notifications
+      name: '@deepseek-ai/dsh-client-ui-turn-notifications'
+
     # Superharness | Composer switcher; only the Desktop build exposes the
     # `dshComposer` bridge, and the plugin itself registers nothing without it.
     - id: ui-product-switcher

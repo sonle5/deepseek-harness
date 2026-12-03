@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { copyFile, lstat, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import { writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import type { SessionId } from '@deepseek-ai/dsh-session'
@@ -331,22 +331,22 @@ export function reviewRecord(
   const kept = (entry: StoredRefusal): [StoredSide, StoredSide] | undefined =>
     entry.refusal === 'binary' && entry.before !== undefined && entry.after !== undefined ? [entry.before, entry.after] : undefined
   /** Where a listed file is now, from the record's snapshot sides or its summary path. */
-  const locate = (index: number): StoredPath | undefined => {
-    const entry = sides[index]
-    if (entry === undefined) return undefined
+  const locate = (entry: StoredSources, index: number): StoredPath => {
     const [before, after] = 'refusal' in entry ? kept(entry) ?? [] : [entry.before, entry.after]
     const snapshots = [before, after].flatMap(side => side?.kind === 'snapshot' ? [side.path] : [])
     if (snapshots.length > 0) return { absolute: workTree(snapshots[0] as string), paths: [...new Set(snapshots)] }
     // A captured side keeps no path, so the summary's path, relative to the turn's directory, names the file.
+    /* v8 ignore next -- sides and summary files are index-aligned by construction */
     return { absolute: resolve(summary.cwd, summary.files[index]?.path ?? ''), paths: [] }
   }
-  const copyOf = (side: StoredSide | undefined) => side?.kind === 'file' ? join(directory, 'captures', side.name) : undefined
+  const copyOf = (side: StoredSide) => side.kind === 'file' ? join(directory, 'captures', side.name) : undefined
   const text = async (side: StoredSide, signal: AbortSignal): Promise<string | null | typeof OVERSIZED> => {
     const copy = copyOf(side)
     if (copy !== undefined) return readFile(copy, { encoding: 'utf8', signal })
     /* v8 ignore next -- a comparison of two snapshot sides reads them through the row diff, not here. */
     if (side.kind !== 'snapshot') return null
     const blob = await treeBlob(repository.git, repository.workspace, side.tree, side.path, signal)
+    /* v8 ignore next -- a snapshot side names a path its tree holds */
     if (blob === null) return null
     if (blob.size > limits.maxFileBytes) return OVERSIZED
     return blobText(repository.git, repository.workspace, blob.oid, limits.maxFileBytes, signal)
@@ -357,7 +357,7 @@ export function reviewRecord(
   ): Promise<WorkspaceActionResult> => {
     if (entry.before.kind === 'snapshot') {
       // A rename restores its old path and removes its new one.
-      for (const path of location.paths.length > 0 ? location.paths : [relative(repository.workspace.root, location.absolute)]) {
+      for (const path of location.paths) {
         const blob = await treeBlob(repository.git, repository.workspace, entry.before.tree, path, signal)
         if (blob === null) await rm(workTree(path), { force: true })
         else await restoreWorkTree(repository.git, repository.workspace, entry.before.tree, path, signal)
@@ -381,7 +381,7 @@ export function reviewRecord(
         git: true,
         hasStaged: staged.size > 0,
         files: sides.map((entry, index) => {
-          const paths = locate(index)?.paths ?? []
+          const paths = locate(entry, index).paths
           const sides = 'refusal' in entry ? kept(entry) : [entry.before, entry.after]
           return {
             stageable: paths.length > 0,
@@ -397,8 +397,7 @@ export function reviewRecord(
     async revert(index, hunk, signal) {
       const entry = sides[index]
       if (entry === undefined) return undefined
-      const location = locate(index)
-      if (location === undefined) return { ok: false, reason: 'unavailable' }
+      const location = locate(entry, index)
       let result: WorkspaceActionResult
       if ('refusal' in entry) {
         const sides = kept(entry)
@@ -416,8 +415,9 @@ export function reviewRecord(
       return result
     },
     async stage(index, staged, signal) {
-      const paths = locate(index)?.paths ?? []
-      if (sides[index] === undefined) return undefined
+      const entry = sides[index]
+      if (entry === undefined) return undefined
+      const paths = locate(entry, index).paths
       if (paths.length === 0) return { ok: false, reason: 'unavailable' }
       await stagePaths(repository.git, repository.workspace, paths, staged, signal)
       return { ok: true }

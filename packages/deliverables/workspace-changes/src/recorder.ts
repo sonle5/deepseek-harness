@@ -243,6 +243,7 @@ export class TurnRecorder {
    */
   async reviewState(seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined> {
     const record = this.records.get(seq)
+    /* v8 ignore next -- the service calls this only for a sequence the recorder announced */
     if (record === undefined) return undefined
     const { repository } = record
     if (repository === null) return { git: false }

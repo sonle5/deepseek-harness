@@ -531,6 +531,63 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     expect(warn.mock.calls.some(([message]) => String(message).includes('unreadable record'))).toBe(false)
   })
 
+  it('settles actions as failed once the repository is gone', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq, at } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+    await rm(join(cwd, '.git'), { recursive: true, force: true })
+
+    const second = await boot({ dshHome: first.dshHome })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('a.txt'), undefined, signal)).toMatchObject({ ok: false, reason: 'failed' })
+    expect(await second.ctx.workspaceChanges.stage(session.id, seq, at('a.txt'), true, signal)).toMatchObject({ ok: false, reason: 'failed' })
+    expect(await second.ctx.workspaceChanges.commit(session.id, seq, 'x', signal)).toMatchObject({ ok: false, reason: 'failed' })
+  })
+
+  it('reverts one hunk of a captured text file from the record file', async () => {
+    const cwd = await repository()
+    await writeFile(join(cwd, '.env'), 'A=1\nB=2\n')
+    const first = await boot()
+    const session = first.ctx.sessions.create(brandString<SessionId>('captured-hunk'), { meta: { cwd } })
+    startTurn(session, 1)
+    await settle(first.ctx, session)
+    await mutate(first.ctx, session, 1, 'write', { file_path: '.env', content: 'A=1\nB=3\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=1\nB=3\n'))
+    endTurn(session, 1)
+    await settle(first.ctx, session)
+    const seq = announcedSeq(session)
+    const [summary] = await changes(first.ctx, session)
+    const at = (path: string): number => summary!.files.findIndex(file => file.path === path)
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ dshHome: first.dshHome })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('.env'), 0, signal)).toEqual({ ok: true })
+    expect(await readFile(join(cwd, '.env'), 'utf8')).toBe('A=1\nB=2\n')
+    const state = await second.ctx.workspaceChanges.reviewState(session.id, seq, signal)
+    expect(state?.git === true && state.files[at('.env')]?.revertedHunks).toEqual([0])
+  })
+
+  it('deletes a captured file the turn created', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq, at } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ dshHome: first.dshHome })
+    expect(await second.ctx.workspaceChanges.revert(session.id, seq, at('.env'), undefined, signal)).toEqual({ ok: true })
+    await expect(stat(join(cwd, '.env'))).rejects.toThrow()
+  })
+
+  it('refuses to stage a captured file or an unknown index from a record', async () => {
+    const cwd = await repository()
+    const first = await boot()
+    const { session, seq, at } = await recordedTurn(first.ctx, cwd)
+    await first.ctx.fiber.dispose()
+
+    const second = await boot({ dshHome: first.dshHome })
+    expect(await second.ctx.workspaceChanges.stage(session.id, seq, at('.env'), true, signal)).toEqual({ ok: false, reason: 'unavailable' })
+    expect(await second.ctx.workspaceChanges.stage(session.id, seq, 99, true, signal)).toBeUndefined()
+  })
+
   it('reports an unreadable record file as no review and settles its actions as failed', async () => {
     const cwd = await repository()
     const first = await boot()

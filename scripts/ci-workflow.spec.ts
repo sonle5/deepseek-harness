@@ -335,12 +335,19 @@ describe('CI workflow', () => {
       expect(install?.shell, name).toBe('bash')
       expect(String(install?.run), name).toContain('uv python install 3.10 --no-bin')
       expect(String(install?.run), name).toContain('$(dirname "$(uv python find 3.10)")')
-      // Windows runs the step under bash but resolves python.exe from a bare
-      // name; the POSIX directory keeps GITHUB_PATH portable.
+      // Windows runs the step under bash and its later Python steps under pwsh,
+      // which reads GITHUB_PATH entries unchanged, so the entry is the native
+      // Windows form; python.exe resolves from the bare name as well.
       expect(String(install?.run), name).toContain('if command -v cygpath >/dev/null 2>&1; then')
       expect(String(install?.run), name).toContain('python_exe="$python_bin/python.exe"')
-      expect(String(install?.run), name).toContain('python_bin="$(cygpath -u "$python_bin")"')
+      expect(String(install?.run), name).toContain('python_bin="$(cygpath -w "$python_bin")"')
       expect(String(install?.run), name).toContain('echo "$python_bin" >> "$GITHUB_PATH"')
+      expect(String(install?.run), name).not.toContain('cygpath -u')
+      // Later steps read PATH only, so the job proves the `python` they see is
+      // the managed 3.10 rather than the image interpreter.
+      const verify = stepsOf(name).find(step => step.name === 'Verify python resolves to 3.10')
+      expect(verify, name).toMatchObject({ shell: 'bash' })
+      expect(String(verify?.run), name).toContain('[ "$version" = 3.10 ]')
       expect(install?.env, name).toBeUndefined()
     }
     const steps = stepsOf('build')

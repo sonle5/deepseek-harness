@@ -161,15 +161,27 @@ jobs:
           uv python install 3.10 --no-bin
           python_bin="$(dirname "$(uv python find 3.10)")"
           python_exe="$python_bin/python"
-          # Git for Windows resolves python.exe from a bare name; a POSIX path
-          # keeps GITHUB_PATH portable across cygpath versions.
+          # Windows runs later Python steps under pwsh, which reads this entry
+          # from PATH unchanged, so it takes the native form; Git for Windows
+          # resolves python.exe from the bare name too.
           if command -v cygpath >/dev/null 2>&1; then
             python_exe="$python_bin/python.exe"
-            python_bin="$(cygpath -u "$python_bin")"
+            python_bin="$(cygpath -w "$python_bin")"
           fi
           [ -x "$python_exe" ] || { echo "::error::$python_exe missing"; exit 1; }
           echo "$python_bin" >> "$GITHUB_PATH"
           "$python_exe" -c 'import sys; print(sys.version)'
+
+      # The step above only exports through GITHUB_PATH for later steps, which
+      # on Windows run under pwsh. Fail here unless the `python` they will find
+      # is the managed 3.10.
+      - name: Verify python resolves to 3.10
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v python
+          version="$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          [ "$version" = 3.10 ] || { echo "::error::python is $version, not 3.10"; exit 1; }
 
       - name: Build release-shaped SDK wheel
         run: >-
@@ -260,15 +272,27 @@ jobs:
           uv python install 3.10 --no-bin
           python_bin="$(dirname "$(uv python find 3.10)")"
           python_exe="$python_bin/python"
-          # Git for Windows resolves python.exe from a bare name; a POSIX path
-          # keeps GITHUB_PATH portable across cygpath versions.
+          # Windows runs later Python steps under pwsh, which reads this entry
+          # from PATH unchanged, so it takes the native form; Git for Windows
+          # resolves python.exe from the bare name too.
           if command -v cygpath >/dev/null 2>&1; then
             python_exe="$python_bin/python.exe"
-            python_bin="$(cygpath -u "$python_bin")"
+            python_bin="$(cygpath -w "$python_bin")"
           fi
           [ -x "$python_exe" ] || { echo "::error::$python_exe missing"; exit 1; }
           echo "$python_bin" >> "$GITHUB_PATH"
           "$python_exe" -c 'import sys; print(sys.version)'
+
+      # The step above only exports through GITHUB_PATH for later steps, which
+      # on Windows run under pwsh. Fail here unless the `python` they will find
+      # is the managed 3.10.
+      - name: Verify python resolves to 3.10
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v python
+          version="$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          [ "$version" = 3.10 ] || { echo "::error::python is $version, not 3.10"; exit 1; }
 
       # Cache pkg's target Node binary; lockfile changes roll the
       # exact key while the restore prefix can seed its replacement.

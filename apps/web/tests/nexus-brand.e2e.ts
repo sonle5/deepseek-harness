@@ -73,18 +73,23 @@ describe('Nexus Superharness in the default web profile', () => {
     await page.screenshot({ path: `${captureDir}/blank-home-light.png`, fullPage: true })
   })
 
-  it('loads the Composer type family with its restrained medium hierarchy', async () => {
+  it('draws the OneNexus wordmark: semibold wordmark face beside the tiled mark', async () => {
     const typography = await page.getByText('Nexus Superharness').first().evaluate((node) => {
       const style = getComputedStyle(node)
       return {
         family: style.fontFamily,
         weight: style.fontWeight,
-        loaded: document.fonts.check('500 14px "Space Grotesk"'),
       }
     })
-    expect(typography.family).toContain('Space Grotesk')
-    expect(typography.weight).toBe('500')
-    expect(typography.loaded).toBe(true)
+    expect(typography.family.startsWith('"Plus Jakarta Sans"')).toBe(true)
+    expect(typography.weight).toBe('600')
+    // The bundled face must draw the name, not the Space Grotesk fallback behind it.
+    expect(await page.evaluate(async () => (await document.fonts.load('600 15px "Plus Jakarta Sans"')).length)).toBeGreaterThan(0)
+    const tile = await page.locator('[data-window-drag] [data-nexus-brand-tile]').evaluate((node) => {
+      const style = getComputedStyle(node)
+      return { radius: style.borderTopLeftRadius, border: style.borderTopWidth, style: style.borderTopStyle }
+    })
+    expect(tile).toEqual({ radius: '6px', border: '1px', style: 'solid' })
   })
 
   it('aligns the macOS wordmark with the sidebar navigation gutter', async () => {

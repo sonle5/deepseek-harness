@@ -3,7 +3,7 @@
  * reports a failed read, and explicitly declared files for a closing turn.
  */
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
@@ -84,9 +84,15 @@ export function Deliverables({
   const host = usePresentedHost(value => value)
   const announced = showCodeDiff ? matched.changes : null
   const summary = useChangesSummary(value => announced === null ? undefined : value[changesSummaryUrl(sessionId, announced.seq)])
+  // One mount-time read per announcement; a later Retry is the reader's choice, never a response to the published state.
+  const mounted = useRef<string | null>(null)
   useEffect(() => {
-    if (announced !== null && (summary === undefined || summary === 'error')) void loadChangesSummary(sessionId, announced.seq)
-  }, [announced, summary, sessionId, loadChangesSummary])
+    if (announced === null) return
+    const url = changesSummaryUrl(sessionId, announced.seq)
+    if (mounted.current === url) return
+    mounted.current = url
+    void loadChangesSummary(sessionId, announced.seq)
+  }, [announced, sessionId, loadChangesSummary])
   const changes = announced !== null && typeof summary === 'object' && summary.files.length > 0
     ? { seq: announced.seq, ...summary }
     : null

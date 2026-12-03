@@ -715,6 +715,28 @@ describe('ChangedFiles card', () => {
     expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toEqual(served)
   })
 
+  it('reads a persistently failing summary once per mount, and only Retry asks again', async () => {
+    const summaries = new ChangesSummaryStore()
+    const fetcher = vi.fn(async () => new Response('failed', { status: 500 }))
+    vi.stubGlobal('fetch', fetcher)
+    const { props, openFile, view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] }, summaries)
+    const url = changesSummaryUrl(brandString<SessionId>('child-session'), 5)
+    const settle = (): void => {
+      view.rerender(<Deliverables {...props} matched={{ changes, presented: [] }} openFile={openFile} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
+    }
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[url]).toBe('error') })
+    settle()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(props.loadChangesSummary).toHaveBeenCalledTimes(1)
+    expect(view.getByText(en['diff.error'])).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: en['presented.retry'] }))
+    await vi.waitFor(() => { expect(fetcher).toHaveBeenCalledTimes(2) })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(summaries.state.getSnapshot()[url]).toBe('error')
+  })
+
   it('sums the header from the Host totals, not from the capped list', () => {
     const capped = servedStore({ turn: 1, cwd: '/workspace', files: files.slice(0, 1), total: 2, added: 50, deleted: 20 })
     const { view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] as never[] }, capped)

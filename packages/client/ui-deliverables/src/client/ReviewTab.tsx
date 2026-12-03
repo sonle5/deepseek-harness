@@ -7,7 +7,7 @@
  * it stays read-only and says so.
  */
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
@@ -117,9 +117,13 @@ export function ReviewTab({
     signal.addEventListener('abort', forget, { once: true })
     return () => { signal.removeEventListener('abort', forget) }
   }, [signal, actions, tab.id])
+  // One mount-time read of this turn's summary; a later Retry is the reader's choice, never a response to the published state.
+  const summaryRead = useRef(false)
   useEffect(() => {
-    if (summary === undefined || summary === 'error') void loadChangesSummary(sessionId, seq)
-  }, [summary, sessionId, seq, loadChangesSummary])
+    if (summaryRead.current) return
+    summaryRead.current = true
+    void loadChangesSummary(sessionId, seq)
+  }, [sessionId, seq, loadChangesSummary])
   useEffect(() => {
     if (host === null) void reloadPresentedHost()
   }, [host, reloadPresentedHost])

@@ -9,6 +9,7 @@
     - tab "軌跡"
 - text: "Using ONE run_code program: run bash `echo CODE_ROUND_OK`, then read the file missing.txt catching its error in the program. Use `inspect(...)` to display an object with both outcomes. Then reply DONE and stop. {{clock}}"
 - button "コピー"
+- button "メッセージを編集"
 - status: 完了
 - button "完了まで {{duration}}" [expanded]
 - button "コードを実行しました、コマンドを実行しました、ファイルを読み取りました" [expanded]
@@ -26,6 +27,7 @@
 - button "コピー"
 - button "良い回答"
 - button "悪い回答"
+- button "返信を再生成"
 - button "新しい会話に分岐"
 - text: {{clock}}
 - textbox "メッセージを送信するかタスクを実行"

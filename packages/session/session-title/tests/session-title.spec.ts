@@ -51,7 +51,12 @@ describe('session title normalization', () => {
     ['Title: *Italic start*', 'Italic start'],
     ['Title: **Bold start**', 'Bold start'],
     ['**Session Title:** **Bold start**', 'Bold start'],
+    ['**Title: Foo**', 'Foo'],
+    ['*Title: Foo*', 'Foo'],
+    ['**Session Title: Foo**', 'Foo'],
+    ['**Title: Foo', 'Foo'],
     ['Title: **Bold', '**Bold'],
+    ['Title: ****', '****'],
   ])('removes a leading Markdown label prefix from %j', (input, title) => {
     expect(normalizeSessionTitle(input, 200)).toBe(title)
   })

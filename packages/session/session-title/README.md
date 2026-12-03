@@ -94,7 +94,7 @@ Per-session work state tracks a revision counter, an in-flight fallback, and pen
 
 ### Normalization
 
-Accepted titles are cleaned of terminal control sequences, directional and invisible controls, and non-whitespace C0/C1 controls; whitespace is normalized, and truncation to the byte caps never splits a Unicode code point. The deterministic fallback takes the first eligible message's leading words within `fallbackMaxWords` and `fallbackMaxBytes`.
+Accepted titles are cleaned of terminal control sequences, directional and invisible controls, and non-whitespace C0/C1 controls; whitespace is normalized, and truncation to the byte caps never splits a Unicode code point. A title is a label, not rendered Markdown: a leading label (`**Session Title:**`, `Title:`), heading, blockquote or list marker, or fenced-code opener is removed, while emphasis inside the title text is kept. The `title` projection unit applies the same normalization when it folds a stored event, so titles accepted under older rules display clean once their projection cache is rebuilt. The deterministic fallback takes the first eligible message's leading words within `fallbackMaxWords` and `fallbackMaxBytes`.
 
 </details>
 

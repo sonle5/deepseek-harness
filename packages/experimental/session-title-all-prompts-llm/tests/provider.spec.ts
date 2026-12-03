@@ -245,6 +245,7 @@ describe('all-messages LLM title provider', () => {
   it.each([
     [['**Continuing Previous', ' Session**\n\nthe only message is "continue".'], 'Continuing Previous Session'],
     [['\n  *Greeting*  \n'], 'Greeting'],
+    [['**Session Title:** 4K Film Deliverable Final Walkthrough'], '4K Film Deliverable Final Walkthrough'],
     [['**a** and **b**\nnote'], '**a** and **b**'],
     [['Fix *args* handling'], 'Fix *args* handling'],
     [['*args'], '*args'],

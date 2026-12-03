@@ -10,6 +10,12 @@ const ESC_SEQUENCE = /\u001B[@-_]/gu
 const CONTROL_CHARACTER = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/gu
 /** Directional and invisible controls that can make a displayed title deceptive. */
 const DIRECTIONAL_CONTROL = /[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]/gu
+/** Leading Markdown headings, blockquote and list markers, and fenced code. */
+const MARKDOWN_BLOCK_PREFIX = /^(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+|`{3,}\w*)/u
+/** Leading label a model prepends to its own title, such as `Session title:` or `**Title:**`. */
+const LABEL_PREFIX = /^\*{0,3}(?:session title|title)\*{0,3}\s*:\s*\*{0,3}\s*/iu
+/** An emphasis marker left at the start of a stripped label text. */
+const LABEL_MARKER = /\*{2,3}/u
 
 /** Reject an invalid public text limit. */
 function assertPositiveInteger(name: string, value: number): void {
@@ -18,15 +24,29 @@ function assertPositiveInteger(name: string, value: number): void {
   }
 }
 
+/**
+ * Drop the Markdown block markers and label a title is a label for, not
+ * rendered Markdown. Only a leading marker is removed, so emphasis inside the
+ * title text survives.
+ */
+function stripMarkdownPrefix(input: string): string {
+  if (LABEL_PREFIX.test(input)) {
+    const stripped = input.replace(LABEL_PREFIX, '')
+    if (stripped.length > 0 && !LABEL_MARKER.test(stripped.slice(0, 3))) return stripped
+  }
+  return MARKDOWN_BLOCK_PREFIX.test(input) ? input.replace(MARKDOWN_BLOCK_PREFIX, '') : input
+}
+
 /** Remove controls and produce one trimmed, whitespace-normalized line. */
 function cleanTitleText(input: string): string {
-  return input
+  return stripMarkdownPrefix(input
     .replace(OSC_SEQUENCE, '')
     .replace(CSI_SEQUENCE, '')
     .replace(ESC_SEQUENCE, '')
     .replace(CONTROL_CHARACTER, '')
     .replace(DIRECTIONAL_CONTROL, '')
     .replace(/\s+/gu, ' ')
+    .trim())
     .trim()
 }
 

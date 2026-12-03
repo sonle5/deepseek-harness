@@ -1,7 +1,7 @@
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContextFormed } from '@deepseek-ai/dsh-llm'
 import { Context } from '@deepseek-ai/cordis'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished } from 'vitest'
 import SessionStore, { Session, type SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -39,9 +39,51 @@ describe('session title normalization', () => {
     expect(Buffer.byteLength(fallbackSessionTitle('😀😀', 5, 5), 'utf8')).toBe(4)
   })
 
+  it.each([
+    ['**Session Title:** 4K Film Deliverable Final Walkthrough (45s–55s)', '4K Film Deliverable Final Walkthrough (45s–55s)'],
+    ['Session Title: Plain label', 'Plain label'],
+    ['**Title:** A bold label', 'A bold label'],
+    ['title: lower case', 'lower case'],
+    ['## Heading Title', 'Heading Title'],
+    ['# Heading Title', 'Heading Title'],
+    ['- Bullet title', 'Bullet title'],
+    ['> Quoted title', 'Quoted title'],
+  ])('removes a leading Markdown label prefix from %j', (input, title) => {
+    expect(normalizeSessionTitle(input, 200)).toBe(title)
+  })
+
+  it.each([
+    'Use **bold** for emphasis',
+    'Fix *args* handling',
+    'Session Title:',
+    '**Session Title:**',
+    'Implement a - b parsing',
+  ])('keeps emphasis and label-only text inside a title %j', (input) => {
+    expect(normalizeSessionTitle(input, 200)).toBe(input)
+  })
+
   it('rejects non-positive and fractional public limits', () => {
     expect(() => truncateTitleUtf8('title', 0)).toThrow(/maxBytes must be a positive integer/)
     expect(() => fallbackSessionTitle('title', 1.5, 10)).toThrow(/maxWords must be a positive integer/)
+  })
+})
+
+describe('title projection normalization', () => {
+  it('refolds titles stored with a Markdown label prefix', async () => {
+    const ctx = new Context()
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    await ctx.plugin(SessionTitleService, CONFIG)
+    const session = ctx.sessions.create(brandString<SessionId>('stored-prefix'))
+    session.append('session/title', {
+      title: '**Session Title:** 4K Film Deliverable Final Walkthrough',
+      messageSeqs: [],
+      source: { kind: 'user' },
+    })
+
+    expect(ctx.sessionProjections.snapshot(session).values.title).toBe('4K Film Deliverable Final Walkthrough')
   })
 })
 

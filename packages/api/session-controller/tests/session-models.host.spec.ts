@@ -475,6 +475,53 @@ describe('Web session model selection', () => {
     await ctx.fiber.dispose()
   })
 
+  it('names a route whose absent API key leaves it with no catalog, beside the routes that did load or fail', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    // One adapter for several routes, as llm-pi-ai does: a dead endpoint throws, a missing credential reads as empty.
+    ctx.effect(() => ctx.llm.registerAdapter(['keyless', 'keyed', 'broken', 'deepseek-account'], new class extends LlmAdapter {
+      override providerInfo(provider: string): LlmProviderInfo {
+        return { id: provider, name: provider.toUpperCase() }
+      }
+
+      override listModels(provider: string): Promise<readonly LlmModelInfo[]> {
+        if (provider === 'broken') return Promise.reject(new Error('catalog offline'))
+        return Promise.resolve(provider === 'keyed'
+          ? [{ provider, id: 'listed', name: 'Listed' }]
+          : [])
+      }
+
+      override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+        // Catalog tests never enter provider streaming.
+      }
+    }()))
+    const describe = vi.fn(async (_ref: string) => ({ configured: false, writable: true }))
+    ctx.provide('credentials', { describe } as never)
+    ctx.provide('settings', { describe: () => [{ ns: 'routes', value: {
+      providers: {
+        keyless: { apiKeyEnv: 'KEYLESS_KEY' },
+        keyed: { apiKeyEnv: 'KEYED_KEY' },
+        broken: { apiKeyEnv: 'BROKEN_KEY' },
+        nameless: { apiKeyEnv: 'not a reference' },
+      },
+    } }] } as never)
+    ctx.effect(() => ctx.llm.registerConfigurableProviders([
+      'keyless', 'keyed', 'broken', 'nameless', 'dormant', 'deepseek-account',
+    ].map(provider => ({ provider, displayName: provider.toUpperCase(), settingsNs: 'routes', settingsPath: ['providers', provider] }))))
+    try {
+      const catalog = await buildModelCatalog(ctx, { provider: 'keyless', model: 'ghost' })
+      expect(catalog.routableProviders).toEqual(['keyed'])
+      expect(catalog.groups).toEqual([{ id: 'keyed', name: 'KEYED', models: [{ id: 'listed', name: 'Listed' }] }])
+      // A thrown load keeps its message; an unkeyed route reports the reason and no retryable text.
+      expect(catalog.failures).toEqual([
+        { id: 'broken', name: 'BROKEN', message: 'catalog offline' },
+        { id: 'keyless', name: 'KEYLESS', reason: 'missing-api-key' },
+      ])
+      // Only the unkeyed route is inspected: a listed group or a load failure already explains its route.
+      expect(describe).toHaveBeenCalledExactlyOnceWith('KEYLESS_KEY')
+    } finally { await ctx.fiber.dispose() }
+  })
+
   it('rejects unlisted models and records validated selections for the next step', async () => {
     const { ctx, agent, sessionId } = await harness()
     const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp' })

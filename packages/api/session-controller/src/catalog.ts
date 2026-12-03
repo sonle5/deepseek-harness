@@ -1,12 +1,13 @@
 /** Shared projection of the live LLM registry into the browser model catalog. */
 
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import { credentialRef, isCredentialRefName } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import type { LlmModelInfo } from '@deepseek-ai/dsh-llm'
 import type { Context } from '@deepseek-ai/cordis'
 import type {
   ModelCatalog,
+  ModelCatalogFailure,
   ModelReasoning,
   ModelSelection,
 } from './types.ts'
@@ -15,7 +16,7 @@ import type {
  * Build the browser model catalog without requiring a Session.
  * @param ctx - Host context carrying the live LLM registry.
  * @param defaultSelection - deployment default used before a Session selects a model.
- * @returns successful non-empty provider groups and isolated provider failures.
+ * @returns successful non-empty provider groups, unkeyed advertised providers, and isolated provider failures.
  */
 export async function buildModelCatalog(
   ctx: Context,
@@ -64,12 +65,52 @@ export async function buildModelCatalog(
   }))
   const groups = catalog.flatMap(item => item.kind === 'group' ? [item.group] : [])
     .filter(group => group.models.length > 0)
+  // A route is explained by a listed group or by a load failure; an empty group says nothing beyond "no models".
+  const handled = new Set([
+    ...groups.map(group => group.id),
+    ...catalog.flatMap(item => item.kind === 'failure' ? [item.failure.id] : []),
+  ])
   return {
     default: { ...defaultSelection },
     routableProviders: groups.map(group => group.id),
     groups,
-    failures: catalog.flatMap(item => item.kind === 'failure' ? [item.failure] : []),
+    failures: [
+      ...catalog.flatMap(item => item.kind === 'failure' ? [item.failure] : []),
+      ...await unkeyedProviders(ctx, handled),
+    ],
   }
+}
+
+/**
+ * Report routes that could not be catalogued because their API-key reference has no stored value. An adapter whose
+ * `listModels` returns nothing for a missing credential (llm-pi-ai) otherwise leaves no group and no failure, so this
+ * is the only record of why a selector is empty. The account route authenticates another way and stays out.
+ * @param ctx - Host context carrying the LLM registry, settings, and credentials services.
+ * @param handled - route ids the catalog already recorded as a group or a load failure.
+ * @returns one failure per unkeyed route, in registration order.
+ */
+async function unkeyedProviders(ctx: Context, handled: ReadonlySet<string>): Promise<ModelCatalogFailure[]> {
+  const settings = ctx.get('settings')
+  const credentials = ctx.get('credentials')
+  if (settings === undefined || credentials === undefined) return []
+  const providers = new Map(ctx.llm.listProviders().map(provider => [provider.id, provider]))
+  const namespaces = settings.describe({ redactSecrets: true })
+  const failures: ModelCatalogFailure[] = []
+  for (const provider of ctx.llm.listConfigurableProviders()) {
+    if (provider.provider === 'deepseek-account' || handled.has(provider.provider)) continue
+    const route = providers.get(provider.provider)
+    if (route === undefined) continue
+    let profile: unknown = namespaces.find(namespace => namespace.ns === provider.settingsNs)?.value
+    for (const key of provider.settingsPath) {
+      profile = typeof profile === 'object' && profile !== null ? Reflect.get(profile, key) : undefined
+    }
+    if (typeof profile !== 'object' || profile === null) continue
+    const ref: unknown = Reflect.get(profile, 'apiKeyEnv')
+    if (typeof ref !== 'string' || !isCredentialRefName(ref)) continue
+    if ((await credentials.describe(credentialRef(ref))).configured) continue
+    failures.push({ id: route.id, name: route.name, reason: 'missing-api-key' })
+  }
+  return failures
 }
 
 /**

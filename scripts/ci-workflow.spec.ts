@@ -298,6 +298,75 @@ describe('CI workflow', () => {
     }
   })
 
+  it('installs the Python 3.10 toolchain with uv in the SDK wheel and executable builder jobs', () => {
+    const workflow = loadWorkflow('.github/workflows/build-exe-for-python-sdk.yml')
+    const stepsOf = (name: string): Record<string, unknown>[] => {
+      const steps = workflowJob(workflow, name).steps
+      if (!Array.isArray(steps)) throw new TypeError(`${name} must define steps`)
+      return steps.filter(isRecord)
+    }
+    // setup-python rewrites AGENT_TOOLSDIRECTORY to /Users/runner/hostedtoolcache
+    // on macOS, which a self-hosted Mac cannot create, and its installer needs
+    // an admin pkg target. The uv toolchain stays under the runner's HOME.
+    for (const name of ['sdk-wheel', 'build']) {
+      const uses = stepsOf(name).map(step => step.uses)
+      expect(uses.filter(value => typeof value === 'string' && value.startsWith('actions/setup-python@')), name).toEqual([])
+      expect(uses.filter(value => typeof value === 'string' && value.startsWith('astral-sh/setup-uv@')), name).toHaveLength(1)
+      expect(JSON.stringify(workflowJob(workflow, name)), name).not.toContain('uv==')
+    }
+    const wheel = stepsOf('sdk-wheel')
+    // The SDK wheel job builds no artifacts that need its cache, so it
+    // restores the managed interpreter alone.
+    expect(wheel.find(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@')))
+      .toMatchObject({ with: { version: '0.11.23', 'python-version': '3.10', 'cache-python': true } })
+
+    // setup-uv exports only UV_PYTHON, so the jobs must also put the managed
+    // interpreter first on PATH before any later `python` runs. The build job
+    // also covers node24-win-x64, where bash and python.exe apply.
+    const installKey = 'setup-python-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}'
+    const interpreterDirectory = '${{ runner.temp }}/' + installKey
+    for (const name of ['sdk-wheel', 'build']) {
+      const setupUv = stepsOf(name).find(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@'))
+      const install = stepsOf(name).find(step => step.name === 'Install Python 3.10')
+      expect(install).toBeDefined()
+      // setup-uv caches its own interpreter directory, so the job must make it
+      // the one the install step writes for `cache-python` to cover anything.
+      expect(setupUv?.env, name).toMatchObject({ UV_PYTHON_INSTALL_DIR: interpreterDirectory })
+      expect(install?.shell, name).toBe('bash')
+      expect(String(install?.run), name).toContain('uv python install 3.10 --no-bin')
+      expect(String(install?.run), name).toContain('$(dirname "$(uv python find 3.10)")')
+      // Windows runs the step under bash and its later Python steps under pwsh,
+      // which reads GITHUB_PATH entries unchanged, so the entry is the native
+      // Windows form; python.exe resolves from the bare name as well.
+      expect(String(install?.run), name).toContain('if command -v cygpath >/dev/null 2>&1; then')
+      expect(String(install?.run), name).toContain('python_exe="$python_bin/python.exe"')
+      expect(String(install?.run), name).toContain('python_bin="$(cygpath -w "$python_bin")"')
+      expect(String(install?.run), name).toContain('echo "$python_bin" >> "$GITHUB_PATH"')
+      expect(String(install?.run), name).not.toContain('cygpath -u')
+      // Later steps read PATH only, so the job proves the `python` they see is
+      // the managed 3.10 rather than the image interpreter.
+      const verify = stepsOf(name).find(step => step.name === 'Verify python resolves to 3.10')
+      expect(verify, name).toMatchObject({ shell: 'bash' })
+      expect(String(verify?.run), name).toContain('[ "$version" = 3.10 ]')
+      expect(install?.env, name).toBeUndefined()
+    }
+    const steps = stepsOf('build')
+    const setupIndex = steps.findIndex(step => typeof step.uses === 'string' && step.uses.startsWith('astral-sh/setup-uv@'))
+    const nodeIndex = steps.findIndex(step => typeof step.uses === 'string' && step.uses.startsWith('actions/setup-node@'))
+    expect(setupIndex).toBeGreaterThan(nodeIndex)
+    // The persistent Mac exports uv to its own tool directories so later runs
+    // reuse it instead of sharing one machine-wide binary.
+    const toolDirectory = '${{ runner.temp }}/setup-uv-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}'
+    expect(steps[setupIndex]).toMatchObject({
+      with: {
+        version: '0.11.23',
+        'python-version': '3.10',
+        'tool-dir': `${toolDirectory}/tools`,
+        'tool-bin-dir': `${toolDirectory}/bin`,
+      },
+    })
+  })
+
   it('prepares confinement before Node compatibility smokes', () => {
     const job = workflowJob(loadWorkflow('.github/workflows/ci.yml'), 'node-compat')
     if (!Array.isArray(job.steps)) throw new TypeError('Node compatibility job must define steps')
@@ -1868,7 +1937,9 @@ describe('Python release workflows', () => {
     expect(workflowJson).toContain('/work/dist-python/$RUNTIME_WHEEL')
     expect(workflowJson).not.toContain('--find-links dist-python')
     expect(workflowJson).not.toContain('--find-links /work/dist-python')
-    expect(workflowJson).not.toContain('cygpath')
+    // Git for Windows' cygpath converts the interpreter directory; both
+    // toolchain steps guard it so hosted Linux and macOS skip the lookup.
+    expect(workflowJson.split('command -v cygpath').length - 1).toBe(2)
     expect(manylinuxAddon).toMatchObject({ if: "runner.os == 'Linux'" })
     expect(JSON.stringify(manylinuxAddon)).toContain('manylinux_2_28_x86_64')
     expect(JSON.stringify(manylinuxAddon)).toContain('manylinux_2_28_aarch64')

@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-03-python-runtime-uv-toolchain.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/process/2026-12-03-python-runtime-uv-toolchain.md
+/agent-note-python-runtime-builds-provision-cpython-3-10-with-uv:
+  en: af8cfd7ad462b550
+  zh: 5e692a9b8ac994da
+/agent-note-python-runtime-builds-provision-cpython-3-10-with-uv/problem:
+  en: 08903d7991bf2eb7
+  zh: c33a1afd0ed98534
+/agent-note-python-runtime-builds-provision-cpython-3-10-with-uv/decision:
+  en: a585408a166186ec
+  zh: 08d44f582dae449d
+/agent-note-python-runtime-builds-provision-cpython-3-10-with-uv/alternatives-considered:
+  en: b4c112706ca497e0
+  zh: 6f1d00d1f38c0266
+/agent-note-python-runtime-builds-provision-cpython-3-10-with-uv/consequences:
+  en: fd4437467d46ce39
+  zh: ff1b205db2483797

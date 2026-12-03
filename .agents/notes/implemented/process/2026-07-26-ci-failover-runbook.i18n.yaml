@@ -11,6 +11,9 @@
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/decision:
   en: 75342922d2186cbe
   zh: c0964df12e6fe085
+/agent-note-ci-failover-runbook-hosted-pools-in-house-pool/decision/the-self-hosted-mac-provisions-its-python-toolchain:
+  en: da937c96a12b16a3
+  zh: 4aa02f65b12cafeb
 /agent-note-ci-failover-runbook-hosted-pools-in-house-pool/decision/release-rehearsals-share-the-linux-switch:
   en: 01e74068e0a96375
   zh: aa811861ce30cb47

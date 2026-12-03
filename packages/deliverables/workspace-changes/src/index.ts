@@ -207,11 +207,32 @@ export function apply(ctx: Context, config: Config): void {
       const record = byId.get(sessionId)?.record(seq) ?? await (await stored(sessionId, seq))?.materialize(await gitRunner())
       return record === undefined ? undefined : diffRecord(record, index, limits, AbortSignal.any([signal, lifetime.signal]))
     },
-    reviewState: (sessionId, seq, signal) => byId.get(sessionId)?.reviewState(seq, signal)
-      ?? reviewRecordFile(sessionId, seq, signal, (record, combined) => record.reviewState(combined), (error: unknown) => {
+    async reviewState(sessionId, seq, signal) {
+      const live = byId.get(sessionId)
+      if (live?.record(seq) !== undefined) return live.reviewState(seq, signal)
+      try {
+        const loaded = await stored(sessionId, seq)
+        if (loaded === undefined) return undefined
+        // A record whose repository has since been removed reports the repository it names, which can no longer be read.
+        const reviewer = await loaded.reviewer(await gitRunner()).catch(() => undefined)
+        if (reviewer === undefined) {
+          const { snapshot, files } = loaded.summary
+          if (snapshot === undefined) return undefined
+          return {
+            git: true,
+            hasStaged: false,
+            files: files.map(() => ({ stageable: false, staged: false, revertible: false, reverted: false, revertedHunks: [] })),
+          }
+        }
+        return await reviewRecordFile(sessionId, seq, signal, (record, combined) => record.reviewState(combined), (error: unknown) => {
+          warn(`workspace-changes: unreadable record ${seq} of Session ${sessionId}: ${String(error)}`)
+          return undefined
+        })
+      } catch (error: unknown) {
         warn(`workspace-changes: unreadable record ${seq} of Session ${sessionId}: ${String(error)}`)
         return undefined
-      }),
+      }
+    },
     revert: (sessionId, seq, index, hunk, signal) => byId.get(sessionId)?.revert(seq, index, hunk, signal)
       ?? reviewRecordFile(sessionId, seq, signal, (record, combined) => record.revert(index, hunk, combined),
         (error: unknown) => ({ ok: false, reason: 'failed', detail: error instanceof Error ? error.message : String(error) })),

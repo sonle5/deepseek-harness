@@ -466,6 +466,27 @@ describe('ReviewTab', () => {
       expect(view.container.querySelector('[data-diff-hunk-revert]')).toBeNull()
     })
 
+    it('says the turn’s repository is gone when no listed file can be acted on', () => {
+      const summaries = new ChangesSummaryStore()
+      const review = new ChangesReviewController()
+      const { view } = mount({ summaries, review })
+      act(() => { summaries.state.set({ [SUMMARY_URL]: summary }) })
+      act(() => {
+        review.state.set({
+          [REVIEW_URL]: {
+            git: true,
+            hasStaged: false,
+            files: summary.files.map(() => ({ stageable: false, staged: false, revertible: false, reverted: false, revertedHunks: [] })),
+          },
+        })
+      })
+      expect(view.getByText(en['review.repositoryGone'])).toBeTruthy()
+      expect(view.queryByText(en['review.readOnly'])).toBeNull()
+      expect(view.container.querySelector('[data-review-tool="stage"]')).toBeNull()
+      expect(view.container.querySelector('[data-review-tool="revert"]')).toBeNull()
+      expect(view.container.querySelector('[data-review-commit]')).toBeNull()
+    })
+
     it('asks before reverting a file or a hunk, and reverts only on confirmation', () => {
       const fixed = { ...file, revertible: false, stageable: false }
       const { view, injected } = mountReady({ git: true, hasStaged: false, files: [file, fixed, file, file] })

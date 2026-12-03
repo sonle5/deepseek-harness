@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for 2026-12-03-permanent-thread-delete.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-03-permanent-thread-delete.md
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends:
+  en: ccdb285dd922b5e9
+  zh: e642e3a9ff2aab4f
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/problem:
+  en: 7f5e9409148fd855
+  zh: 52d86a385e56eae2
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/proposal:
+  en: f65ce742b45f7950
+  zh: fbc45d274c850b47
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/proposal/storage-both-backends:
+  en: 8b9c644aba04bb60
+  zh: 3360fbc744af582b
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/proposal/api-session-controller-to-client:
+  en: b93b4fb2c3c72db5
+  zh: 9bbc2a362c9485aa
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/proposal/stopping-an-open-or-running-thread:
+  en: 80e7584f693433fd
+  zh: 0e37c4411b239a8e
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/proposal/client:
+  en: cbab8bf0c6fa6ee9
+  zh: adaff671696fcb1d
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/alternatives-considered:
+  en: 797748d65c9810f0
+  zh: c34cb55192ba7955
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/acceptance-criteria:
+  en: 545cecca8bd75e34
+  zh: 19f6130e59e6da72
+/agent-note-permanent-thread-delete-across-both-session-persistence-backends/risks:
+  en: 1e892f99cfabdbf3
+  zh: fd2cf7c899e769ea

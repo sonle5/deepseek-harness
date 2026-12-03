@@ -15,6 +15,10 @@ on:
   # this event for them (see parity-loop.yml).
   repository_dispatch:
     types: [loop-merged]
+  # Manual runs prove the self-hosted Mac legs (seatbelt, unit-darwin) on a
+  # branch before its push lane starts; the macOS route admits them exactly as
+  # it admits branch pushes.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -44,6 +48,12 @@ jobs:
   # sandbox-exec) would otherwise pass as a false green — the same trap
   # e2e.yml's key preflight guards against. Each leg therefore asserts BOTH
   # its platform files actually ran: `Test Files  2 passed (2)`, no skips.
+  #
+  # Under DSH_CI_MACOS=selfhosted the seatbelt leg moves to the self-hosted
+  # Mac, under the same event and actor gate as unit-darwin below: GitHub's
+  # hosted macOS image abandons the job before a runner acquires it often
+  # enough that red on this leg carried no information. Every other leg, and
+  # every other switch value, keeps its GitHub-hosted image.
   sandbox-e2e:
     strategy:
       fail-fast: false
@@ -65,14 +75,25 @@ jobs:
             runner: seatbelt
     name: sandbox e2e (${{ matrix.runner }}, ${{ matrix.os }})
     runs-on: >-
-      ${{ matrix.runner == 'bwrap' && vars.DSH_CI_FAILOVER_LINUX == 'blacksmith'
+      ${{ matrix.runner == 'seatbelt' && vars.DSH_CI_MACOS == 'selfhosted'
+          && (github.event_name == 'push' || github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch')
+          && github.actor != 'dependabot[bot]'
+          && fromJSON('["self-hosted", "macOS", "ARM64"]')
+          || matrix.runner == 'bwrap' && vars.DSH_CI_FAILOVER_LINUX == 'blacksmith'
           && 'blacksmith-4vcpu-ubuntu-2404'
           || matrix.os }}
+    # The hosted seatbelt job is cancelled on the image before a runner
+    # acquires it; this ceiling still bounds the self-hosted Mac, which runs
+    # the same two files.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
 
+      # The self-hosted Mac keeps a persistent workspace, and pnpm/action-setup
+      # otherwise installs pnpm beside the job's workspace clone.
       - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
 
       - uses: actions/setup-node@v7.0.0
         with:
@@ -145,13 +166,13 @@ jobs:
   # budget below is a completion ceiling, not a latency target: the full suite
   # takes 16 minutes on a fast macos-latest runner and was under half done at
   # 20 on the slowest observed. DSH_CI_MACOS=selfhosted moves this job to the
-  # self-hosted Mac; any other value keeps macos-latest. Only branch pushes
-  # trigger this workflow.
+  # self-hosted Mac; any other value keeps macos-latest. Only branch pushes,
+  # loop merges, and manual dispatches trigger this workflow.
   unit-darwin:
     name: unit tests (darwin parity)
     runs-on: >-
       ${{ vars.DSH_CI_MACOS == 'selfhosted'
-          && (github.event_name == 'push' || github.event_name == 'repository_dispatch')
+          && (github.event_name == 'push' || github.event_name == 'repository_dispatch' || github.event_name == 'workflow_dispatch')
           && github.actor != 'dependabot[bot]'
           && fromJSON('["self-hosted", "macOS", "ARM64"]')
           || 'macos-latest' }}

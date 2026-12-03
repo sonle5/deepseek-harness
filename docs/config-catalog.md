@@ -5567,7 +5567,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-workspace-changes`
 
 - `inject`: `subprocess` · `fs`
-- `source`: [`packages/deliverables/workspace-changes/src/index.ts:40`](../packages/deliverables/workspace-changes/src/index.ts)
+- `source`: [`packages/deliverables/workspace-changes/src/index.ts:42`](../packages/deliverables/workspace-changes/src/index.ts)
 
 ```ts config-catalog
 /** Storage location, retention, and snapshot, capture, and comparison bounds. Invalid values fail plugin load. */

@@ -381,11 +381,11 @@
   border-radius: 999px;
   corner-shape: round;
   background: var(--dsw-alias-button-info-fill);
-  /* On-color ink, not the foreground token: the arrow stays white on the blue
-     fill in both themes (design 34:10465). */
-  color: var(--dsw-alias-label-on-color);
+  /* The info family's own ink: white on the deep cyan in light, dark ink on
+     the bright cyan in dark, matching the primary button. */
+  color: var(--dsw-alias-button-info-foreground);
   cursor: pointer;
-  transition: background-color 100ms ease;
+  transition: background-color 150ms var(--ds-ease-in-out);
 }
 
 /* Solid artwork uses a smaller footprint than the thin send arrow. */
@@ -399,9 +399,19 @@
   }
 }
 
+.primary:active:not(:disabled) {
+  background: var(--dsw-alias-button-info-active);
+}
+
 .primary:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary {
+    transition: none;
+  }
 }
 
 /* Sending: the message waits for the Host to accept it. The circle keeps its

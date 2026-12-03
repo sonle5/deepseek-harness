@@ -67,7 +67,7 @@ function RenameForm({ request, renameSession, onSettle, t }: {
       title={t('rename.session.title')}
       footer={(
         <>
-          <Button variant="outline" disabled={renaming} onClick={close}>{t('cancel')}</Button>
+          <Button variant="secondary" disabled={renaming} onClick={close}>{t('cancel')}</Button>
           <Button variant="primary" disabled={blocked} onClick={confirm}>{t('rename')}</Button>
         </>
       )}

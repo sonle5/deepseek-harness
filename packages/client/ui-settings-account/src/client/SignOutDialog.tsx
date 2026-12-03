@@ -33,7 +33,7 @@ export function SignOutDialog({ running, signOut, close, t }: {
       {failed && <p className={css.description} role="alert">{t('failed')}</p>}
     </div>
     <div className={css.actions}>
-      <Button variant="outline" className={css.secondaryButton} disabled={busy} onClick={dismiss}>{t('cancel')}</Button>
+      <Button variant="secondary" className={css.secondaryButton} disabled={busy} onClick={dismiss}>{t('cancel')}</Button>
       <Button variant="primary" className={css.primaryButton} disabled={busy}
         onClick={() => { void confirm() }}>{t('signOut')}</Button>
     </div>

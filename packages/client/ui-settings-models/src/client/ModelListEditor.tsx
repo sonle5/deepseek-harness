@@ -401,7 +401,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         className={styles['fetchDialog'] as string}
         footer={(
           <>
-            <Button variant="outline" onClick={closePicker}>{t('cancel')}</Button>
+            <Button variant="secondary" onClick={closePicker}>{t('cancel')}</Button>
             <Button
               variant="outline"
               disabled={emptiesList}

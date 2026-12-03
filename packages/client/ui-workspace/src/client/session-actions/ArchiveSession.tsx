@@ -99,7 +99,7 @@ function ArchiveConfirmForm({ request, stopAndArchiveSession, onSettle, t }: {
       description={t('archive.confirm.desc', { title: request.displayTitle })}
       footer={(
         <>
-          <Button variant="outline" disabled={archiving} onClick={close}>{t('cancel')}</Button>
+          <Button variant="secondary" disabled={archiving} onClick={close}>{t('cancel')}</Button>
           <Button
             variant="outline"
             className={browserCss.deleteAction}

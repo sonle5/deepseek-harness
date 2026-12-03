@@ -14,6 +14,13 @@
   color: var(--dsw-alias-label-primary);
   background: transparent;
   padding: 0 14px;
+  transition: background-color 150ms var(--ds-ease-in-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
 }
 
 .button:disabled {
@@ -44,13 +51,28 @@
     background: var(--dsw-alias-button-primary-hover);
   }
 
+  .secondary:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
   .ghost:hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);
   }
 }
 
-.ghost:active:not(:disabled) {
+.primary:active:not(:disabled) {
+  background: var(--dsw-alias-button-primary-active);
+}
+
+.ghost:active:not(:disabled),
+.secondary:active:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* Secondary actions beside a primary one: a 1px theme border on a transparent fill. */
+.secondary {
+  border: 1px solid var(--dsw-alias-button-secondary-border);
+  background: transparent;
 }
 
 /* The transparent border preserves layout; the inset stroke stays complete at fractional widths. */

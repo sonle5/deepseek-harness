@@ -362,7 +362,7 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
         // place that states the operation is still running.
         onClose={() => { if (!clearing) setClearConfirm(false) }}
         footer={<div className={css.confirmActions}>
-          <Button variant="outline" disabled={clearing} onClick={() => { setClearConfirm(false) }}>
+          <Button variant="secondary" disabled={clearing} onClick={() => { setClearConfirm(false) }}>
             {t('delete.cancel')}
           </Button>
           <Button

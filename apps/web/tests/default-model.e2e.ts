@@ -535,7 +535,7 @@ describe('web e2e: the composer model switch is the default for later sessions',
     expect(searchStyle.placeholderColor).toBe(searchStyle.captionColor)
     expect(searchStyle.iconCount).toBe(0)
     expect(searchStyle.background).toBe('rgba(0, 0, 0, 0)')
-    expect(searchStyle.radius).toBe('12px')
+    expect(searchStyle.radius).toBe('10px')
     expect(searchStyle.padding).toBe('5px 7px')
     expect(searchStyle.fontSize).toBe('12px')
     const modelWeights = await page.getByRole('menuitemradio').evaluateAll(rows => rows.map(row =>

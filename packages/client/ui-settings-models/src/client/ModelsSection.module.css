@@ -161,11 +161,20 @@
   }
 }
 
+.primaryButton:active:not(:disabled) {
+  background: var(--dsw-alias-button-primary-active);
+}
+
 .secondaryButton,
 .addButton {
   border: 0.5px solid var(--dsw-alias-border-l3);
   background: transparent;
   color: var(--dsw-alias-label-primary);
+}
+
+/* Secondary actions match the shared Button `secondary` variant. */
+.secondaryButton {
+  border: 1px solid var(--dsw-alias-button-secondary-border);
 }
 
 @media (hover: hover) {

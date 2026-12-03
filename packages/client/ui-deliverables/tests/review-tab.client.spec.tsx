@@ -420,6 +420,22 @@ describe('ReviewTab', () => {
     expect(view.container.querySelector('[data-diff-truncated]')?.textContent).toBe(`只显示前 ${MAX_RENDERED_LINES} 行`)
   })
 
+  it('reports a failed summary read as retryable instead of missing changes', () => {
+    const summaries = new ChangesSummaryStore()
+    summaries.state.set({ [SUMMARY_URL]: 'error' })
+    const { view, injected } = mount({ summaries, locale: zh })
+    expect(view.container.querySelector('[data-changes-review]')?.getAttribute('data-review-state')).toBe('error')
+    expect(view.getByText(zh['diff.error'])).toBeTruthy()
+    expect(view.queryByText(zh['diff.missing'])).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: zh['presented.retry'] }))
+    expect(injected.loadChangesSummary).toHaveBeenCalledTimes(2)
+    expect(injected.loadChangesSummary).toHaveBeenLastCalledWith('viewed', 5)
+    act(() => { summaries.state.set({ [SUMMARY_URL]: 'missing' }) })
+    expect(view.getByText(zh['diff.missing'])).toBeTruthy()
+    expect(view.queryByText(zh['diff.error'])).toBeNull()
+    expect(view.queryByRole('button', { name: zh['presented.retry'] })).toBeNull()
+  })
+
   it('falls back to the first file for an index the summary does not list, and forgets its state with the tab', () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: summary })

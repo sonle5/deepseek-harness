@@ -680,13 +680,39 @@ describe('ChangedFiles card', () => {
     expect(summaries.state.getSnapshot()).toEqual({})
     fetchMock.mockRejectedValueOnce(new Error('offline'))
     await summaries.load(brandString<SessionId>('child-session'), 5)
-    expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toBe('missing')
+    expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toBe('error')
     fetchMock.mockResolvedValueOnce(Response.json({ turn: 'x' }))
     await summaries.load(brandString<SessionId>('child-session'), 8)
-    expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 8)]).toBe('missing')
+    expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 8)]).toBe('error')
     await summaries.dispose()
     await summaries.load(brandString<SessionId>('child-session'), 9)
     expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 9)]).toBeUndefined()
+  })
+
+  it('reads a summary that failed again, and offers Retry until the next read serves it', async () => {
+    const summaries = new ChangesSummaryStore()
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      return url.endsWith('seq=5') ? Response.json(served) : new Response('gone', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    summaries.state.set({ [changesSummaryUrl(brandString<SessionId>('child-session'), 6)]: 'error' })
+    const { props, view } = renderCard(new PresentedOpenController(), en, { changes: { seq: 6 }, presented: [] }, summaries)
+    const status = view.container.querySelector('[data-changes-summary-error]')
+    expect(status?.textContent).toContain(en['diff.error'])
+    // The card never reports missing changes for a failed read.
+    expect(view.queryByText(en['diff.missing'])).toBeNull()
+    fireEvent.click(within(status as HTMLElement).getByRole('button', { name: en['presented.retry'] }))
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 6)]).toBe('missing') })
+    view.rerender(<Deliverables {...props} matched={{ changes: { seq: 6 }, presented: [] }} openFile={() => {}} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
+    expect(view.container.querySelector('[data-changes-summary-error]')).toBeNull()
+    expect(view.container.querySelector('[data-changed-files]')).toBeNull()
+    // A 500 is a failed read too, retried by the next load.
+    fetchMock.mockResolvedValueOnce(new Response('failed', { status: 500 }))
+    await summaries.load(brandString<SessionId>('child-session'), 5)
+    expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toBe('error')
+    await summaries.load(brandString<SessionId>('child-session'), 5)
+    expect(summaries.state.getSnapshot()[changesSummaryUrl(brandString<SessionId>('child-session'), 5)]).toEqual(served)
   })
 
   it('sums the header from the Host totals, not from the capped list', () => {

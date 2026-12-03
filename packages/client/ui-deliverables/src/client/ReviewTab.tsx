@@ -118,7 +118,7 @@ export function ReviewTab({
     return () => { signal.removeEventListener('abort', forget) }
   }, [signal, actions, tab.id])
   useEffect(() => {
-    if (summary === undefined) void loadChangesSummary(sessionId, seq)
+    if (summary === undefined || summary === 'error') void loadChangesSummary(sessionId, seq)
   }, [summary, sessionId, seq, loadChangesSummary])
   useEffect(() => {
     if (host === null) void reloadPresentedHost()
@@ -158,7 +158,7 @@ export function ReviewTab({
   const split = state?.split === true
   const wrap = state?.wrap === true
   const native = host !== null && host !== 'error' && host.available && phase !== 'nativeUnavailable'
-  const summaryState = summary === undefined || summary === 'loading' ? 'loading' : summary === 'missing' ? 'missing' : 'ready'
+  const summaryState = summary === undefined || summary === 'loading' ? 'loading' : summary === 'missing' ? 'missing' : summary === 'error' ? 'error' : 'ready'
   return (
     <div className={`${diffCss.root} ${css.root}`} data-changes-review data-review-state={summaryState}>
       <div className={diffCss.header}>
@@ -222,6 +222,10 @@ export function ReviewTab({
         data-review-notice={action?.kind}>{feedback}</p>}
       {summaryState === 'loading' && <p className={diffCss.status} role="status">{t('diff.loading')}</p>}
       {summaryState === 'missing' && <p className={diffCss.status}>{t('diff.missing')}</p>}
+      {summaryState === 'error' && <div className={diffCss.status}>
+        <span>{t('diff.error')}</span>
+        <Button size="sm" onClick={() => { void loadChangesSummary(sessionId, seq) }}>{t('presented.retry')}</Button>
+      </div>}
       {file !== undefined && <FileDiff state={diffState} split={split} wrap={wrap} t={t}
         retry={() => { void loadChangesDiff(sessionId, seq, index) }}
         hunkActions={git === undefined ? undefined : {

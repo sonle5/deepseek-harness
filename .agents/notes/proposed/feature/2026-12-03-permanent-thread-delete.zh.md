@@ -6,7 +6,7 @@ Status: proposed
 
 ## Problem
 
-归档是退掉一个会话的唯一方式。归档集合是持久的注册表记录，而 Session 日志仍原样留在磁盘上，所以归档的会话总能恢复，也始终占用存储。用户无法彻底删除会话，侧栏菜单、仅归档菜单以及 [#160](https://github.com/sonle5/deployments/deepseek-harness/issues/160) 引入的多选都没有提供该操作。
+归档是退掉一个会话的唯一方式。归档集合是持久的注册表记录，而 Session 日志仍原样留在磁盘上，所以归档的会话总能恢复，也始终占用存储。用户无法彻底删除会话，侧栏菜单、仅归档菜单以及 [#160](https://github.com/sonle5/deepseek-harness/issues/160) 引入的多选都没有提供该操作。
 
 删除不是纯客户端的改动。会话的持久状态分布在不止一处：`SessionPersistence` 写入的 Session 日志、工作区注册表中的归档集与固定集，以及 SQLite 会话查询索引这类派生读模型。漏掉其中任何一处，删除都会在重启后复现，或者留下一行打开后指向缺失日志的数据。
 

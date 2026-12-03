@@ -110,9 +110,10 @@ function FeedbackRatingButtons({
 
   const likeLabel = rating === 'positive' ? t('action.likeActive') : t('action.like')
   const dislikeLabel = rating === 'negative' ? t('action.dislikeActive') : t('action.dislike')
-  // A later shared load (another row's retry, a reconnect resync, the dialog's
-  // rate seed) publishes the Session as loaded, which retires this row's notice.
-  const showsLoadFailure = loadFailure !== null && loadStatus === 'error'
+  // This row's read and any retry publish `loading` first, and a later shared
+  // load (another row's retry, a reconnect resync, the dialog's rate seed)
+  // publishes `ready`; only the failed state keeps the notice.
+  const showsLoadFailure = loadFailure !== null && loadStatus !== 'ready'
 
   return (
     <>

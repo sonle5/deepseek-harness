@@ -14,6 +14,7 @@ import { useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { MessageId } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
@@ -65,11 +66,20 @@ function mount(options: {
   let rerender = () => {}
   const publish = (next: Partial<MessageFeedbackView>) => { Object.assign(view, next); rerender() }
   const results = options.ensureResults === undefined ? null : [...options.ensureResults]
-  const ensure = vi.fn(() => Promise.resolve<MessageFeedbackActionResult>(
-    results === null
+  // A read publishes the controller's `loading` view before it settles, as
+  // `refresh()` does; `settleView` lets a case hold that state and then publish
+  // the outcome the way `load()` does.
+  const settleView = (result: MessageFeedbackActionResult) => {
+    publish(result.ok ? { status: 'ready', error: null } : { status: 'error', error: result.view?.error ?? null })
+    return result
+  }
+  const ensure = vi.fn(() => {
+    const result = results === null
       ? options.ensureResult ?? { ok: true }
-      : results.length > 1 ? results.shift()! : results[0]!,
-  ))
+      : results.length > 1 ? results.shift()! : results[0]!
+    publish({ status: 'loading', error: null })
+    return Promise.resolve().then(() => settleView(result))
+  })
   const retract = vi.fn((_id: MessageId, _rating: MessageFeedbackRating) =>
     Promise.resolve<MessageFeedbackActionResult>(options.retractResult ?? { ok: true }))
   const openDialog = vi.fn((_id: MessageId, _rating: MessageFeedbackRating) => {})
@@ -368,27 +378,52 @@ describe('MessageFeedbackActions', () => {
     await waitFor(() => { expect(ui.getByText(zh['error.load'])).toBeTruthy() })
   })
 
-  it('keeps the notice and shows the retry pending until the read settles, then clears it', async () => {
+  it('keeps the notice and its focused Retry through the loading view until the read settles, then clears it', async () => {
+    // The controller's refresh() publishes `loading` before the read, so the
+    // notice must survive that view, not only the failure that precedes and
+    // follows it. The view here is a real store, as the controller's is.
+    const store = createSnapshotStore<MessageFeedbackView>({
+      status: 'error', items: new Map(), error: 'socket closed',
+    })
+    const reason = zh['error.loadReason'].replace('{reason}', 'socket closed')
     let releaseRetry = (): void => {}
     const retryGate = new Promise<MessageFeedbackActionResult>((resolve) => { releaseRetry = () => { resolve({ ok: true }) } })
-    const ui = mount({ status: 'error' })
-    const ensure = vi.mocked(ui.ensure)
-    ensure.mockResolvedValueOnce(failedLoad(failedView('socket closed'))).mockReturnValueOnce(retryGate)
-    const reason = zh['error.loadReason'].replace('{reason}', 'socket closed')
+    const failed: MessageFeedbackActionResult = failedLoad(failedView('socket closed'))
+    const ensure = vi.fn()
+      .mockResolvedValueOnce(failed)
+      .mockImplementationOnce(() => {
+        // What controller.refresh() publishes before its read settles.
+        store.set({ status: 'loading', items: new Map(), error: null })
+        return retryGate.then((result) => {
+          store.set({ status: 'ready', items: new Map(), error: null })
+          return result
+        })
+      })
+    function Row() {
+      const useFeedback = (<T,>(select: (v: MessageFeedbackView) => T): T =>
+        useSyncExternalStore(store.subscribe, () => select(store.getSnapshot()))) as never
+      const props = {
+        messageId: MSG, ensure, current: () => undefined, retract: vi.fn(), openDialog: vi.fn(), useFeedback, t,
+      } as unknown as Parameters<typeof MessageFeedbackActions>[0]
+      return <MessageFeedbackActions {...props} useAccess={() => true} />
+    }
+    const ui = render(<Row />)
     fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
     await waitFor(() => { expect(ui.getByText(reason)).toBeTruthy() })
 
-    fireEvent.click(ui.getByRole('button', { name: zh['error.retry'] }))
+    const retry = ui.getByRole('button', { name: zh['error.retry'] })
+    act(() => { retry.focus() })
+    act(() => { fireEvent.click(retry) })
 
-    // Still failed and still readable while the read runs, with the control
-    // that started it kept mounted (focused) and disabled.
+    // refresh() published `loading`: the notice and the control that started
+    // it stay mounted, disabled and focused, instead of unmounting.
     const pending = ui.getByRole('button', { name: zh['error.retrying'] })
     expect(pending.hasAttribute('disabled')).toBe(true)
+    expect(document.activeElement).toBe(pending)
     expect(ui.getByText(reason)).toBeTruthy()
 
     releaseRetry()
     await waitFor(() => { expect(ui.queryByText(reason)).toBeNull() })
-    expect(ui.ensure).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the notice when the retried load fails again', async () => {

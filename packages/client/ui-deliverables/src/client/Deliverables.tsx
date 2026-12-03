@@ -84,15 +84,15 @@ export function Deliverables({
   const host = usePresentedHost(value => value)
   const announced = showCodeDiff ? matched.changes : null
   const summary = useChangesSummary(value => announced === null ? undefined : value[changesSummaryUrl(sessionId, announced.seq)])
-  // One mount-time read per announcement; a later Retry is the reader's choice, never a response to the published state.
+  // A summary that stands settles the read; only a cleared one (a replaced connection) or a new announcement reads again here.
   const mounted = useRef<string | null>(null)
   useEffect(() => {
     if (announced === null) return
     const url = changesSummaryUrl(sessionId, announced.seq)
-    if (mounted.current === url) return
+    if (summary !== undefined && mounted.current === url) return
     mounted.current = url
     void loadChangesSummary(sessionId, announced.seq)
-  }, [announced, sessionId, loadChangesSummary])
+  }, [announced, summary, sessionId, loadChangesSummary])
   const changes = announced !== null && typeof summary === 'object' && summary.files.length > 0
     ? { seq: announced.seq, ...summary }
     : null

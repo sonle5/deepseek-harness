@@ -589,6 +589,11 @@ describe('announced changes Turn data', () => {
   })
 })
 
+/** Real summary reads so far: the card also reads the Host desktop record through the same fetch. */
+function dataCalls(fetcher: ReturnType<typeof vi.fn>): number {
+  return fetcher.mock.calls.filter(([input]) => String(input).includes('api/changes.summary?')).length
+}
+
 describe('ChangedFiles card', () => {
   const files = [
     changedFile('config/design-token', 42, 11), changedFile('config/feature-flags.json', 143, 32),
@@ -735,6 +740,28 @@ describe('ChangedFiles card', () => {
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(fetcher).toHaveBeenCalledTimes(2)
     expect(summaries.state.getSnapshot()[url]).toBe('error')
+  })
+
+  it('reads the cleared summary again after a replaced connection, once', async () => {
+    const summaries = new ChangesSummaryStore()
+    const fetcher = vi.fn(async () => Response.json(served))
+    vi.stubGlobal('fetch', fetcher)
+    const { props, openFile, view } = renderCard(new PresentedOpenController(), en, { changes, presented: [] }, summaries)
+    const url = changesSummaryUrl(brandString<SessionId>('child-session'), 5)
+    const settle = (): void => {
+      view.rerender(<Deliverables {...props} matched={{ changes, presented: [] }} openFile={openFile} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(en)} />)
+    }
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[url]).toEqual(served) })
+    settle()
+    expect(dataCalls(fetcher)).toBe(1)
+    // The replaced connection clears the store; the card asks the new Host, once.
+    summaries.reset()
+    settle()
+    await vi.waitFor(() => { expect(dataCalls(fetcher)).toBe(2) })
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[url]).toEqual(served) })
+    settle()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(dataCalls(fetcher)).toBe(2)
   })
 
   it('sums the header from the Host totals, not from the capped list', () => {

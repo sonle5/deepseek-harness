@@ -117,13 +117,14 @@ export function ReviewTab({
     signal.addEventListener('abort', forget, { once: true })
     return () => { signal.removeEventListener('abort', forget) }
   }, [signal, actions, tab.id])
-  // One mount-time read of this turn's summary; a later Retry is the reader's choice, never a response to the published state.
-  const summaryRead = useRef(false)
+  // A summary that stands settles the read; only a cleared one (a replaced connection) reads again here.
+  const summaryRead = useRef<string | null>(null)
   useEffect(() => {
-    if (summaryRead.current) return
-    summaryRead.current = true
+    const url = changesSummaryUrl(sessionId, seq)
+    if (summary !== undefined && summaryRead.current === url) return
+    summaryRead.current = url
     void loadChangesSummary(sessionId, seq)
-  }, [sessionId, seq, loadChangesSummary])
+  }, [summary, sessionId, seq, loadChangesSummary])
   useEffect(() => {
     if (host === null) void reloadPresentedHost()
   }, [host, reloadPresentedHost])

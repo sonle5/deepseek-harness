@@ -440,6 +440,22 @@ describe('ReviewTab', () => {
     expect(summaries.state.getSnapshot()[SUMMARY_URL]).toBe('error')
   })
 
+  it('reads the cleared summary again after a replaced connection, once', async () => {
+    const summaries = new ChangesSummaryStore()
+    const fetcher = vi.fn(async () => Response.json(summary))
+    vi.stubGlobal('fetch', fetcher)
+    const loadChangesSummary = vi.fn<ReviewInjected['loadChangesSummary']>((sessionId, seq) => summaries.load(sessionId, seq))
+    mount({ summaries, overrides: { loadChangesSummary } })
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[SUMMARY_URL]).toEqual(summary) })
+    const reads = loadChangesSummary.mock.calls.length
+    summaries.reset()
+    await vi.waitFor(() => { expect(fetcher).toHaveBeenCalledTimes(2) })
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[SUMMARY_URL]).toEqual(summary) })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(loadChangesSummary).toHaveBeenCalledTimes(reads + 1)
+  })
+
   it('reports a failed summary read as retryable instead of missing changes', () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: 'error' })

@@ -174,7 +174,7 @@ export function WorkspaceDialogs({
         }) }}
       footer={(
         <>
-          <Button variant="outline" disabled={archiving} onClick={closeArchive}>{t('cancel')}</Button>
+          <Button variant="secondary" disabled={archiving} onClick={closeArchive}>{t('cancel')}</Button>
           <Button variant="primary" disabled={archiving} onClick={confirmArchive}>{t('menu.archiveWorkspaceSessions')}</Button>
         </>
       )}

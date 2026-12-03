@@ -84,7 +84,7 @@ function RemoveForm({ request, close, remove, t }: {
       className={clsx(css.dialog)} contentClassName={clsx(css.content)}
       footer={(
         <>
-          <Button variant="outline" disabled={saving} data-modal-autofocus onClick={cancel}>{t('remove.cancel')}</Button>
+          <Button variant="secondary" disabled={saving} data-modal-autofocus onClick={cancel}>{t('remove.cancel')}</Button>
           <Button variant="primary" disabled={saving} onClick={confirm}>{t(dirty ? 'remove.force' : 'remove.confirm')}</Button>
         </>
       )}

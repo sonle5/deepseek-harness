@@ -32,7 +32,7 @@ it.each([en, zh])('requires a user action after timeout', async (copy) => {
   const props = mount({ id, phase: 'expired', errorCode: 'expired' }, copy)
   expect(props.start).not.toHaveBeenCalled()
   await expect(`${screen.getByRole('dialog').textContent}\n`).toMatchFileSnapshot(`./expected/login-timeout-${copy === en ? 'en' : 'zh'}.txt`)
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.retryLabel })) })
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.retry })) })
   expect(props.start).toHaveBeenCalledOnce()
 })
 it.each([en, zh])('shows waiting actions and cancels before dismissing', async (copy) => {
@@ -218,16 +218,7 @@ it('offers adding a key instead of retrying a local store failure', () => {
   const props = mount({ id, phase: 'failed', errorCode: 'storage' })
   expect(screen.getByText(en.storage)).toBeTruthy()
   expect(screen.queryByRole('button', { name: en.retryLabel })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: en.addApiKeyAction }))
-  expect(props.useApiKey).toHaveBeenCalledOnce()
-  expect(props.start).not.toHaveBeenCalled()
-})
-
-it('offers adding a key instead of retrying a Platform code the deployment classifies as retry-trouble', () => {
-  const props = mount({ id, phase: 'failed', errorCode: 'protocol', bizCode: 42001, retryTrouble: true })
-  expect(screen.getByText(`${en.protocolDetail}42001`)).toBeTruthy()
-  expect(screen.queryByRole('button', { name: en.retryLabel })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: en.addApiKeyAction }))
+  fireEvent.click(screen.getByRole('button', { name: en.addApiKey }))
   expect(props.useApiKey).toHaveBeenCalledOnce()
   expect(props.start).not.toHaveBeenCalled()
 })

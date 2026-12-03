@@ -30,8 +30,6 @@ export interface SignInAttemptView {
   readonly errorCode?: SignInErrorCode
   /** Numeric Platform business code of a rejected protocol response; backend messages stay Host-only. */
   readonly bizCode?: number
-  /** The deployment classifies this failure as one that repeating the same sign-in cannot fix. */
-  readonly retryTrouble?: boolean
 }
 /** Browser destinations derived from the Host's platform configuration; never carry tokens. */
 export interface AccountLinks {

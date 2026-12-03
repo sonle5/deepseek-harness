@@ -15,7 +15,7 @@ kind: "package-reference"
 
 设置中的账号页面显示 DeepSeek 登录状态，并提供浏览器登录和取消；侧边栏账号菜单提供 Platform 退出登录。Desktop 用户还会进入可恢复的引导，了解账号额度并选择展示偏好。
 
-登录弹窗区分失败原因：无响应、HTTP 错误、Platform 拒绝或本地存储故障，并在拒绝时显示 Platform 业务码。本地存储故障和部署标记的业务码提供“改用 API Key”，而不是重试。
+登录弹窗区分失败原因：无响应、HTTP 错误、Platform 拒绝或本地存储故障，并在拒绝时显示 Platform 业务码。本地存储故障提供“改用 API Key”，而不是重试。
 
 ## 目录
 

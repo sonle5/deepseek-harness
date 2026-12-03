@@ -12,7 +12,7 @@ import AuthorizationService from '@deepseek-ai/dsh-authorization'
 import type { AccountClientMetadata } from '@deepseek-ai/dsh-deepseek-account'
 import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
 import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
-import { DeepSeekAccount, type Config } from '../src/index.ts'
+import { DeepSeekAccount } from '../src/index.ts'
 import { browserUrl, platformHeaders, platformOrigin, loginOrigin } from '../src/protocol.ts'
 
 const cleanups: Array<() => Promise<unknown>> = []
@@ -36,7 +36,6 @@ async function fixture(
   embeddedPageDist = '',
   desktopPlatform: 'darwin' | 'win32' | null = null,
   balanceTimeoutMs = 30_000,
-  initialConfig: Config = {},
 ) {
   const home = await mkdtemp(join(tmpdir(), 'dsh-account-'))
   cleanups.push(() => rm(home, { recursive: true, force: true }))
@@ -159,13 +158,12 @@ async function fixture(
   const authorization = ctx.plugin(AuthorizationService)
   await authorization
   await beforeAccount?.(ctx, origin)
-  const extraConfig: Config = initialConfig
-  const accountConfig = (): Config => ({
+  const accountConfig = {
     platformOrigin: origin, inferenceOrigin, embeddedPageDist, desktopPlatform,
     allowLoopbackHttp: true, requestHeaders, accountRequestHeaders,
-    rewriteBrowserOrigin, logoutRetryDelayMs: 1, balanceTimeoutMs, ...extraConfig,
-  })
-  let provider = ctx.plugin(DeepSeekAccount, accountConfig())
+    rewriteBrowserOrigin, logoutRetryDelayMs: 1, balanceTimeoutMs,
+  }
+  let provider = ctx.plugin(DeepSeekAccount, accountConfig)
   await provider
   cleanups.push(async () => { await provider.dispose(); await authorization.dispose(); await credentials.dispose(); await web.dispose() })
   const account = ctx.deepseekAccount
@@ -191,7 +189,7 @@ async function fixture(
     /** Replace the account service as a settings reload does; the stored grant and the other services stay. */
     remount: async () => {
       await provider.dispose()
-      provider = ctx.plugin(DeepSeekAccount, accountConfig())
+      provider = ctx.plugin(DeepSeekAccount, accountConfig)
       await provider
       return ctx.deepseekAccount
     },
@@ -486,47 +484,14 @@ it.each([undefined, 'https://other.example/dsh/authorized', '/dsh/authorized'])(
   expect((await f.ctx.credentials.describeRecord(credentialKey('deepseek-account-platform', 'default'))).configured).toBe(false)
 })
 
-it('rejects a malformed retry-trouble business code list', async () => {
-  const ctx = new Context()
-  const home = await mkdtemp(join(tmpdir(), 'dsh-account-codes-'))
-  cleanups.push(() => rm(home, { recursive: true, force: true }))
-  const credentials = ctx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
-  await credentials
-  const authorization = ctx.plugin(AuthorizationService)
-  await authorization
-  cleanups.push(async () => { await authorization.dispose(); await credentials.dispose() })
-  await expect(ctx.plugin(DeepSeekAccount, { signInRetryTroubleCodes: '17,x' })).rejects.toThrow('signInRetryTroubleCodes')
-})
-
 it.each([2, 17])('reports business code %s without exposing backend text', async (code) => {
   const f = await fixture()
   f.fail(code)
   await f.account.startSignIn(clientMetadata(), f.callbackOrigin, 'desktop')
   const state = await f.wait('failed')
   expect(state).toMatchObject({ status: 'signed-out', attempt: { phase: 'failed', errorCode: 'protocol', bizCode: code } })
-  expect(state.attempt?.retryTrouble).toBeUndefined()
   expect(JSON.stringify(state)).not.toContain('sensitive diagnostic')
 })
-
-it('classifies a configured business code as one retrying cannot fix', async () => {
-  const f = await fixture(undefined, {}, false, {}, 'https://api.deepseek.com', undefined, '', null, 30_000,
-    { signInRetryTroubleCodes: '17, 23' })
-  f.fail(17)
-  await f.account.startSignIn(clientMetadata(), f.callbackOrigin, 'desktop')
-  expect(await f.wait('failed')).toMatchObject({ attempt: { errorCode: 'protocol', bizCode: 17, retryTrouble: true } })
-})
-
-it('leaves a business code outside the classification without retry guidance', async () => {
-  const f = await fixture(undefined, {}, false, {}, 'https://api.deepseek.com', undefined, '', null, 30_000,
-    { signInRetryTroubleCodes: '17, 23' })
-  f.fail(5)
-  await f.account.startSignIn(clientMetadata(), f.callbackOrigin, 'desktop')
-  const state = await f.wait('failed')
-  expect(state).toMatchObject({ attempt: { errorCode: 'protocol', bizCode: 5 } })
-  expect(state.attempt?.retryTrouble).toBeUndefined()
-})
-
-
 
 it('removes its callback route without closing the shared server on disposal', async () => {
   const f = await fixture()

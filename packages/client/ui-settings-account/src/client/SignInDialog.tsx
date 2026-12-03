@@ -42,8 +42,8 @@ export function SignInDialog({ account, colorScheme, start, cancel, close, useAp
   const errorCode = attempt?.errorCode
   const refused = !localFailure && phase === 'failed' && errorCode !== undefined && errorCode !== 'expired'
   const failureKey = refused ? failureKeys[errorCode] : 'failed'
-  // A local store fault or a classified Platform code survives repeating the same sign-in; offer adding a key instead.
-  const retryTrouble = !localFailure && phase === 'failed' && (errorCode === 'storage' || attempt?.retryTrouble === true)
+  // A local store fault survives repeating the same sign-in; offer adding a key instead.
+  const retryUnhelpful = !localFailure && phase === 'failed' && errorCode === 'storage'
   const waiting = active && !error
   const committing = phase === 'committing'
   useEffect(() => { if (account.view?.status === 'credential-stored') close() }, [account.view?.status, close])
@@ -90,12 +90,12 @@ export function SignInDialog({ account, colorScheme, start, cancel, close, useAp
       </>}
     </div>
     <div className={css.actions}>
-      <Button variant={retryTrouble ? 'primary' : 'secondary'} className={css.secondaryButton} disabled={committing || busy}
-        onClick={active ? dismiss : useApiKey}>{retryTrouble ? t('addApiKeyAction') : t(active ? 'cancel' : 'addApiKey')}</Button>
-      {!retryTrouble && <Button variant="primary" className={css.primaryButton}
+      <Button variant={retryUnhelpful ? 'primary' : 'secondary'} className={css.secondaryButton} disabled={committing || busy}
+        onClick={active ? dismiss : useApiKey}>{t(active ? 'cancel' : 'addApiKey')}</Button>
+      {!retryUnhelpful && <Button variant="primary" className={css.primaryButton}
         disabled={busy || committing || waiting || account.view === undefined}
         aria-label={waiting ? t('waiting') : undefined} onClick={() => { void run(retry) }}>
-        {waiting ? <IconLoadingOutlineRegular className={css.spinner} /> : t(expired || error ? 'retryLabel' : 'signIn')}
+        {waiting ? <IconLoadingOutlineRegular className={css.spinner} /> : t(expired ? 'retry' : error ? 'retryLabel' : 'signIn')}
       </Button>}
     </div>
   </Modal>

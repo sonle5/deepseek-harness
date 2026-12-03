@@ -15,7 +15,7 @@ Server-expired account credentials clear the displayed account details and emit 
 
 The Account settings section displays DeepSeek login state and offers browser sign-in and cancellation; the sidebar account menu provides Platform sign-out. Desktop users also receive a resumable introduction to account credit and presentation preferences.
 
-The sign-in dialog names the failure: no response, an HTTP error, a Platform rejection, or a local store fault, with the Platform code shown beside a rejection. A local store fault offers Add API Key instead of a retry.
+The sign-in dialog names the failure: no response, an HTTP error, a server refusal, or a local store fault, with the Platform code shown under a refusal. A local store fault offers Add API Key instead of a retry.
 
 ## Table of Contents
 

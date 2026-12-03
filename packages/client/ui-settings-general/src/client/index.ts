@@ -36,6 +36,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
+import { ConnectionStrip } from './ConnectionStrip.tsx'
 import type { DesktopBuild, DesktopUpdateBridge } from '../types.ts'
 import { DesktopChannelSource } from './desktop-channel-source.ts'
 import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
@@ -142,6 +143,11 @@ export function apply(ctx: ClientContext): void {
     name: 'sidebar.toggle.badge', locale: NS,
     inject: () => ({ hooks: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } }),
   }, DesktopUpdateBadge))
+
+  ctx.slots.inject('shell.bottom', () => ctx.slots.register({
+    name: 'shell.bottom', locale: NS,
+    inject: () => ({ reconnect: () => { connection.reconnect() }, connectionState: connection.state.getSnapshot() }),
+  }, ConnectionStrip))
 
   // Copy freshness is framework-owned: components read the standard `t`
   // seat, and the nav label is a thunk the owner resolves per render — no

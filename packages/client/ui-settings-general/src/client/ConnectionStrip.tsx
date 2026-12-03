@@ -1,0 +1,59 @@
+/**
+ * App-wide outage strip: the sidebar launcher row hides the
+ * {@link ConnectionIndicator} in the collapsed rail, so the frame's
+ * `shell.bottom` row carries the same control for every sidebar width.
+ */
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ConnectionIndicator } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ConnectionIndicatorState } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
+import type { SettingsRootInjected } from './shell-contract.ts'
+import css from './ConnectionStrip.module.css'
+
+/** How long the recovered confirmation stays after reconnection; matches the launcher pill. */
+const RECOVERY_CONFIRMATION_MS = 2_000
+
+/** Props of the frame's outage strip: the launcher's recovery action over the current lifecycle. */
+export type ConnectionStripProps = InjectFace<Pick<SettingsRootInjected, 'reconnect'>> & PropsLocale<'settings'> & {
+  readonly connectionState: ConnectionState | undefined
+}
+
+/**
+ * Render the outage and recovery control below the frame's columns.
+ * @param props - Current connection lifecycle and the launcher's reconnect action.
+ * @returns the bottom-row strip; it renders the indicator during an outage and recovery and nothing while connected.
+ */
+export function ConnectionStrip({ connectionState, reconnect, t }: ConnectionStripProps) {
+  const previousState = useRef(connectionState)
+  const [recoveredState, setRecoveredState] = useState<ConnectionState | undefined>()
+  // Layout timing: the exit fade starts in the commit that withdraws the confirmation.
+  useLayoutEffect(() => {
+    const previous = previousState.current
+    previousState.current = connectionState
+    if (connectionState !== 'connected') return
+    if (previous !== 'disconnected' && previous !== 'connecting') return
+    setRecoveredState('connected')
+    const timeout = window.setTimeout(() => { setRecoveredState(undefined) }, RECOVERY_CONFIRMATION_MS)
+    return () => { window.clearTimeout(timeout) }
+  }, [connectionState])
+
+  let state: ConnectionIndicatorState | undefined
+  if (connectionState === 'connecting') state = 'connecting'
+  else if (connectionState === 'disconnected') state = 'disconnected'
+  else if (recoveredState === 'connected') state = 'recovered'
+
+  return (
+    <div className={css.strip} data-connection-strip>
+      <ConnectionIndicator
+        state={state}
+        disconnectedLabel={t('connection.error')}
+        connectingLabel={t('connection.connecting')}
+        recoveredLabel={t('connection.connected')}
+        reconnectActionLabel={t('connection.reconnect')}
+        restartActionLabel={t('connection.restart')}
+        onReconnect={reconnect}
+      />
+    </div>
+  )
+}

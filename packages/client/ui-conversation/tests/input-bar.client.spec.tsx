@@ -27,6 +27,7 @@ import type { ContextPressureProjection } from '@deepseek-ai/dsh-token-meter/cli
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
+import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
 import type { SubmitOutcome } from '../src/client/contract/input.ts'
 import { SessionInputShell } from '../src/client/input/facade.ts'
 import { $replaceDetectSpanWithText, $selectDetectSpan } from '../src/client/input/editor/span-map.ts'
@@ -91,6 +92,8 @@ interface BenchOptions {
   workspacePickerOpen?: boolean
   onRequestWorkspace?: () => void
   promptError?: SessionSnapshot['promptError']
+  /** Connection lifecycle served to the composer's offline predicate (absent = connected). */
+  connection?: ConnectionState
   /** Authoritative queue rows served to the machine overlay (empty = none). */
   queue?: InboxState['next-turn']
   nextStep?: InboxState['next-step']
@@ -172,6 +175,7 @@ function bench(over?: BenchOptions) {
   const menuLauncher = createSnapshotStore<string | null>(over?.commandMenuOpen === true ? 'command' : null)
   const busyEnter = createSnapshotStore<'queue' | 'steer'>(over?.busyEnter ?? 'queue')
   const stopShortcut = createSnapshotStore<readonly string[]>(['Esc', 'Esc'])
+  const connection = createSnapshotStore<ConnectionState>(over?.connection ?? 'connected')
   const slotCalls: { key: string; owner: unknown }[] = []
   const renderSlot = ((key: string, owner: object) => {
     slotCalls.push({ key, owner })
@@ -228,6 +232,7 @@ function bench(over?: BenchOptions) {
     useBusyEnter: bindSnapshotSelector(busyEnter),
     retry,
     useStopShortcut: bindSnapshotSelector(stopShortcut),
+    useConnectionState: bindSnapshotSelector(connection),
     useNotices: bindSnapshotSelector(shell.notices),
     useLexicon: bindSnapshotSelector(shell.lexicon),
     useMenuLauncher: bindSnapshotSelector(menuLauncher),
@@ -274,7 +279,7 @@ function bench(over?: BenchOptions) {
   const button = view.container.querySelector<HTMLButtonElement>(`button[aria-label="${primaryLabel}"]`)!
   const interruptButton = view.container.querySelector<HTMLButtonElement>('button[aria-label="停止生成"]')
   return {
-    view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeAttachment, slotCalls,
+    view, textarea, button, interruptButton, props, sink, shell, wiring: shell, session, stop, removeAttachment, slotCalls, connection,
     menuLauncher, busyEnter, stopShortcut, retry,
     steerQueue: over?.steerQueue,
     get placeholder() { return placeholderOf(view.container) },
@@ -2130,6 +2135,61 @@ describe('strips and variants', () => {
       t: makeTranslate(dictionary, commonZh),
     })
     expect(send.view.getByRole('alert').textContent).toBe(dictionary['error.sessionInUse'])
+  })
+
+  it('names an outage instead of the carrier diagnostic while the composer is offline', () => {
+    const english = makeTranslate(en, commonZh)
+    const send = bench({
+      connection: 'disconnected',
+      t: english,
+      promptError: {
+        op: 'send',
+        error: new RemoteError(
+          'gateway/internal',
+          'client api: session/prompt failed: transport failure for /api/session/prompt: HTTP 500',
+          {},
+        ),
+      },
+    })
+    expect(send.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
+    cleanup()
+    // A transport refusal observed before the state moved still reads as the outage.
+    const late = bench({
+      t: english,
+      promptError: { op: 'send', error: new RemoteError('gateway/internal', 'transport failure for /api/session/prompt: HTTP 500', {}) },
+    })
+    expect(late.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
+    cleanup()
+    // A Host fault is not an outage: its diagnostic stays.
+    const fault = bench({
+      promptError: { op: 'send', error: new RemoteError('gateway/internal', 'client api: session/prompt failed: disk offline', {}) },
+    })
+    expect(fault.view.getByRole('alert').textContent).toContain('disk offline (gateway/internal)')
+  })
+
+  it.each(['disconnected', 'connecting'] as const)('blocks Send while the connection is %s and keeps the draft and Stop', (connection) => {
+    const idle = bench({ connection, t: makeTranslate(en, commonZh) })
+    writeDraft(idle.shell, 'queued while offline')
+    expect(idle.view.getByRole('button', { name: en['input.send'] }).hasAttribute('disabled')).toBe(true)
+    cleanup()
+    const running = bench({ connection, running: true })
+    expect(running.view.getByRole('button', { name: '停止生成' }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('announces the outage when a pending prompt loses the connection', () => {
+    const b = bench({ t: makeTranslate(en, commonZh) })
+    expect(b.view.queryByRole('alert')).toBeNull()
+    act(() => { b.connection.set('disconnected') })
+    expect(b.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
+    expect(b.view.getByRole('button', { name: en['input.send'] }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('restores Send once the connection returns', () => {
+    const b = bench({ connection: 'disconnected' })
+    writeDraft(b.shell, 'after recovery')
+    expect(b.view.getByRole('button', { name: '发送消息' }).hasAttribute('disabled')).toBe(true)
+    act(() => { b.connection.set('connected') })
+    expect(b.view.getByRole('button', { name: '发送消息' }).hasAttribute('disabled')).toBe(false)
   })
 
   it('announces promptError as a fading toast (ordinary failure — no transaction UI, no Retry)', () => {

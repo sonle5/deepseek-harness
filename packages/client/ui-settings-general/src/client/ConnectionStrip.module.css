@@ -1,0 +1,11 @@
+/* The strip reserves no height while it renders no control. */
+.strip:empty {
+  display: none;
+}
+
+.strip {
+  display: flex;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}

@@ -2,6 +2,7 @@
 import type { ReactNode, RefObject } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
 import type { ImageLightboxLabels } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -697,7 +698,18 @@ export interface ComposerBarInjected {
     notices: ObservableSnapshot<InputNotice | null>
     lexicon: ObservableSnapshot<ReadonlyMap<'/' | '@', readonly string[]>>
     menuLauncher: ObservableSnapshot<string | null>
+    /** Client connection lifecycle; Send leaves and a transport refusal reads as an outage while it is not connected. */
+    connectionState: ObservableSnapshot<ConnectionState | undefined>
   }
+}
+
+/**
+ * Whether a Client connection lifecycle keeps the composer from reaching the Host.
+ * @param state - connection lifecycle, absent before the first attempt has an outcome.
+ * @returns true while no Carrier reaches the Host.
+ */
+export function isSendOffline(state: ConnectionState | undefined): boolean {
+  return state === 'disconnected' || state === 'connecting'
 }
 
 /** Owner share of the named plan, permission, and model controls. */

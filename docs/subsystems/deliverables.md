@@ -252,7 +252,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.workspaceChanges` — `WorkspaceChanges`
 
-Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host restart, and acts on the files of turns the running Host recorded.
+Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host restart, and acts on the files of the turns those records describe, whether the running Host recorded them or read them back.
 
 ```ts cordis-catalog
 /**
@@ -279,8 +279,10 @@ diff(sessionId: SessionId, seq: number, index: number, signal: AbortSignal): Pro
  * @param sessionId - the Session that appended the event.
  * @param seq - the event's sequence number.
  * @param signal - cancels the index read.
- * @returns the state, or undefined once its Session was disposed or when this Host never recorded it.
- * @throws when git fails to read the repository's index.
+ * @returns the state, or undefined when no record exists for it or its record file is unreadable; a turn whose
+ * repository is gone reports every listed file as unavailable. A record read back after a restart reports the reverts
+ * this Host performed on it, since reverts are not stored.
+ * @throws when the record file is unreadable or git fails to read the repository's index.
  */
 reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>
 
@@ -294,7 +296,7 @@ reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<Wor
  * @param index - the file's index in the summary's `files`.
  * @param hunk - an index into the file's comparison hunks, or undefined for the whole file.
  * @param signal - cancels the action before it writes.
- * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+ * @returns the result, undefined when no file has that index, or `failed` when the record cannot be read.
  */
 revert( sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal, ): Promise<WorkspaceActionResult | undefined>
 
@@ -305,7 +307,7 @@ revert( sessionId: SessionId, seq: number, index: number, hunk: number | undefin
  * @param index - the file's index in the summary's `files`.
  * @param staged - true to stage the work-tree content, false to reset the index entry to `HEAD`.
  * @param signal - cancels the action.
- * @returns the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.
+ * @returns the result, undefined when no file has that index, or `failed` when the record cannot be read.
  */
 stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
 
@@ -315,7 +317,7 @@ stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal:
  * @param seq - the event's sequence number.
  * @param message - the commit message; blank refuses with `empty`.
  * @param signal - cancels the commit.
- * @returns the result with the new commit's short id, or undefined once its Session was disposed or when this Host never recorded it.
+ * @returns the result with the new commit's short id, or `failed` when the record cannot be read.
  */
 commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>
 ```

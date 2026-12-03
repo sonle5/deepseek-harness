@@ -5284,8 +5284,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'workspaceChanges',
-    summary: 'Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host restart, and acts on the files of turns the running Host recorded.',
-    description: 'Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host restart, and acts on the files of turns the running Host recorded.',
+    summary: 'Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host restart, and acts on the files of the turns those records describe, whether the running Host recorded them or read them back.',
+    description: 'Serves the summaries and file comparisons the recorder keeps, for live Sessions and Sessions reopened after a Host restart, and acts on the files of the turns those records describe, whether the running Host recorded them or read them back.',
     methods: [
       {
         signature: 'summary(sessionId: SessionId, seq: number): Promise<WorkspaceChangesSummary | undefined>',
@@ -5304,26 +5304,26 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'reviewState(sessionId: SessionId, seq: number, signal: AbortSignal): Promise<WorkspaceReviewState | undefined>',
         description: 'Read what a review of one summary may do: whether it has a repository, and each listed file\'s staging and revert state.',
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'signal', description: 'cancels the index read.' }],
-        returns: 'the state, or undefined once its Session was disposed or when this Host never recorded it.',
-        throws: ['when git fails to read the repository\'s index.'],
+        returns: 'the state, or undefined when no record exists for it or its record file is unreadable; a turn whose repository is gone reports every listed file as unavailable. A record read back after a restart reports the reverts this Host performed on it, since reverts are not stored.',
+        throws: ['when the record file is unreadable or git fails to read the repository\'s index.'],
       },
       {
         signature: 'revert( sessionId: SessionId, seq: number, index: number, hunk: number | undefined, signal: AbortSignal, ): Promise<WorkspaceActionResult | undefined>',
         description: 'Write turn-start content back to the work tree. Without a hunk the whole file returns to its turn-start content, or is deleted when it did not exist; with a hunk only that hunk\'s lines are reverted in the current file, which fails with `conflict` once later edits changed them. The repository\'s index and refs stay unchanged. Actions on one Session run one at a time, after its queued snapshots.',
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'index', description: 'the file\'s index in the summary\'s `files`.' }, { name: 'hunk', description: 'an index into the file\'s comparison hunks, or undefined for the whole file.' }, { name: 'signal', description: 'cancels the action before it writes.' }],
-        returns: 'the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.',
+        returns: 'the result, undefined when no file has that index, or `failed` when the record cannot be read.',
       },
       {
         signature: 'stage(sessionId: SessionId, seq: number, index: number, staged: boolean, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>',
         description: 'Stage or unstage one listed file in the repository\'s own index; a rename covers its old path too.',
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'index', description: 'the file\'s index in the summary\'s `files`.' }, { name: 'staged', description: 'true to stage the work-tree content, false to reset the index entry to `HEAD`.' }, { name: 'signal', description: 'cancels the action.' }],
-        returns: 'the result, or undefined once its Session was disposed, when this Host never recorded it, or when no file has that index.',
+        returns: 'the result, undefined when no file has that index, or `failed` when the record cannot be read.',
       },
       {
         signature: 'commit(sessionId: SessionId, seq: number, message: string, signal: AbortSignal): Promise<WorkspaceActionResult | undefined>',
         description: 'Commit everything staged in the summary\'s repository with the repository\'s own configuration and hooks.',
         parameters: [{ name: 'sessionId', description: 'the Session that appended the event.' }, { name: 'seq', description: 'the event\'s sequence number.' }, { name: 'message', description: 'the commit message; blank refuses with `empty`.' }, { name: 'signal', description: 'cancels the commit.' }],
-        returns: 'the result with the new commit\'s short id, or undefined once its Session was disposed or when this Host never recorded it.',
+        returns: 'the result with the new commit\'s short id, or `failed` when the record cannot be read.',
       },
     ],
   },

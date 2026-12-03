@@ -347,6 +347,7 @@
     { "path": "./packages/client/ui-connector-account/tsconfig.host.json" },
     { "path": "./packages/client/ui-settings/tsconfig.host.json" },
     { "path": "./packages/client/ui-settings-general/tsconfig.host.json" },
+    { "path": "./packages/client/ui-turn-notifications/tsconfig.host.json" },
 
     { "path": "./packages/host/product-telemetry-otel" },
     { "path": "./packages/boot/config-editor" },

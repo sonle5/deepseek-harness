@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Notificaciones de escritorio",
+    "description": "Muestra notificaciones del sistema cuando una tarea termina, falla o necesita aprobación en segundo plano, y marca el icono de la aplicación con las aprobaciones pendientes."
+  }
+}

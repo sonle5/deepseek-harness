@@ -30,8 +30,13 @@ const DEPENDENCY_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependen
  * for ordinary product growth, so a graph that grows here fails with its own
  * measured counts instead of failing on whichever runner happens to be slow.
  * Raising it requires re-measuring the resolution and recording the new counts.
+ *
+ * Measured 2026-12-03 on an 8-vCPU Intel KVM guest with Node 24.22.3 and npm 11.19.1: the
+ * 342-package, 3322-edge graph (1,136,124 unit(s)) resolved in 243.62–249.80 s of npm time over
+ * three runs with every placement passing. The budget is 1,419,840 unit(s), 1.25 times that product,
+ * rounded up so the spec's 320-package boundary case still lands exactly on it.
  */
-export const MAX_RESOLUTION_WORK_UNITS = 1_134_400
+export const MAX_RESOLUTION_WORK_UNITS = 1_419_840
 
 /**
  * Measured npm seconds per resolution work unit on the reference host: 180.66 s

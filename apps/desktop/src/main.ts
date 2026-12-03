@@ -85,6 +85,7 @@ import { DesktopComposerStandaloneNotice } from './composer-standalone-notice.ts
 import { releaseComposerForQuit } from './composer-quit.ts'
 import { developmentComposerResources, packagedComposerResources } from './composer-view.ts'
 import { installComposerSwitcher } from './composer-switcher.ts'
+import { DesktopTurnAttention, parseTurnAttentionNotice } from './turn-attention.ts'
 import { PRODUCT_IDENTITY } from '../product-identity.mjs'
 
 let focusPrimaryWindow = (): void => {}
@@ -1093,6 +1094,36 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return readDeviceInfo()
   })
+  const sendToMainWindow = (channel: string, value: unknown): void => {
+    const window = mainWindow
+    if (window !== undefined && !window.isDestroyed()) window.webContents.send(channel, value)
+  }
+  const turnAttention = new DesktopTurnAttention({
+    locale: () => locale,
+    window: () => mainWindow,
+    open: (sessionId) => { sendToMainWindow(DESKTOP_IPC.turnOpen, sessionId) },
+    blockedChanged: (blocked) => { sendToMainWindow(DESKTOP_IPC.turnBlockedChanged, blocked) },
+    platform: process.platform,
+  })
+  ipcMain.handle(DESKTOP_IPC.turnNotify, (event, notice: unknown) => {
+    assertProductSender(event)
+    const parsed = parseTurnAttentionNotice(notice)
+    if (parsed === undefined) throw new Error('dsh desktop: invalid turn notification')
+    return turnAttention.notify(parsed)
+  })
+  ipcMain.handle(DESKTOP_IPC.turnBadge, (event, count: unknown) => {
+    assertProductSender(event)
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) throw new Error('dsh desktop: invalid badge count')
+    turnAttention.setBadge(count)
+  })
+  ipcMain.handle(DESKTOP_IPC.turnBlocked, (event) => {
+    assertProductSender(event)
+    return turnAttention.blocked
+  })
+  ipcMain.handle(DESKTOP_IPC.turnSettings, (event) => {
+    assertProductSender(event)
+    return turnAttention.openSettings()
+  })
   ipcMain.handle(DESKTOP_IPC.onboardingApiKey, async (event) => {
     assertProductSender(event)
     return (await readWelcomeState()).hasApiKey
@@ -1829,6 +1860,7 @@ async function main(): Promise<void> {
     shuttingDown = true
     updateJournal?.action('quit-requested')
     quitConfirmation.dispose()
+    turnAttention.dispose()
     backgroundNotice?.dispose()
     composerStandaloneNotice?.dispose()
     tray?.dispose()

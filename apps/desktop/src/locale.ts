@@ -231,6 +231,12 @@ export const en = {
   mandatoryCopyFailed: 'Could not copy the link. Select and copy it below.',
   mandatoryAddress: 'Download link',
   mandatoryNotification: 'Return to the application to confirm installation and restart.',
+  turnCompleted: 'Task finished',
+  turnFailed: 'Task failed',
+  turnApproval: 'Approval needed',
+  turnCompletedBody: 'A task finished.',
+  turnFailedBody: 'A task ended with an error.',
+  turnApprovalBody: 'A task is waiting for your approval.',
 } as const
 
 /** Every Desktop locale supplies the complete English key set. */
@@ -467,6 +473,12 @@ export const zh = {
   mandatoryCopyFailed: '复制失败，请手动选择并复制下方链接。',
   mandatoryAddress: '下载链接',
   mandatoryNotification: '返回应用确认安装并重启。',
+  turnCompleted: '任务已完成',
+  turnFailed: '任务出错',
+  turnApproval: '需要审批',
+  turnCompletedBody: '有任务已完成。',
+  turnFailedBody: '有任务运行出错。',
+  turnApprovalBody: '有任务正在等待你的审批。',
 } as const satisfies DesktopMessages
 
 /** Japanese copy, checked against the English keys. */
@@ -701,6 +713,12 @@ export const ja = {
   mandatoryCopyFailed: 'リンクをコピーできませんでした。以下から選択してコピーしてください。',
   mandatoryAddress: 'ダウンロードリンク',
   mandatoryNotification: 'アプリに戻り、インストールと再起動を確認してください。',
+  turnCompleted: 'タスクが完了しました',
+  turnFailed: 'タスクが失敗しました',
+  turnApproval: '承認が必要です',
+  turnCompletedBody: 'タスクが完了しました。',
+  turnFailedBody: 'タスクがエラーで終了しました。',
+  turnApprovalBody: 'タスクが承認を待っています。',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -935,6 +953,12 @@ export const es = {
   mandatoryCopyFailed: 'No se pudo copiar el enlace. Selecciónelo y cópielo a continuación.',
   mandatoryAddress: 'Enlace de descarga',
   mandatoryNotification: 'Regrese a la aplicación para confirmar la instalación y reiniciar.',
+  turnCompleted: 'Tarea terminada',
+  turnFailed: 'La tarea ha fallado',
+  turnApproval: 'Se necesita aprobación',
+  turnCompletedBody: 'Una tarea ha terminado.',
+  turnFailedBody: 'Una tarea terminó con un error.',
+  turnApprovalBody: 'Una tarea está esperando tu aprobación.',
 } satisfies DesktopMessages
 
 /** French dictionary, checked against the English keys. */
@@ -1169,6 +1193,12 @@ export const fr = {
   mandatoryCopyFailed: 'Impossible de copier le lien. Sélectionnez-le et copiez-le ci-dessous.',
   mandatoryAddress: 'Lien de téléchargement',
   mandatoryNotification: "Revenez à l'application pour confirmer l'installation et redémarrer.",
+  turnCompleted: 'Tâche terminée',
+  turnFailed: 'Échec de la tâche',
+  turnApproval: 'Approbation requise',
+  turnCompletedBody: 'Une tâche est terminée.',
+  turnFailedBody: "Une tâche s'est terminée par une erreur.",
+  turnApprovalBody: 'Une tâche attend votre approbation.',
 } satisfies DesktopMessages
 
 /** German dictionary, checked against the English keys. */
@@ -1403,6 +1433,12 @@ export const de = {
   mandatoryCopyFailed: 'Der Link konnte nicht kopiert werden. Wählen Sie es aus und kopieren Sie es unten.',
   mandatoryAddress: 'Download-Link',
   mandatoryNotification: 'Kehren Sie zur Anwendung zurück, um die Installation zu bestätigen und neu zu starten.',
+  turnCompleted: 'Aufgabe abgeschlossen',
+  turnFailed: 'Aufgabe fehlgeschlagen',
+  turnApproval: 'Genehmigung erforderlich',
+  turnCompletedBody: 'Eine Aufgabe wurde abgeschlossen.',
+  turnFailedBody: 'Eine Aufgabe wurde mit einem Fehler beendet.',
+  turnApprovalBody: 'Eine Aufgabe wartet auf Ihre Genehmigung.',
 } satisfies DesktopMessages
 
 /** Russian dictionary, checked against the English keys. */
@@ -1637,6 +1673,12 @@ export const ru = {
   mandatoryCopyFailed: 'Не удалось скопировать ссылку. Выделите и скопируйте его ниже.',
   mandatoryAddress: 'Ссылка для скачивания',
   mandatoryNotification: 'Вернитесь в приложение, чтобы подтвердить установку и перезапустить.',
+  turnCompleted: 'Задача завершена',
+  turnFailed: 'Ошибка задачи',
+  turnApproval: 'Требуется одобрение',
+  turnCompletedBody: 'Задача завершена.',
+  turnFailedBody: 'Задача завершилась с ошибкой.',
+  turnApprovalBody: 'Задача ожидает вашего одобрения.',
 } satisfies DesktopMessages
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1871,6 +1913,12 @@ export const pt = {
   mandatoryCopyFailed: 'Não foi possível copiar o link. Selecione e copie abaixo.',
   mandatoryAddress: 'Link de download',
   mandatoryNotification: 'Retorne ao aplicativo para confirmar a instalação e reinicie.',
+  turnCompleted: 'Tarefa concluída',
+  turnFailed: 'A tarefa falhou',
+  turnApproval: 'Aprovação necessária',
+  turnCompletedBody: 'Uma tarefa foi concluída.',
+  turnFailedBody: 'Uma tarefa terminou com um erro.',
+  turnApprovalBody: 'Uma tarefa está aguardando sua aprovação.',
 } satisfies DesktopMessages
 
 const dictionaries = { en, zh, ja, es, fr, de, ru, pt }

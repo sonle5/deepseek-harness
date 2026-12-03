@@ -17,6 +17,7 @@ import { installMandatoryUpdateOverlay } from './preload-mandatory-overlay.ts'
 import { createDesktopBrowserBridge } from './preload-browser.ts'
 import { readAppWindowArguments } from './app-window-arguments.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 function createProductApi(): DshDesktopProductApi {
   const facts = readAppWindowArguments(process.argv)
@@ -81,6 +82,22 @@ function createProductApi(): DshDesktopProductApi {
         ipcRenderer.send(DESKTOP_IPC.threadLinkReady)
         return () => { ipcRenderer.off(DESKTOP_IPC.threadLinkOpen, handle) }
       },
+    },
+    turnAttention: {
+      notify: notice => ipcRenderer.invoke(DESKTOP_IPC.turnNotify, notice) as Promise<boolean>,
+      setBadge: count => ipcRenderer.invoke(DESKTOP_IPC.turnBadge, count) as Promise<void>,
+      onOpen(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, sessionId: SessionId): void => { listener(sessionId) }
+        ipcRenderer.on(DESKTOP_IPC.turnOpen, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.turnOpen, handle) }
+      },
+      blocked: () => ipcRenderer.invoke(DESKTOP_IPC.turnBlocked) as Promise<boolean>,
+      onBlockedChange(listener) {
+        const handle = (_event: Electron.IpcRendererEvent, blocked: boolean): void => { listener(blocked) }
+        ipcRenderer.on(DESKTOP_IPC.turnBlockedChanged, handle)
+        return () => { ipcRenderer.off(DESKTOP_IPC.turnBlockedChanged, handle) }
+      },
+      openSettings: () => ipcRenderer.invoke(DESKTOP_IPC.turnSettings) as Promise<boolean>,
     },
     updates: {
       ...facts.updateChannels ? { channels: {

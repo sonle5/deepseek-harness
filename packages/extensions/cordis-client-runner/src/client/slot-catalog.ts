@@ -4203,6 +4203,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-theme AppearanceRow id \'appearance\'',
       'client-ui-theme FontSettingsGroup id \'font-size\'',
       'client-ui-theme MotionRow id \'reduce-motion\'',
+      'client-ui-turn-notifications SettingsRow id \'turn-notifications\'',
       'client-ui-workspace AutoArchiveRow id \'auto-archive\'',
     ],
     replaceRisk: 'none',

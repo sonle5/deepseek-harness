@@ -9,6 +9,7 @@
     - tab "Trajectory"
 - text: "Use one run_code program to do the following in order. Call present for missing.txt and catch its error without creating that file. Use bash to run exactly `printf \"DELIVERED_REPORT\\n\" > report.txt; printf \"DELIVERED_NOTE\\n\" > 说明.txt`. Call present for report.txt and 说明.txt. After present succeeds, deliberately throw the string \"AFTER_PRESENT\" (not an Error object) from that same run_code program. Do not retry the program or create any other files. Finish by mentioning `report.txt` and `说明.txt` in inline code, and put PRESENT_DONE in a separate paragraph. {{clock}}"
 - button "Copy"
+- button "Edit message"
 - status: Completed · 1 failed tool call
 - button "Completed in {{duration}} · 1 failed tool call" [expanded]
 - button "Analysis completed" [expanded]
@@ -48,6 +49,7 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
+- button "Retry reply"
 - button "Branch into a new conversation"
 - button "Usage 19K tok"
 - text: {{clock}}

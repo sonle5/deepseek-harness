@@ -30,6 +30,8 @@ export const COMPOSER_SWITCHER_IPC = {
   select: 'dsh-composer-switcher:select',
   /** app → main: `(request)` ask Composer to show one of its views. */
   navigate: 'dsh-composer-switcher:navigate',
+  /** app → main: reveal the current failure's crash report in the file manager. */
+  revealReport: 'dsh-composer-switcher:reveal-report',
 } as const
 
 /** Product tabs Composer's own views are grouped under. */
@@ -77,10 +79,13 @@ export interface ComposerSwitcherState {
   readonly ownership?: 'owner' | 'isolated' | 'external'
   readonly version?: string
   readonly attempt?: number
+  /** The cause the supervisor recorded, shown verbatim as diagnostic detail. */
   readonly error?: string
-  /** failed: the running Composer speaks another protocol; retry will not help. */
+  /** failed: a permanent cause (another bridge protocol, a missing binary); retry will not help. */
   readonly incompatible?: boolean
   readonly codexRestartRequired?: boolean
+  /** The failure's crash report, once written; the document offers to reveal it. */
+  readonly reportPath?: string | undefined
   /** The native Composer view is attached and visible. */
   readonly visible: boolean
   /**

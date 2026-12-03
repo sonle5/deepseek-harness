@@ -42,6 +42,8 @@ export interface ProductSwitcherInjected {
   hide(this: void): Promise<void>
   /** Retry a Composer that gave up. */
   retry(this: void): Promise<void>
+  /** Show the current failure's crash report in the system file manager. */
+  revealReport(this: void): Promise<void>
   /**
    * Show one of Composer's own views, addressed by the id it published.
    * @param view - view id from the current navigation state.

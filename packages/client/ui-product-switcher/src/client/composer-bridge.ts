@@ -68,12 +68,14 @@ export interface ComposerSwitcherState {
   readonly version?: string
   /** Restart attempt while restarting. */
   readonly attempt?: number
-  /** Human-readable error while restarting or failed. */
+  /** Human-readable cause while restarting or failed; diagnostic text, shown verbatim. */
   readonly error?: string
-  /** Failed: the pinned and running Composer disagree; retry cannot help. */
+  /** Failed: a permanent cause such as another bridge protocol or a missing binary; retry cannot help. */
   readonly incompatible?: boolean
   /** Failed: routing was restored and Codex Desktop must be restarted. */
   readonly codexRestartRequired?: boolean
+  /** The failure's crash report, once written; the surface offers to reveal it. */
+  readonly reportPath?: string
   /** The native Composer view is attached and visible. */
   readonly visible: boolean
   /** Composer's own navigation; absent until it publishes and after a reload. */
@@ -95,6 +97,8 @@ export interface DshComposerBridge {
   hide(): Promise<void>
   /** Retry after a failure. */
   retry(): Promise<void>
+  /** Show the current failure's report in the system file manager; absent in builds that predate it. */
+  revealReport?(): Promise<void>
   /** Main asks this document to switch product. @param listener - requested product. @returns unsubscribe. */
   onSelect(listener: (product: ComposerChoice) => void): () => void
   /** Ask the embedded Composer to show one of the views it published. @param request - view to show. */

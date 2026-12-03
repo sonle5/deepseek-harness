@@ -126,6 +126,17 @@ describe('composer sidecar supervisor', () => {
     await expect(ready).rejects.toThrow(/exited with 2: requires NEXUS_COMPOSER_HOME/)
   })
 
+  it('reports a program the OS could not execute as a spawn error', async () => {
+    const f = setup()
+    const ready = f.sidecar.start()
+    const cause = Object.assign(new Error('spawn /bin/composer ENOENT'), { code: 'ENOENT' })
+    f.child.emit('error', cause)
+    const failure = await ready.catch((error: unknown) => error) as Error
+    expect(failure).toMatchObject({ name: 'ComposerSpawnError' })
+    expect(failure.message).toContain('ENOENT')
+    expect(failure.cause).toBe(cause)
+  })
+
   it('reports a crash after ready through onFailure, and not during stop', async () => {
     const onFailure = vi.fn()
     const f = setup({ onFailure })

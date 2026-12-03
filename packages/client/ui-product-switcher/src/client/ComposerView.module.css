@@ -34,6 +34,10 @@
   align-items: center;
   justify-content: center;
   gap: 16px;
+  /* A long diagnostic scrolls inside the column instead of overflowing it. */
+  padding: 24px;
+  box-sizing: border-box;
+  overflow: auto;
 }
 
 .progress {
@@ -43,10 +47,58 @@
 }
 
 .message {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 14px;
   line-height: 22px;
   text-align: center;
+}
+
+/* The failure cause: the sidecar's own text, so it keeps its line breaks and
+ * every character a bug report needs, selectable and wrapped inside the column. */
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 560px;
+  min-width: 0;
+}
+
+.detailLabel {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.cause {
+  margin: 0;
+  max-height: 40vh;
+  padding: 8px 12px;
+  overflow: auto;
+  box-sizing: border-box;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--ds-font-family-code);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.hint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
 }
 
 .retry.retry {

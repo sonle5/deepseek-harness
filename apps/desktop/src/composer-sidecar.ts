@@ -14,6 +14,14 @@ export class ComposerIncompatibleError extends Error {
   override readonly name = 'ComposerIncompatibleError'
 }
 
+/**
+ * The OS could not start the sidecar program: a missing binary, or a program it
+ * may not execute. Spawning it again fails the same way.
+ */
+export class ComposerSpawnError extends Error {
+  override readonly name = 'ComposerSpawnError'
+}
+
 const MAX_DIAGNOSTIC_CHARS = 64 * 1024
 const MAX_FRAME_CHARS = 64 * 1024
 const COMMAND_NAME = /^[a-z][a-z0-9_]*$/
@@ -234,7 +242,7 @@ export class ComposerSidecar {
       child.stderr.setEncoding('utf8')
       child.stderr.on('data', (chunk: string) => { this.#stderr = (this.#stderr + chunk).slice(-MAX_DIAGNOSTIC_CHARS) })
       child.stdin.on('error', () => { /* Exit is reported through 'close'. */ })
-      child.once('error', (error) => { fail(error) })
+      child.once('error', (error) => { fail(new ComposerSpawnError(error.message, { cause: error })) })
       this.#exited = new Promise<void>((exited) => {
         child.once('close', (code) => {
           const suffix = this.#stderr.trim() === '' ? '' : `: ${this.#stderr.trim().slice(-2_000)}`

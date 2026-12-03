@@ -1,7 +1,10 @@
 /** Wires the Composer sidecar, its view and the preload IPC into the application lifetime. */
 
 import { ipcMain, type BaseWindow, type IpcMainInvokeEvent } from 'electron'
-import { ComposerIncompatibleError, ComposerSidecar, type ComposerInvokeResult, type ComposerReady, type ComposerSidecarOptions } from './composer-sidecar.ts'
+import {
+  ComposerIncompatibleError, ComposerSidecar, ComposerSpawnError, type ComposerInvokeResult, type ComposerReady,
+  type ComposerSidecarOptions,
+} from './composer-sidecar.ts'
 import { COMPOSER_IPC, type ComposerNavigateRequest, type ComposerNavigationState } from './composer-ipc.ts'
 import { ComposerEventForwarder, type ComposerEventForwarderOptions } from './composer-events.ts'
 import { ComposerShell, isComposerShellCommand, type ComposerShellOptions } from './composer-shell.ts'
@@ -29,15 +32,46 @@ const CRASH_LOOP_FALLBACK: ComposerViewMessages = {
 export type ComposerSurfaceStatus =
   | { readonly state: 'idle' | 'starting' | 'ready' }
   | { readonly state: 'restarting'; readonly attempt: number; readonly error: Error }
-  /** Restarts are exhausted; client routing was restored (or the restore failed, in `restoreError`). */
-  | { readonly state: 'failed'; readonly error: Error; readonly restoreError?: Error; readonly codexRestartRequired?: boolean }
+  /**
+   * Restarts are exhausted; client routing was restored (or the restore failed, in
+   * `restoreError`). `reportPath` appears once the failure's report was written.
+   */
+  | {
+    readonly state: 'failed'
+    readonly error: Error
+    readonly restoreError?: Error
+    readonly codexRestartRequired?: boolean
+    readonly reportPath?: string
+  }
 
 type Sidecar = Pick<ComposerSidecar, 'start' | 'invoke' | 'stop' | 'restore' | 'release' | 'codexDecision' | 'eventsEndpoint'>
+
+/** Whether a failure leaves spawning a fresh sidecar any chance of succeeding. */
+export type ComposerFailureKind = 'retryable' | 'permanent'
+
+/**
+ * Classify a sidecar failure for the surface's Retry action.
+ *
+ * A process the OS could not start or execute (missing binary, a permissions
+ * error on the bundle) and a bridge protocol mismatch fail identically on every
+ * attempt, so retrying only repeats the failure. Anything else — a port taken, a
+ * helper that exited, a handshake timeout — may succeed on a fresh sidecar.
+ * `spawn` failures arrive wrapped in {@link ComposerSpawnError}.
+ * @param error - the failure the sidecar supervisor recorded.
+ * @returns `permanent` when a retry cannot change the outcome.
+ */
+export function composerFailureKind(error: Error): ComposerFailureKind {
+  return error instanceof ComposerSpawnError || error instanceof ComposerIncompatibleError ? 'permanent' : 'retryable'
+}
 
 export interface ComposerSurfaceOptions {
   readonly resources: ComposerResources
   /** Bundled `preload-composer.js`. */
   readonly preload: string
+  /** Persist `error` and resolve with its report path, or undefined when nothing was written. */
+  readonly writeReport?: (error: Error) => Promise<string | undefined>
+  /** Show an existing report in the system file manager; reject when it is gone. */
+  readonly revealReport?: (path: string) => Promise<void>
   /** Isolated storage root for development; omitted, the sidecar uses Composer's shared profile (`~/.nexus-composer`). */
   readonly home?: string
   /** Process environment for the sidecar, for example the login-shell environment Hosts use. */
@@ -83,6 +117,7 @@ export class DesktopComposerSurface {
   readonly #shell: ComposerShell
   readonly #events: ComposerEventForwarder
   #navigation: ComposerNavigationState | undefined
+  #reportPath: string | undefined
 
   constructor(private readonly options: ComposerSurfaceOptions) {
     this.view = new DesktopComposerView(options.preload, options.resources.dist, ({ title, message }) => {
@@ -127,6 +162,19 @@ export class DesktopComposerSurface {
    */
   get navigation(): ComposerNavigationState | undefined { return this.#navigation }
 
+  /** The current failure's crash report, once its write finished; undefined otherwise. */
+  get reportPath(): string | undefined { return this.#reportPath }
+
+  /** Whether the current failure is permanent, so `retry` would repeat it. */
+  get permanent(): boolean { return this.#status.state === 'failed' && composerFailureKind(this.#status.error) === 'permanent' }
+
+  /** Show the current failure's report in the system file manager. */
+  async revealReport(): Promise<void> {
+    const path = this.#reportPath
+    if (path === undefined) throw new Error('nexus composer has no crash report to show')
+    await this.options.revealReport?.(path)
+  }
+
   /**
    * Ask Composer to show one of its views.
    *
@@ -160,6 +208,7 @@ export class DesktopComposerSurface {
     if (this.#status.state !== 'failed') return this.start()
     this.#attempt = 0
     this.#starting = undefined
+    this.#reportPath = undefined
     this.setStatus({ state: 'idle' })
     return this.start()
   }
@@ -296,6 +345,17 @@ export class DesktopComposerSurface {
       ...(restoreError === undefined ? {} : { restoreError }),
       ...(codexRestartRequired === undefined ? {} : { codexRestartRequired }),
     })
+    // The report names the failure the surface is showing, so it is published
+    // only once the write lands; a write that fails leaves the screen without it.
+    const path = await this.options.writeReport?.(error).catch((writeError: unknown) => {
+      console.error('nexus composer: crash report failed', writeError)
+      return undefined
+    })
+    // The status a report describes is published before the write; the path is
+    // added by a second push, so a renderer never shows a report that is absent.
+    if (path === undefined || this.#status.state !== 'failed' || this.#status.error !== error) return
+    this.#reportPath = path
+    this.setStatus({ ...this.#status, reportPath: path })
   }
 
   private setStatus(status: ComposerSurfaceStatus): void {

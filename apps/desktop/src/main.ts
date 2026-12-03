@@ -7,7 +7,7 @@ import { DesktopUpdateSettings } from './update-settings.ts'
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
-import { access, readFile, writeFile } from 'node:fs/promises'
+import { access, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { release as osRelease } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -591,6 +591,20 @@ async function main(): Promise<void> {
     },
     focus: () => { updateDialog.focus() },
   })
+  // One Composer report currently kept because no later failure superseded it. A
+  // fresh failure drops it, so report writing runs one at a time and a report
+  // written for a superseded failure never outlives the failure it names.
+  let composerReport: Promise<string | undefined> | undefined
+  const writeComposerReport = (error: Error): Promise<string | undefined> => {
+    const previous = composerReport
+    return composerReport = (async () => {
+      const path = await (previous ?? Promise.resolve(undefined))
+      if (path !== undefined) await rm(path, { force: true }).catch((reason: unknown) => {
+        console.error('dsh desktop: superseded Composer crash report could not be removed', path, reason)
+      })
+      return persistCrashReport(error, 'composer')
+    })()
+  }
   const reportComposerStandalone = (): void => {
     const state = classifyComposerStandalone(composer?.ready)
     if (state !== undefined) composerStandaloneNotice?.report(state)
@@ -607,8 +621,11 @@ async function main(): Promise<void> {
     // Composer failures stay inside the Composer surface; Superharness keeps running.
     onError: (error) => {
       console.error('nexus composer:', error.message)
-      void persistCrashReport(error, 'composer')
     },
+    // The failure screen offers its crash report, so only the report of the failure
+    // the surface gave up on is kept, not one per restart attempt.
+    writeReport: writeComposerReport,
+    revealReport: async (path) => { await access(path); shell.showItemInFolder(path) },
     onBridgeUrl: (url) => { composerBridgeUrl = url },
     // The switcher mirrors every lifecycle change into the application document. A ready or an ownership
     // change may be the first sight of a separate standalone Composer.

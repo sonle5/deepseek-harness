@@ -52,7 +52,7 @@ None; this plugin neither constructs nor sends model requests.
 <a id="known-limitations-and-deferred-work"></a>
 
 - Triggers need an open application page: a hidden Desktop window keeps its page running, but a quit application shows nothing. Turns that end while the page reconnects become part of the new baseline and do not notify.
-- The blocked hint appears only after the system refuses a notification, so a user who denied permission sees it after the first trigger, not on opening Settings. Linux reports no refusal.
+- The blocked hint needs a notification the system reports as failed. A macOS notification suppressed by the per-app Allow notifications switch or by a focus mode is dropped silently, so the hint never appears for it; the switch lives in System Settings. Linux reports no refusal.
 - The badge needs operating-system support. macOS shows the Dock badge; Linux shows it only in launchers that read the Unity badge; Windows shows no count.
 
 <a id="dev-note"></a>

@@ -151,12 +151,12 @@ describe.skipIf(process.platform === 'win32')('Web sidebar terminal', () => {
     await expect.poll(defaults).toEqual(applicationDefaults)
     await selectTerminalTheme(page, 'Dark')
     await expect.poll(() => terminal.evaluate(root => getComputedStyle(root.querySelector('.xterm')!.parentElement!).backgroundColor))
-      .toBe('rgb(19, 19, 22)')
+      .toBe('rgb(21, 21, 23)')
     expect(await defaults()).toEqual(applicationDefaults)
     await command(page, "printf '\\033]110\\007\\033]111\\007\\033]112\\007'")
-    await expect.poll(defaults).toEqual({ foreground: 'rgb(244, 244, 246)', background: 'rgb(19, 19, 22)' })
+    await expect.poll(defaults).toEqual({ foreground: 'rgb(244, 244, 246)', background: 'rgb(21, 21, 23)' })
     await selectTerminalTheme(page, 'Light')
-    await expect.poll(defaults).toEqual({ foreground: 'rgb(21, 23, 28)', background: 'rgb(237, 239, 243)' })
+    await expect.poll(defaults).toEqual({ foreground: 'rgb(21, 23, 28)', background: 'rgb(250, 250, 250)' })
 
     const cursorColors = () => screen.locator('.xterm-cursor').evaluate((cursor) => {
       const style = getComputedStyle(cursor)

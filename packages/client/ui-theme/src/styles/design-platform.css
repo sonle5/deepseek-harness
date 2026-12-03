@@ -38,8 +38,10 @@ body {
   --dsw-static-green-500-a08: rgb(34 197 94 / 8%);
   --dsw-static-green-500-a12: rgb(34 197 94 / 12%);
   --dsw-static-green-900: rgb(35, 60, 44);
-  /* One page colour carries the sidebar, center and right column; cards,
-     the composer and the conversation column lift off it. */
+  /* The sidebar takes the page colour; the conversation column and the right
+     column share one lifted tone above it, and cards and the composer lift
+     again. Column boundaries are hairlines, never a fill step under the
+     sidebar alone. */
   --dsw-static-composer-ground: rgb(250 250 250);
   --dsw-static-composer-panel: rgb(255 255 255);
   --dsw-static-composer-sidebar: rgb(250 250 250);
@@ -50,10 +52,11 @@ body {
   --dsw-static-composer-border: rgb(189 194 203);
   /* The dark Composer steps are the neutral OneNexus palette (onenexus.cloud `--nx-*`).
      Muted is `--nx-muted` lifted by ten levels so tertiary text keeps 4.5:1 on the
-     94% macOS overlay fill and on hovered raised rows. Ground and sidebar are the
-     same page (never below #151517); the raised steps lift off it. */
+     94% macOS overlay fill and on hovered raised rows. The ground is the content
+     plane (never below #151517); the sidebar is one quiet step above it, and cards
+     and the composer lift again above the sidebar. */
   --dsw-static-composer-dark-ground: rgb(21 21 23);
-  --dsw-static-composer-dark-sidebar: rgb(21 21 23);
+  --dsw-static-composer-dark-sidebar: rgb(25 26 30);
   --dsw-static-composer-dark-raised: rgb(27 28 33);
   --dsw-static-composer-dark-raised-2: rgb(33 34 41);
   --dsw-static-composer-dark-ink: rgb(244 244 246);

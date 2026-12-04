@@ -518,8 +518,8 @@ describe('Web session model selection', () => {
         { id: 'broken', name: 'BROKEN', message: 'catalog offline' },
         { id: 'keyless', name: 'KEYLESS', reason: 'missing-api-key' },
       ])
-      // Only the unkeyed route is inspected: a listed group or a load failure already explains its route.
-      expect(describe).toHaveBeenCalledExactlyOnceWith('KEYLESS_KEY')
+      // Every route that names a reference is checked; a listed group or a load failure keeps its own record.
+      expect(describe.mock.calls).toEqual([['KEYLESS_KEY'], ['KEYED_KEY'], ['BROKEN_KEY']])
     } finally { await ctx.fiber.dispose() }
   })
 

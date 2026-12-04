@@ -3,7 +3,7 @@
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { credentialRef, isCredentialRefName } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
-import type { LlmModelInfo } from '@deepseek-ai/dsh-llm'
+import type { LlmModelInfo, LlmProviderInfo } from '@deepseek-ai/dsh-llm'
 import type { Context } from '@deepseek-ai/cordis'
 import type {
   ModelCatalog,
@@ -90,16 +90,35 @@ export async function buildModelCatalog(
  * @returns one failure per unkeyed route, in registration order.
  */
 async function unkeyedProviders(ctx: Context, handled: ReadonlySet<string>): Promise<ModelCatalogFailure[]> {
+  const failures: ModelCatalogFailure[] = []
+  for await (const { keyStored, route } of routeKeyReferences(ctx)) {
+    // Only a registered route can advertise models, so only it can be the reason a selector is empty.
+    if (route !== undefined && !keyStored && !handled.has(route.id)) {
+      failures.push({ id: route.id, name: route.name, reason: 'missing-api-key' })
+    }
+  }
+  return failures
+}
+
+/**
+ * Visit every directory entry whose configured profile names an API-key reference, with the reference's stored state.
+ * The account route and profiles that are not an object, or name no reference, have no key of this kind and are
+ * never visited. An entry whose route is not registered still yields, with no route: a stored key there is still a
+ * configured key, while the catalog has no models to report for it.
+ * @param ctx - Host registry, settings, and credential services; a composition without settings or credentials visits
+ *   nothing, because it has no key facts to report.
+ * @returns the entries in directory order, each with its reference, stored-key state, and live route when registered.
+ */
+async function* routeKeyReferences(
+  ctx: Context,
+): AsyncGenerator<{ provider: string; ref: string; keyStored: boolean; route: LlmProviderInfo | undefined }> {
   const settings = ctx.get('settings')
   const credentials = ctx.get('credentials')
-  if (settings === undefined || credentials === undefined) return []
+  if (settings === undefined || credentials === undefined) return
   const providers = new Map(ctx.llm.listProviders().map(provider => [provider.id, provider]))
   const namespaces = settings.describe({ redactSecrets: true })
-  const failures: ModelCatalogFailure[] = []
   for (const provider of ctx.llm.listConfigurableProviders()) {
-    if (provider.provider === 'deepseek-account' || handled.has(provider.provider)) continue
-    const route = providers.get(provider.provider)
-    if (route === undefined) continue
+    if (provider.provider === 'deepseek-account') continue
     let profile: unknown = namespaces.find(namespace => namespace.ns === provider.settingsNs)?.value
     for (const key of provider.settingsPath) {
       profile = typeof profile === 'object' && profile !== null ? Reflect.get(profile, key) : undefined
@@ -107,10 +126,13 @@ async function unkeyedProviders(ctx: Context, handled: ReadonlySet<string>): Pro
     if (typeof profile !== 'object' || profile === null) continue
     const ref: unknown = Reflect.get(profile, 'apiKeyEnv')
     if (typeof ref !== 'string' || !isCredentialRefName(ref)) continue
-    if ((await credentials.describe(credentialRef(ref))).configured) continue
-    failures.push({ id: route.id, name: route.name, reason: 'missing-api-key' })
+    yield {
+      provider: provider.provider,
+      ref,
+      keyStored: (await credentials.describe(credentialRef(ref))).configured,
+      route: providers.get(provider.provider),
+    }
   }
-  return failures
 }
 
 /**
@@ -137,22 +159,9 @@ export async function modelAvailable(ctx: Context, selection: ModelSelection): P
  * @returns whether any API-key provider has a configured credential.
  */
 export async function hasProviderApiKey(ctx: Context): Promise<boolean> {
-  const settings = ctx.get('settings')
-  const credentials = ctx.get('credentials')
-  if (settings === undefined || credentials === undefined) {
+  if (ctx.get('settings') === undefined || ctx.get('credentials') === undefined) {
     throw new RemoteError('session/provider-credentials-unavailable', 'provider credentials are unavailable', {})
   }
-  const namespaces = settings.describe({ redactSecrets: true })
-  for (const provider of ctx.llm.listConfigurableProviders()) {
-    if (provider.provider === 'deepseek-account') continue
-    let profile = namespaces.find(namespace => namespace.ns === provider.settingsNs)?.value
-    for (const key of provider.settingsPath) {
-      profile = typeof profile === 'object' && profile !== null ? Reflect.get(profile, key) : undefined
-    }
-    if (typeof profile !== 'object' || profile === null) continue
-    const ref: unknown = Reflect.get(profile, 'apiKeyEnv')
-    if (typeof ref === 'string' && ref.length > 0
-      && (await credentials.describe(credentialRef(ref))).configured) return true
-  }
+  for await (const { keyStored } of routeKeyReferences(ctx)) if (keyStored) return true
   return false
 }

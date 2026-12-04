@@ -2,7 +2,7 @@
  * Pins shared client-bundle preset rules: build modes, module-edge purity,
  * source-map chaining, and physical watch dependencies hidden behind virtual CSS Modules.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -398,6 +398,8 @@ function isEscapedSelector(css: string): boolean {
  * A fresh private fixture root whose `src/Panel.module.css` path emits an escaped selector, because its
  * hash starts with a digit. The hash covers the absolute path and the platform, and a temp base decides
  * most of its children's hashes, so probes are drawn under fresh bases and measured until one escapes.
+ * Probing runs on the base's real path, which is the string the build hashes when `tmpdir()` is a
+ * symbolic link.
  * @returns The empty fixture root.
  */
 function createEscapingRoot(): string {
@@ -407,10 +409,13 @@ function createEscapingRoot(): string {
     for (let index = 0; index < PROBE_NAMES; index += 1) {
       const name = Array.from({ length: 8 }, () =>
         PROBE_ALPHABET[Math.floor(Math.random() * PROBE_ALPHABET.length)]).join('')
-      const probe = join(base, name)
+      const probe = join(realpathSync(base), name)
       const css = hashOf(join(probe, 'src/Panel.module.css'))
       if (seen.length < REASON_PROBES) seen.push(`${css.slice(1, 5)} at ${name.slice(0, 2)}`)
-      if (isEscapedSelector(css)) return probe
+      if (isEscapedSelector(css)) {
+        mkdirSync(probe)
+        return probe
+      }
     }
     rmSync(base, { recursive: true, force: true })
   }

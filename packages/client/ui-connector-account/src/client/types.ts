@@ -9,12 +9,14 @@ export type ConnectorAccountNotice =
   | { readonly seq: number; readonly kind: 'succeeded'; readonly text: LocalizedText }
   | { readonly seq: number; readonly kind: 'action-failed' }
 
-/** What this browser shows: the Host's accounts, the stream state, and the latest notice. */
+/** What this browser shows: the Host's accounts, the stream state, the openable pages, and the latest notice. */
 export interface ConnectorAccountsState {
   /** Registered accounts by key, as the Host last published them. */
   readonly accounts: ReadonlyMap<string, ConnectorAccountEntry>
   /** Whether the Host stream is delivering. */
   readonly linked: boolean
+  /** Account keys whose followed operation has an authorization page this browser may open. */
+  readonly openPages: ReadonlySet<string>
   readonly notice: ConnectorAccountNotice | undefined
 }
 

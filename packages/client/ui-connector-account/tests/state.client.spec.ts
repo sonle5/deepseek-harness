@@ -71,7 +71,7 @@ function fixture() {
 
 it('mirrors the Host accounts by key and reports carrier loss until the next item', async () => {
   const b = fixture()
-  expect(b.state()).toEqual({ accounts: new Map(), linked: true, notice: undefined })
+  expect(b.state()).toEqual({ accounts: new Map(), linked: true, openPages: new Set(), notice: undefined })
   const open = b.options().open(new AbortController().signal)
   expect(b.remote.watch).toHaveBeenCalledOnce()
   expect(open).toBe(b.remote.watch.mock.results[0]?.value)
@@ -90,11 +90,13 @@ it('opens each new authorization page of an operation this browser started once,
   b.browser.follow(FIXTURE, OP)
   await b.publish(entry(FIXTURE, waiting('https://example.com/a')), entry(OTHER, waiting('https://example.com/other')))
   expect(b.open.mock.calls).toEqual([['https://example.com/a', '_blank', 'noopener,noreferrer']])
+  expect([...b.state().openPages]).toEqual([FIXTURE])
   await b.publish(entry(FIXTURE, waiting('https://example.com/a')))
   await b.publish(entry(FIXTURE, waiting('http://127.0.0.1:8123/authorize')))
   // Another browser's operation on the same account opens nothing here.
   await b.publish(entry(FIXTURE, waiting('https://example.com/b', NEXT)))
   expect(b.open.mock.calls.map(([url]) => url)).toEqual(['https://example.com/a', 'http://127.0.0.1:8123/authorize'])
+  expect([...b.state().openPages]).toEqual([])
 })
 
 it('opens the page at once when the stream delivered the operation before the start call answered', async () => {
@@ -103,6 +105,17 @@ it('opens the page at once when the stream delivered the operation before the st
   expect(b.open).not.toHaveBeenCalled()
   b.browser.follow(FIXTURE, OP)
   expect(b.open).toHaveBeenCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer')
+  expect([...b.state().openPages]).toEqual([FIXTURE])
+})
+
+it('offers no page until the followed operation has an authorization page', async () => {
+  const b = fixture()
+  b.browser.follow(FIXTURE, OP)
+  expect([...b.state().openPages]).toEqual([])
+  await b.publish(entry(FIXTURE))
+  expect([...b.state().openPages]).toEqual([])
+  await b.publish(entry(FIXTURE, waiting('javascript:alert(1)')))
+  expect([...b.state().openPages]).toEqual([])
 })
 
 it('reports the success of an operation this browser started once, and stops following it', async () => {
@@ -112,6 +125,7 @@ it('reports the success of an operation this browser started once, and stops fol
   expect(b.state().notice).toBeUndefined()
   await b.publish(entry(FIXTURE, { result: { id: OP, notice: 'Fixture connected' } }))
   expect(b.state().notice).toEqual({ seq: 1, kind: 'succeeded', text: 'Fixture connected' })
+  expect([...b.state().openPages]).toEqual([])
   b.browser.dismissNotice()
   await b.publish(entry(FIXTURE, { result: { id: OP, notice: 'Fixture connected' } }))
   expect(b.state().notice).toBeUndefined()
@@ -126,6 +140,7 @@ it('forgets the operation of an account the Host withdrew', async () => {
   const b = fixture()
   b.browser.follow(FIXTURE, OP)
   await b.publish(entry(OTHER))
+  expect([...b.state().openPages]).toEqual([])
   await b.publish(entry(FIXTURE, waiting('https://example.com/a')))
   expect(b.open).not.toHaveBeenCalled()
 })
@@ -211,6 +226,7 @@ it('opens the authorization page again only for the operation this browser follo
   b.browser.follow(FIXTURE, NEXT)
   // Following opens the page at once, as the start answer does.
   expect(b.open).toHaveBeenCalledOnce()
+  expect([...b.state().openPages]).toEqual([FIXTURE])
   b.browser.openPage(FIXTURE)
   expect(b.open.mock.calls).toEqual([
     ['https://example.com/a', '_blank', 'noopener,noreferrer'], ['https://example.com/a', '_blank', 'noopener,noreferrer'],
@@ -219,7 +235,18 @@ it('opens the authorization page again only for the operation this browser follo
   b.browser.openPage(OTHER)
   await b.publish(entry(FIXTURE, { result: { id: NEXT } }))
   b.browser.openPage(FIXTURE)
+  expect([...b.state().openPages]).toEqual([])
   expect(b.open).toHaveBeenCalledTimes(2)
+})
+
+it('opens no page on openPage after disposal', async () => {
+  const b = fixture()
+  await b.publish(entry(FIXTURE, waiting('https://example.com/a')))
+  b.browser.follow(FIXTURE, OP)
+  b.open.mockClear()
+  await b.browser.dispose()
+  b.browser.openPage(FIXTURE)
+  expect(b.open).not.toHaveBeenCalled()
 })
 
 it('opens nothing and reports nothing after disposal', async () => {

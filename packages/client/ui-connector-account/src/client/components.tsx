@@ -14,7 +14,7 @@ import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ConnectorAccountButton, ConnectorAccountCommand, ConnectorAccountEntry, ConnectorAccountPhase } from '../types.ts'
 import css from './ConnectorAccount.module.css'
 import type { ConnectorAccountKey } from './locales.ts'
-import { openAuthorizationPage } from './state.ts'
+import { authorizationPage, openAuthorizationPage } from './state.ts'
 import type { ConnectorAccountFace, ConnectorAccountsState, ConnectorBundleAccountFace } from './types.ts'
 
 type FaceProps = InjectFace<ConnectorAccountFace> & { t: Translate<ConnectorAccountKey> }
@@ -73,9 +73,8 @@ function useAccountCommand(
         return
       }
       case 'open': {
-        // The Host reports the operation in progress to every browser; only one that started it opens its page.
-        const url = entry.operation?.authorizationUrl
-        if (url !== undefined) openAuthorizationPage({ url, secure: true })
+        const page = authorizationPage(entry.operation?.authorizationUrl)
+        if (page !== undefined) openAuthorizationPage(page)
         return
       }
       /* v8 ignore next -- closed command union */
@@ -117,6 +116,7 @@ function Confirm(props: {
 export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode {
   const { useConnectorAccounts, account, resolveText, reconnect, openPage, t } = props
   const entry = useConnectorAccounts(state => state.accounts.get(account))
+  const canOpenPage = useConnectorAccounts(state => state.openPages.has(account))
   const { busy, linked, run } = useAccountCommand(props)
   const disabled = busy || !linked
   const [confirming, setConfirming] = useState<ConnectorAccountButton>()
@@ -152,11 +152,13 @@ export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode 
               </div>
             </div>
             <p className={css.detail}>{t('outage.hint')}</p>
-            <p className={css.detail}>
-              {t('outage.operation')}
-              {' '}
-              <Button variant="ghost" size="sm" onClick={() => { openPage(entry.key) }}>{t('outage.open')}</Button>
-            </p>
+            {canOpenPage ? (
+              <p className={css.detail}>
+                {t('outage.operation')}
+                {' '}
+                <Button variant="ghost" size="sm" onClick={() => { openPage(entry.key) }}>{t('outage.open')}</Button>
+              </p>
+            ) : null}
           </>
         )}
       {!linked || display.detail === undefined ? null : <p className={css.detail}>{resolveText(display.detail)}</p>}

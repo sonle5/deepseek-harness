@@ -40,7 +40,7 @@ function entry(display: ConnectorAccountDisplay = DISCONNECTED, extra: Partial<C
 
 function face(change: Partial<ConnectorAccountsState> = {}, accounts: readonly ConnectorAccountEntry[] = [entry()]) {
   const current: ConnectorAccountsState = {
-    accounts: new Map(accounts.map(item => [item.key, item])), linked: true, notice: undefined, ...change,
+    accounts: new Map(accounts.map(item => [item.key, item])), linked: true, openPages: new Set(), notice: undefined, ...change,
   }
   return {
     useConnectorAccounts: <R,>(selector: (value: ConnectorAccountsState) => R): R => selector(current),
@@ -94,9 +94,25 @@ it('shows the outage in place of the last status and reconnects instead of disab
   expect(screen.getByText(zh['outage.hint'])).toBeTruthy()
   // The last status, detail, notes, failure, and their buttons no longer read as current.
   for (const text of ['已连接', '旧的详情', '旧的说明', '旧的失败。', '断开', '检查']) expect(screen.queryByText(text)).toBeNull()
+  // No operation was started here, so there is no page action to offer.
+  expect(screen.queryByText(zh['outage.operation'])).toBeNull()
+  expect(screen.queryByRole('button', { name: zh['outage.open'] })).toBeNull()
   fireEvent.click(button(zh['outage.reconnect']))
   expect(props.reconnect).toHaveBeenCalledOnce()
   expect(props.start).not.toHaveBeenCalled()
+})
+
+it('hides the outage page action for an operation this browser did not follow', () => {
+  const display: ConnectorAccountDisplay = {
+    phase: 'connecting', status: '等待浏览器', notes: [],
+    buttons: [{ label: '打开授权页', command: { kind: 'open' } }],
+  }
+  const props = face({ linked: false }, [
+    entry(display, { operation: { id: OP, authorizationUrl: 'https://example.com/a' } }),
+  ])
+  render(<ConnectorAccountSectionEntry {...props} />)
+  expect(screen.queryByText(zh['outage.operation'])).toBeNull()
+  expect(screen.queryByRole('button', { name: zh['outage.open'] })).toBeNull()
 })
 
 it('opens the authorization page again during the outage through the face, which opens nothing else', () => {
@@ -104,7 +120,9 @@ it('opens the authorization page again during the outage through the face, which
     phase: 'connecting', status: '等待浏览器', notes: [],
     buttons: [{ label: '打开授权页', command: { kind: 'open' } }],
   }
-  const props = face({ linked: false }, [entry(display, { operation: { id: OP, authorizationUrl: 'https://example.com/a' } })])
+  const props = face({ linked: false, openPages: new Set([KEY]) }, [
+    entry(display, { operation: { id: OP, authorizationUrl: 'https://example.com/a' } }),
+  ])
   render(<ConnectorAccountSectionEntry {...props} />)
   expect(screen.getByText(zh['outage.operation'])).toBeTruthy()
   fireEvent.click(button(zh['outage.open']))
@@ -168,6 +186,19 @@ it('reports a start whose result is a failure or whose call rejected, without fo
   await click('连接演示')
   expect(props.failed).toHaveBeenCalledTimes(2)
   expect(props.follow).not.toHaveBeenCalled()
+})
+
+it.each(['javascript:alert(1)', 'http://example.com/a'])('opens no authorization page for %s', (url) => {
+  const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null)
+  onTestFinished(() => { windowOpen.mockRestore() })
+  const display: ConnectorAccountDisplay = {
+    phase: 'connecting', status: '等待浏览器', notes: [],
+    buttons: [{ label: '打开授权页', command: { kind: 'open' } }],
+  }
+  const props = face({}, [entry(display, { operation: { id: OP, authorizationUrl: url } })])
+  render(<ConnectorAccountSectionEntry {...props} />)
+  fireEvent.click(button('打开授权页'))
+  expect(windowOpen).not.toHaveBeenCalled()
 })
 
 it('cancels the operation in progress and opens its authorization page again on request', async () => {

@@ -45,7 +45,7 @@ export function openAuthorizationPage(page: AuthorizationPage): void {
 export class BrowserAccounts {
   /** The accounts, stream state, and notice every surface on the page reads. */
   readonly state: SnapshotStore<ConnectorAccountsState> = createSnapshotStore<ConnectorAccountsState>({
-    accounts: new Map(), linked: true, notice: undefined,
+    accounts: new Map(), linked: true, openPages: new Set(), notice: undefined,
   })
 
   /**
@@ -84,6 +84,7 @@ export class BrowserAccounts {
   follow(key: string, id: ConnectorOperationId): void {
     if (this.disposed) return
     this.followed.set(key, { id, opened: new Set() })
+    this.patch({ openPages: this.openablePages() })
     // The stream may have delivered the operation before the start call answered.
     const entry = this.state.getSnapshot().accounts.get(key)
     if (entry !== undefined) this.track(entry)
@@ -95,6 +96,7 @@ export class BrowserAccounts {
    * @param key - the account key.
    */
   openPage(key: string): void {
+    if (this.disposed) return
     const operation = this.operationOf(key)
     const page = authorizationPage(operation?.authorizationUrl)
     if (page !== undefined) openAuthorizationPage(page)
@@ -106,9 +108,27 @@ export class BrowserAccounts {
    * @returns the operation in progress, while this browser follows it; otherwise undefined.
    */
   private operationOf(key: string): ConnectorAccountEntry['operation'] {
+    return this.operationIn(this.state.getSnapshot().accounts, key)
+  }
+
+  /** The operation this browser follows for the account, read from one account map. */
+  private operationIn(
+    accounts: ReadonlyMap<string, ConnectorAccountEntry>,
+    key: string,
+  ): ConnectorAccountEntry['operation'] {
     const followed = this.followed.get(key)
-    const operation = this.state.getSnapshot().accounts.get(key)?.operation
+    const operation = accounts.get(key)?.operation
     return operation?.id === followed?.id ? operation : undefined
+  }
+
+  /** The accounts whose followed operation currently has an authorization page this browser may open. */
+  private openablePages(accounts = this.state.getSnapshot().accounts): ReadonlySet<string> {
+    const keys = new Set<string>()
+    for (const key of this.followed.keys()) {
+      const operation = this.operationIn(accounts, key)
+      if (operation !== undefined && authorizationPage(operation.authorizationUrl) !== undefined) keys.add(key)
+    }
+    return keys
   }
 
   /** Report that a Remote call this browser made did not finish; the Host keeps the diagnostic. */
@@ -169,7 +189,7 @@ export class BrowserAccounts {
   private show(entries: readonly ConnectorAccountEntry[]): void {
     const accounts = new Map(entries.map(entry => [entry.key, entry]))
     for (const key of [...this.followed.keys()]) if (!accounts.has(key)) this.followed.delete(key)
-    this.patch({ accounts, linked: true })
+    this.patch({ accounts, linked: true, openPages: this.openablePages(accounts) })
     for (const entry of entries) this.track(entry)
   }
 
@@ -185,6 +205,7 @@ export class BrowserAccounts {
     const result = entry.result
     if (result?.id !== followed.id) return
     this.followed.delete(entry.key)
+    this.patch({ openPages: this.openablePages() })
     if (result.notice !== undefined) this.notify({ kind: 'succeeded', text: result.notice })
   }
 

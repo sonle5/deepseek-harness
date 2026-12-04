@@ -605,7 +605,7 @@ describe.skipIf(MODE === 'record')('web e2e: Session panel layout', () => {
     await setGutter(DOCK_GUTTER + 100)
     await shows(page, 'docked')
     const row = page.locator('[data-session-panel] [data-session-panel-project]')
-    await row.waitFor()
+    await row.locator('[data-row-part="menu"] button').waitFor({ state: 'attached' })
     await page.mouse.move(5, 5)
     // The Terminal plugin contributes the folder change to every directory menu, so this composition
     // always renders the More button: the 16px column and its 8px gap follow the text, the 24px target

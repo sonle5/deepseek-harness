@@ -14,13 +14,14 @@ import { useSyncExternalStore } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { MessageId } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   MessageFeedbackItem, MessageFeedbackRating, MessageFeedbackVersion,
 } from '@deepseek-ai/dsh-message-feedback/types'
 import { MessageFeedbackActions } from '../src/client/MessageFeedbackActions.tsx'
+import type { MessageFeedbackActionProps } from '../src/client/slots.ts'
 import type {
   MessageFeedbackActionResult, MessageFeedbackView,
 } from '../src/client/controller.ts'
@@ -40,6 +41,22 @@ function item(overrides: Partial<MessageFeedbackItem> = {}): MessageFeedbackItem
     updatedAt: 1,
     ...overrides,
   }
+}
+
+/** The props this file exercises, without the framework seats a direct render never supplies. */
+type RowProps = Pick<MessageFeedbackActionProps,
+  'messageId' | 'ensure' | 'current' | 'retract' | 'openDialog' | 'useFeedback' | 't'>
+
+/** The view hook over a real store, bound the way the renderer binds it. */
+function storeView(store: SnapshotStore<MessageFeedbackView>) {
+  const useFeedback = (<T,>(select: (view: MessageFeedbackView) => T): T =>
+    useSyncExternalStore(listener => store.subscribe(listener), () => select(store.getSnapshot()))) as never
+  return useFeedback
+}
+
+/** Hand a typed props subset to the entry, which reads only these members. */
+function asMessageFeedbackProps(props: RowProps) {
+  return props as MessageFeedbackActionProps
 }
 
 /** Render the controls over a fixed view and recording verbs. */
@@ -67,8 +84,7 @@ function mount(options: {
   const publish = (next: Partial<MessageFeedbackView>) => { Object.assign(view, next); rerender() }
   const results = options.ensureResults === undefined ? null : [...options.ensureResults]
   // A read publishes the controller's `loading` view before it settles, as
-  // `refresh()` does; `settleView` lets a case hold that state and then publish
-  // the outcome the way `load()` does.
+  // `refresh()` does; `settleView` publishes the outcome the way `load()` does.
   const settleView = (result: MessageFeedbackActionResult) => {
     publish(result.ok ? { status: 'ready', error: null } : { status: 'error', error: result.view?.error ?? null })
     return result
@@ -383,31 +399,37 @@ describe('MessageFeedbackActions', () => {
     // notice must survive that view, not only the failure that precedes and
     // follows it. The view here is a real store, as the controller's is.
     const store = createSnapshotStore<MessageFeedbackView>({
-      status: 'error', items: new Map(), error: 'socket closed',
+      status: 'cold', items: new Map(), error: null,
     })
     const reason = zh['error.loadReason'].replace('{reason}', 'socket closed')
     let releaseRetry = (): void => {}
     const retryGate = new Promise<MessageFeedbackActionResult>((resolve) => { releaseRetry = () => { resolve({ ok: true }) } })
-    const failed: MessageFeedbackActionResult = failedLoad(failedView('socket closed'))
-    const ensure = vi.fn()
-      .mockResolvedValueOnce(failed)
-      .mockImplementationOnce(() => {
-        // What controller.refresh() publishes before its read settles.
-        store.set({ status: 'loading', items: new Map(), error: null })
-        return retryGate.then((result) => {
-          store.set({ status: 'ready', items: new Map(), error: null })
-          return result
-        })
+    // The read publishes `loading` before it settles, then the outcome: the
+    // first read fails, and the Retry it enables follows `retryGate`.
+    let reads = 0
+    const read = () => {
+      store.set({ status: 'loading', items: new Map(), error: null })
+      reads += 1
+      if (reads === 1) {
+        store.set({ status: 'error', items: new Map(), error: 'socket closed' })
+        return Promise.resolve(failedLoad(failedView('socket closed')))
+      }
+      return retryGate.then((result) => {
+        store.set({ status: 'ready', items: new Map(), error: null })
+        return result
       })
-    function Row() {
-      const useFeedback = (<T,>(select: (v: MessageFeedbackView) => T): T =>
-        useSyncExternalStore(store.subscribe, () => select(store.getSnapshot()))) as never
-      const props = {
-        messageId: MSG, ensure, current: () => undefined, retract: vi.fn(), openDialog: vi.fn(), useFeedback, t,
-      } as unknown as Parameters<typeof MessageFeedbackActions>[0]
-      return <MessageFeedbackActions {...props} useAccess={() => true} />
     }
-    const ui = render(<Row />)
+    const useFeedback = storeView(store)
+    const props = asMessageFeedbackProps({
+      messageId: MSG,
+      ensure: vi.fn(() => read()),
+      current: () => undefined,
+      retract: vi.fn(),
+      openDialog: vi.fn(),
+      useFeedback,
+      t,
+    } satisfies RowProps)
+    const ui = render(<MessageFeedbackActions {...props} useAccess={() => true} />)
     fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
     await waitFor(() => { expect(ui.getByText(reason)).toBeTruthy() })
 
@@ -481,12 +503,19 @@ describe('MessageFeedbackActions', () => {
     const ensure = vi.fn()
       .mockResolvedValueOnce(failedLoad(failedView('socket closed')))
       .mockReturnValueOnce(retryGate)
-    const view: MessageFeedbackView = { status: 'error', items: new Map(), error: 'socket closed' }
-    const useFeedback = (<T,>(select: (v: MessageFeedbackView) => T): T =>
-      useSyncExternalStore(() => () => {}, () => select(view))) as never
-    const props = {
-      messageId: MSG, ensure, current: () => undefined, retract: vi.fn(), openDialog: vi.fn(), useFeedback, t,
-    } as unknown as Parameters<typeof MessageFeedbackActions>[0]
+    const store = createSnapshotStore<MessageFeedbackView>({
+      status: 'error', items: new Map(), error: 'socket closed',
+    })
+    const useFeedback = storeView(store)
+    const props = asMessageFeedbackProps({
+      messageId: MSG,
+      ensure,
+      current: () => undefined,
+      retract: vi.fn(),
+      openDialog: vi.fn(),
+      useFeedback,
+      t,
+    } satisfies RowProps)
     const ui = render(<MessageFeedbackActions {...props} useAccess={() => true} />)
     const errors: unknown[] = []
     const onError = (event: ErrorEvent): void => { errors.push(event.error) }

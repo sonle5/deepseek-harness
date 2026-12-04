@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { SessionPersistence, SessionAlreadyExistsError, SessionPersistenceNotFoundError, materializeCreateHeader } from '@deepseek-ai/dsh-session-persistence'
-import type { SessionAccess, SessionPersistenceCreateOptions, SessionPersistenceOpenOptions,
+import type { SessionAccess, SessionPersistenceCreateOptions, SessionPersistenceDeleteOptions, SessionPersistenceOpenOptions,
   SessionPersistenceStatOptions, SessionPersistenceListOptions, SessionPersistenceSnapshot } from '@deepseek-ai/dsh-session-persistence'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionHeader } from '@deepseek-ai/dsh-session'
@@ -242,6 +242,22 @@ export class SqliteSessionPersistence extends SessionPersistence {
     }
     options?.signal?.throwIfAborted()
     return [...entries.filter(entry => !known.has(entry.header.id)), ...segmented]
+  }
+
+  async delete(id: SessionId, options?: SessionPersistenceDeleteOptions): Promise<void> {
+    options?.signal?.throwIfAborted()
+    await this.start()
+    // With a routing record, the Session was committed here; removing its row
+    // first then its record keeps a crash from leaving a record without a row.
+    if (await this.selected(id, options?.signal) !== undefined) {
+      await this.sqlite.remove(id, options?.signal)
+      await rm(this.markerPath(id), { force: true })
+      this.publishedRoutes.delete(id)
+      return
+    }
+    // Otherwise it is a legacy JSONL Session this provider only reads until an
+    // open imports it; the artifact leaves, and an unknown id stays a no-op.
+    await this.jsonl.deleteJsonl(id, options)
   }
 
   async flush(): Promise<void> { await this.sqlite.flush() }

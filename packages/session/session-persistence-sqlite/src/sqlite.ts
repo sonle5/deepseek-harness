@@ -1416,6 +1416,55 @@ export class SqliteStore {
   }
 
   /**
+   * Permanently remove one Trace and every row reachable only from it. One
+   * `IMMEDIATE` transaction drops the append-only triggers, deletes the Trace,
+   * its ancestor ranges, its unreferenced frames and segments, and restores the
+   * triggers; the write lock is held throughout, so no other writer appends
+   * into a Segment being removed. A Segment an earlier Trace still shares
+   * through its ancestry stays.
+   * @param id - the Trace to remove.
+   * @param signal - optional cancellation checked before the transaction.
+   */
+  async remove(id: SessionId, signal?: AbortSignal): Promise<void> {
+    this.check(); signal?.throwIfAborted()
+    if (this.writers.has(id) || this.pendingCreates.has(id)) throw new SessionAlreadyOwnedError(id)
+    if (!await this.exists()) return
+    const db = await this.database()
+    this.check(); signal?.throwIfAborted()
+    this.transaction(db, () => {
+      const trace = this.row(db, id)
+      // Another surface already removed this Trace.
+      if (trace === undefined) return
+      const segments = this.statement(db, `SELECT a.ancestor_uuid AS segment_uuid FROM segment_ancestors a
+        WHERE a.segment_uuid = ?`)
+        .all(trace.tail_segment_uuid).map(row => z.object({ segment_uuid: z.string() }).parse(row).segment_uuid)
+      const owned = new Set<string>([trace.tail_segment_uuid, ...segments])
+      // The guards stay dropped until the transaction commits: restoring them
+      // inside it would reject the deletes that follow.
+      db.exec('DROP TRIGGER frames_no_delete; DROP TRIGGER ancestors_no_delete')
+      this.statement(db, 'DELETE FROM traces WHERE trace_uuid = ?').run(id)
+      for (const segment of owned) {
+        const shared = this.statement(db, `SELECT 1 FROM traces WHERE tail_segment_uuid = ?
+          UNION ALL SELECT 1 FROM segment_ancestors WHERE ancestor_uuid = ? OR segment_uuid = ? LIMIT 1`)
+          .get(segment, segment, segment)
+        if (shared !== undefined) continue
+        this.statement(db, 'DELETE FROM frames WHERE segment_uuid = ?').run(segment)
+        this.statement(db, 'DELETE FROM segment_ancestors WHERE segment_uuid = ? OR ancestor_uuid = ?').run(segment, segment)
+        this.statement(db, 'DELETE FROM segments WHERE segment_uuid = ?').run(segment)
+      }
+      this.createDeleteGuards(db)
+    })
+    // The row-derived chain cache must not outlive the row.
+    for (const handle of this.handles) if (handle.id === id) this.handles.delete(handle)
+  }
+
+  private createDeleteGuards(db: DatabaseSync): void {
+    db.exec(`CREATE TRIGGER frames_no_delete BEFORE DELETE ON frames BEGIN SELECT RAISE(ABORT, 'frames are append-only'); END;
+      CREATE TRIGGER ancestors_no_delete BEFORE DELETE ON segment_ancestors
+        BEGIN SELECT RAISE(ABORT, 'segment ancestry is immutable'); END;`)
+  }
+
+  /**
    * Register live-event and durability listeners for the provider lifetime.
    * @param ctx - owning parent scope, disposed after injected consumers.
    * @param beforeClose - optional admitted-import settlement before handle teardown.

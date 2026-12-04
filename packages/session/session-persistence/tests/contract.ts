@@ -131,6 +131,16 @@ function secondTurn(startSeq = 6): SessionEvent[] {
   ]
 }
 
+/** Create, append one turn, and close: store one complete log. */
+async function writeLog(persistence: SessionPersistence, m: SessionHeader): Promise<void> {
+  const handle = await persistence.create(m)
+  try {
+    await handle.append(oneTurnLog())
+  } finally {
+    await handle.close()
+  }
+}
+
 /**
  * Run the backend-agnostic handle contract suite. `make()` MUST return a
  * fresh backend over fresh, empty storage each call.
@@ -607,6 +617,55 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
         await writer.close()
 
         expect(await persistence.stat(brandString<SessionId>('absent-stat'))).toBeUndefined()
+      } finally {
+        await dispose()
+      }
+    })
+
+    it('delete removes a stored Session from stat, list, open and resume, and an unknown id is a no-op', async () => {
+      const { persistence, dispose, reopen } = await make()
+      try {
+        const m = meta('delete-me')
+        const kept = meta('keep-me')
+        await writeLog(persistence, m)
+        await writeLog(persistence, kept)
+        expect(await persistence.stat(m.id)).toBeDefined()
+
+        await persistence.delete(m.id)
+
+        expect(await persistence.stat(m.id)).toBeUndefined()
+        expect((await persistence.list()).map(snapshot => snapshot.header.id)).toEqual([kept.id])
+        await expect(persistence.open(m.id, 'read')).rejects.toBeInstanceOf(SessionPersistenceNotFoundError)
+        // Repeating the request from another surface is not an error.
+        await expect(persistence.delete(m.id)).resolves.toBeUndefined()
+        await expect(persistence.delete(brandString<SessionId>('never-stored'))).resolves.toBeUndefined()
+      } finally {
+        await dispose()
+      }
+      // A fresh backend over the same storage must not see the removed Session.
+      if (reopen !== undefined) {
+        const again = await reopen()
+        try {
+          expect(await again.persistence.stat(brandString<SessionId>('delete-me'))).toBeUndefined()
+          // The survivor stayed stored; its listing needs no directory enumeration.
+          expect((await again.persistence.list()).map(snapshot => snapshot.header.id))
+            .not.toContain(brandString<SessionId>('delete-me'))
+        } finally {
+          await again.dispose()
+        }
+      }
+    })
+
+    it('delete refuses while a write handle owns the Session and succeeds once it closes', async () => {
+      const { persistence, dispose } = await make()
+      try {
+        const m = meta('delete-owned')
+        const writer = await persistence.create(m)
+        await writer.append(oneTurnLog())
+        await expect(persistence.delete(m.id)).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+        await writer.close()
+        await expect(persistence.delete(m.id)).resolves.toBeUndefined()
+        expect(await persistence.stat(m.id)).toBeUndefined()
       } finally {
         await dispose()
       }

@@ -363,6 +363,35 @@ runPersistenceContract('jsonl-none', async () => {
   }
 })
 
+describe('permanent delete', () => {
+  it('renames the Session directory to a tombstone and sweeps it on the next startup', async () => {
+    const dir = await freshRoot()
+    const ctx = new Context()
+    await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
+    const m = meta('deleted-at', '/work')
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const project = projectDir(dir, m.cwd)
+    const sessionPath = sessionDir(dir, m.cwd, m.id)
+    expect(await readdir(project)).toEqual([encodeSegment(m.id)])
+
+    // Crash between the rename and the removal: the directory is gone under its own name.
+    const fsPromises = await import('node:fs/promises')
+    vi.spyOn(fsPromises, 'rm').mockRejectedValueOnce(
+      Object.assign(new Error('disk full'), { code: 'ENOSPC' }),
+    )
+    await expect(ctx.sessionPersistence.delete(m.id)).rejects.toThrow(/disk full/)
+    expect(await readdir(project)).toEqual([expect.stringMatching(/^\.deleted-at\.deleting-[0-9a-f]{12}$/)])
+
+    // Listing skips the tombstone, and the next startup removes it.
+    expect((await ctx.sessionPersistence.list()).map(snapshot => snapshot.header.id)).not.toContain(m.id)
+    const store = ctx.sessionPersistence as unknown as { sweepDeleted(): Promise<void> }
+    await store.sweepDeleted()
+    expect(await readdir(project)).toEqual([])
+    expect(await stat(sessionPath).catch(() => undefined)).toBeUndefined()
+    await ctx.fiber.dispose()
+  })
+})
+
 runLiveWritePathContract('jsonl', LIVE_WRITE_BATCH_MAX_DELAY_MS, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-jsonl-live-'))
   dirs.push(dir)

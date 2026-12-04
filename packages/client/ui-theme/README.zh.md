@@ -77,7 +77,7 @@ Desktop 的固定快捷键 `Cmd`/`Ctrl` + `+`（或 `=`）和 `Cmd`/`Ctrl` + `-`
 
 指针模态下，`html[data-input-modality='pointer'] body :focus-visible:not(:read-write)` 将焦点环颜色设为透明。后代与伪元素继承该值；规则不清除 `box-shadow`，因此 elevation 阴影与选中态边框独立于焦点环可见性。匹配 `:read-write` 的可编辑文本控件在点击时保留自身焦点反馈。[输入模态](../ui-primitives/README.zh.md#input-modality)决定何时恢复键盘焦点样式；它不移动 DOM 焦点。
 
-深色调色板使用 OneNexus 中性灰：框架底色、会话列与右栏共用 `#151517` 内容底板，侧栏在其上一层 `#191a1e`；`#1b1c21` 和 `#212229` 是更上一层、承载卡片与 composer 的抬升表面。列边界由 `border-l1` 发丝线画出。浅色模式的层级方向相反：侧栏取 `#fafafa` 页面底色，会话列（`bg-layer-1`）与右栏共用位于其上的 `#ffffff` 内容底板，卡片（`card-fill`）与 composer（`input-major`）再以 elevation 描边在这块底板上分层。深色文字分四级：`label-primary` `#f4f4f6` 用于标题和选中行，`label-body` `#b6b7c0` 用于导航行和 Markdown 正文，`label-tertiary` `#9a9ca6`，`label-caption` `#8a8b94`；`label-secondary` 与 `label-body` 相同。浅色调色板中 `label-body` 与 `label-primary` 相同。深色 `border-l2` 和 `border-l3` 为 8% 和 14% 透明度的白色；`border-l4` 为 36% 透明度的白色，使控件轮廓保持 3:1 对比度。
+深色调色板使用 OneNexus 中性灰：页面底色（`bg-base`）保持 `#151517`，侧栏在其上一层 `#191a1e`，会话列与右栏共用位于两者之间的内容底板（`bg-content-plane`，`bg-layer-1` 解析到它）；`#1b1c21` 和 `#212229` 是更上一层、承载卡片与 composer 的抬升表面。列边界由 `border-l1` 发丝线画出。浅色模式的层级方向相反：侧栏取 `#fafafa` 页面底色，内容底板为位于其上的 `#ffffff`，卡片（`card-fill`）与 composer（`input-major`）再以 elevation 描边在这块底板上分层。两种主题下都没有比页面底色更暗的静止表面。深色文字分四级：`label-primary` `#f4f4f6` 用于标题和选中行，`label-body` `#b6b7c0` 用于导航行和 Markdown 正文，`label-tertiary` `#9a9ca6`，`label-caption` `#8a8b94`；`label-secondary` 与 `label-body` 相同。浅色调色板中 `label-body` 与 `label-primary` 相同。深色 `border-l2` 和 `border-l3` 为 8% 和 14% 透明度的白色；`border-l4` 为 36% 透明度的白色，使控件轮廓保持 3:1 对比度。
 
 菜单图标使用 `--dsw-alias-menu-icon`：浅色模式为 neutral-bluish 800，深色模式为 `label-primary-dimmed`。
 

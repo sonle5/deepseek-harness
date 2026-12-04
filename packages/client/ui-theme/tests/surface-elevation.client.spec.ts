@@ -1,11 +1,11 @@
 /**
  * Column and elevation palette contract, asserted against `design-platform.css`:
- * the sidebar takes the page colour and the conversation and right columns share
- * one content plane lifted off it, in both themes. A column boundary therefore
- * reads as a fill step between sidebar and content, and as a hairline within the
- * content plane. Cards and the composer lift again off the content plane. No
- * resting column surface goes darker than #151517, and the separators are the l1
- * hairline. Ratios compare relative luminance as WCAG defines it, so a border and
+ * the page ground stays under every column, the conversation and right columns
+ * share one content plane, and the sidebar is one fill step away from that plane
+ * in both themes. A column boundary therefore reads as a fill step between
+ * sidebar and content, and as a hairline within the content plane. Cards and the
+ * composer lift again off the content plane. No resting column surface goes
+ * darker than #151517, and the separators are the l1 hairline. Ratios compare relative luminance as WCAG defines it, so a border and
  * a fill are measured the same way.
  */
 import { readFileSync } from 'node:fs'
@@ -91,11 +91,15 @@ const DARKEST_RESTING_SURFACE: Rgb = [21, 21, 23]
 for (const dark of [false, true]) {
   describe(dark ? 'dark palette' : 'light palette', () => {
     const values = new Map(declarations(dark))
-    const page = resolveColor(values, '--dsw-alias-bg-base')
+    const ground = resolveColor(values, '--dsw-alias-bg-base')
     const sidebar = resolveColor(values, '--dsw-specific-sidebar-fill')
     const conversation = resolveColor(values, '--dsw-alias-bg-layer-1')
     const card = resolveColor(values, '--dsw-alias-card-fill')
     const composer = resolveColor(values, '--dsw-specific-input-major')
+
+    it('resolves the conversation column to the content plane', () => {
+      expect(conversation).toEqual(resolveColor(values, '--dsw-alias-bg-content-plane'))
+    })
 
     it('separates the sidebar from the content plane by one fill step', () => {
       // The sidebar and the content plane are different surfaces in both
@@ -106,6 +110,13 @@ for (const dark of [false, true]) {
       const ratio = contrast(sidebar, conversation)
       expect(ratio).toBeGreaterThan(1.0)
       expect(ratio).toBeLessThan(1.2)
+    })
+
+    it('keeps the content plane at or above the page ground', () => {
+      // The ground stays under every column, so the content plane may sit on
+      // it but never below it: dark is exactly #151517 in both roles.
+      expect(luminance(conversation)).toBeGreaterThanOrEqual(luminance(ground))
+      expect(luminance(sidebar)).toBeGreaterThanOrEqual(luminance(ground))
     })
 
     it('lifts cards and the composer above both column surfaces', () => {
@@ -122,7 +133,7 @@ for (const dark of [false, true]) {
     if (dark) {
       it('keeps every resting column surface at or above #151517', () => {
         const floor = luminance(DARKEST_RESTING_SURFACE)
-        for (const surface of [page, sidebar, conversation]) expect(luminance(surface)).toBeGreaterThanOrEqual(floor)
+        for (const surface of [ground, sidebar, conversation]) expect(luminance(surface)).toBeGreaterThanOrEqual(floor)
       })
     }
   })

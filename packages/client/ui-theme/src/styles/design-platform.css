@@ -43,6 +43,7 @@ body {
      again. Column boundaries are hairlines, never a fill step under the
      sidebar alone. */
   --dsw-static-composer-ground: rgb(250 250 250);
+  --dsw-static-composer-plane: rgb(255 255 255);
   --dsw-static-composer-panel: rgb(255 255 255);
   --dsw-static-composer-sidebar: rgb(250 250 250);
   --dsw-static-composer-sidebar-active: rgb(211 216 225);
@@ -52,10 +53,12 @@ body {
   --dsw-static-composer-border: rgb(189 194 203);
   /* The dark Composer steps are the neutral OneNexus palette (onenexus.cloud `--nx-*`).
      Muted is `--nx-muted` lifted by ten levels so tertiary text keeps 4.5:1 on the
-     94% macOS overlay fill and on hovered raised rows. The ground is the content
-     plane (never below #151517); the sidebar is one quiet step above it, and cards
-     and the composer lift again above the sidebar. */
+     94% macOS overlay fill and on hovered raised rows. Dark flips the light step:
+     the page ground (never below #151517) stays under every column, the sidebar
+     takes one quiet step above it, and the content plane the conversation and
+     right columns share sits on the ground between the two. */
   --dsw-static-composer-dark-ground: rgb(21 21 23);
+  --dsw-static-composer-dark-plane: rgb(21 21 23);
   --dsw-static-composer-dark-sidebar: rgb(25 26 30);
   --dsw-static-composer-dark-raised: rgb(27 28 33);
   --dsw-static-composer-dark-raised-2: rgb(33 34 41);
@@ -222,10 +225,11 @@ body[data-ds-dark-theme] {
 
 body {
   --dsw-alias-bg-base: var(--dsw-static-composer-ground);
+  --dsw-alias-bg-content-plane: var(--dsw-static-composer-plane);
   --dsw-alias-bg-document-preview: var(--dsw-static-neutral-bluish-100);
   --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent);
   --dsw-alias-label-document-preview: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-bg-layer-1: var(--dsw-static-composer-panel);
+  --dsw-alias-bg-layer-1: var(--dsw-alias-bg-content-plane);
   --dsw-alias-bg-layer-2: var(--dsw-static-composer-panel);
   --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-00);
   --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.24);
@@ -381,10 +385,11 @@ body {
 
 body[data-ds-dark-theme] {
   --dsw-alias-bg-base: var(--dsw-static-composer-dark-ground);
+  --dsw-alias-bg-content-plane: var(--dsw-static-composer-dark-plane);
   --dsw-alias-bg-document-preview: var(--dsw-static-neutral-bluish-950);
   --dsw-alias-bg-document-selection: color-mix(in srgb, var(--dsw-static-blue-500) 40%, transparent);
   --dsw-alias-label-document-preview: var(--dsw-static-neutral-bluish-300);
-  --dsw-alias-bg-layer-1: var(--dsw-static-composer-dark-ground);
+  --dsw-alias-bg-layer-1: var(--dsw-alias-bg-content-plane);
   --dsw-alias-bg-layer-2: var(--dsw-static-composer-dark-raised);
   --dsw-alias-bg-layer-3: var(--dsw-static-composer-dark-raised-2);
   --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.5);

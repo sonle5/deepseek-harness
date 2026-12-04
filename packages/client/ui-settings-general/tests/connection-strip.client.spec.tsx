@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
+import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ConnectionStrip } from '../src/client/ConnectionStrip.tsx'
 import { en } from '../src/client/locales.ts'
 
@@ -11,11 +13,14 @@ const t = ((key: string) => (en as Record<string, string>)[key] ?? key) as never
 
 function strip(initial: ConnectionState | undefined) {
   const reconnect = vi.fn()
-  const view = render(<ConnectionStrip connectionState={initial} reconnect={reconnect} t={t} />)
+  // The strip subscribes through its bound hook seat, as the slot renderer binds it.
+  const connection = createSnapshotStore<ConnectionState | undefined>(initial)
+  const useConnectionState = bindSnapshotSelector(connection)
+  const view = render(<ConnectionStrip useConnectionState={useConnectionState} reconnect={reconnect} t={t} />)
   return {
     reconnect,
     set: (connectionState: ConnectionState | undefined) => {
-      view.rerender(<ConnectionStrip connectionState={connectionState} reconnect={reconnect} t={t} />)
+      act(() => { connection.set(connectionState) })
     },
     query: () => view.container.querySelector('[data-connection-strip]'),
     button: () => view.queryByRole('button'),

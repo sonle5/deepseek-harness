@@ -41,7 +41,9 @@ export const RunningStatus = memo(function RunningStatus({ startTime, paused, ho
   return (
     <div className={css.running} data-chat-running data-holding={holding ? '' : undefined} aria-hidden={holding || undefined}>
       {holding ? null : (
-        <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">{t('chat.deepDiving')}</span>
+        <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">
+          {paused ? t('chat.connectionPaused') : t('chat.deepDiving')}
+        </span>
       )}
       <span className={css.runningDivider} aria-hidden="true" />
       <span className={css.runningContent}>

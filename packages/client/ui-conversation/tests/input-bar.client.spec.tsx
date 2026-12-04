@@ -2137,32 +2137,30 @@ describe('strips and variants', () => {
     expect(send.view.getByRole('alert').textContent).toBe(dictionary['error.sessionInUse'])
   })
 
-  it('names an outage instead of the carrier diagnostic while the composer is offline', () => {
+  it('names the outage for a transport refusal while the composer is offline, and keeps Host faults', () => {
     const english = makeTranslate(en, commonZh)
+    const folded = 'client api: session/prompt failed: transport failure for /api/session/prompt: HTTP 500'
     const send = bench({
       connection: 'disconnected',
       t: english,
-      promptError: {
-        op: 'send',
-        error: new RemoteError(
-          'gateway/internal',
-          'client api: session/prompt failed: transport failure for /api/session/prompt: HTTP 500',
-          {},
-        ),
-      },
+      promptError: { op: 'send', error: new RemoteError('gateway/internal', folded, {}) },
     })
     expect(send.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
     cleanup()
-    // A transport refusal observed before the state moved still reads as the outage.
+    // The reported race: the refusal lands before the connection state flips, so
+    // the carrier diagnostic stays until the outage state arrives, then the
+    // composer re-reads the same pending refusal as the outage.
     const late = bench({
       t: english,
-      promptError: { op: 'send', error: new RemoteError('gateway/internal', 'transport failure for /api/session/prompt: HTTP 500', {}) },
+      promptError: { op: 'send', error: new RemoteError('gateway/internal', folded, {}) },
     })
+    expect(late.view.getByRole('alert').textContent).toContain(`(${'gateway/internal'})`)
+    act(() => { late.connection.set('disconnected') })
     expect(late.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
     cleanup()
-    // A Host fault is not an outage: its diagnostic stays.
+    // A Host fault while the composer is online is not an outage: its diagnostic stays.
     const fault = bench({
-      promptError: { op: 'send', error: new RemoteError('gateway/internal', 'client api: session/prompt failed: disk offline', {}) },
+      promptError: { op: 'send', error: new RemoteError('gateway/internal', 'client api: settings failed: disk offline', {}) },
     })
     expect(fault.view.getByRole('alert').textContent).toContain('disk offline (gateway/internal)')
   })
@@ -2171,17 +2169,11 @@ describe('strips and variants', () => {
     const idle = bench({ connection, t: makeTranslate(en, commonZh) })
     writeDraft(idle.shell, 'queued while offline')
     expect(idle.view.getByRole('button', { name: en['input.send'] }).hasAttribute('disabled')).toBe(true)
+    // Losing the connection alone is not a send attempt: the store carries recovery.
+    expect(idle.view.queryByRole('alert')).toBeNull()
     cleanup()
     const running = bench({ connection, running: true })
     expect(running.view.getByRole('button', { name: '停止生成' }).hasAttribute('disabled')).toBe(false)
-  })
-
-  it('announces the outage when a pending prompt loses the connection', () => {
-    const b = bench({ t: makeTranslate(en, commonZh) })
-    expect(b.view.queryByRole('alert')).toBeNull()
-    act(() => { b.connection.set('disconnected') })
-    expect(b.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
-    expect(b.view.getByRole('button', { name: en['input.send'] }).hasAttribute('disabled')).toBe(true)
   })
 
   it('restores Send once the connection returns', () => {

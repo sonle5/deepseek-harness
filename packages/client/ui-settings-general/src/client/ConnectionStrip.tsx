@@ -14,17 +14,18 @@ import css from './ConnectionStrip.module.css'
 /** How long the recovered confirmation stays after reconnection; matches the launcher pill. */
 const RECOVERY_CONFIRMATION_MS = 2_000
 
-/** Props of the frame's outage strip: the launcher's recovery action over the current lifecycle. */
-export type ConnectionStripProps = InjectFace<Pick<SettingsRootInjected, 'reconnect'>> & PropsLocale<'settings'> & {
-  readonly connectionState: ConnectionState | undefined
-}
+/** Props of the frame's outage strip: the connection lifecycle and the launcher's recovery action. */
+type ConnectionStripProps = InjectFace<
+  Pick<SettingsRootInjected, 'reconnect'> & { readonly hooks: Pick<SettingsRootInjected['hooks'], 'connectionState'> }
+> & PropsLocale<'settings'>
 
 /**
  * Render the outage and recovery control below the frame's columns.
- * @param props - Current connection lifecycle and the launcher's reconnect action.
+ * @param props - Connection lifecycle hook and the launcher's reconnect action.
  * @returns the bottom-row strip; it renders the indicator during an outage and recovery and nothing while connected.
  */
-export function ConnectionStrip({ connectionState, reconnect, t }: ConnectionStripProps) {
+export function ConnectionStrip({ useConnectionState, reconnect, t }: ConnectionStripProps) {
+  const connectionState = useConnectionState(state => state)
   const previousState = useRef(connectionState)
   const [recoveredState, setRecoveredState] = useState<ConnectionState | undefined>()
   // Layout timing: the exit fade starts in the commit that withdraws the confirmation.

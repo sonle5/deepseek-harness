@@ -28,7 +28,6 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // wire types: apiproxy's sessions contract declares it, and client-runtime's
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
-import { isTransportFailureMessage } from '../transport-failure.ts'
 import { isSendOffline } from '../contract/slots.ts'
 import type { ComposerBarProps, inputBarChildren } from '../contract/slots.ts'
 import { DraftEditor } from '../input/editor/DraftEditor.tsx'
@@ -135,9 +134,10 @@ export const InputBar = memo(function InputBar({
   // an unresolved promptError deliberately re-announces it once — the failure
   // is still pending, and a transient banner is its only surface. Attachment
   // rejections show product copy keyed by the wire reason — whichever domain
-  // refused them. Writer contention has localized recovery guidance. A
-  // transport refusal names the outage, not the carrier diagnostic, while the
-  // composer is offline; other failures retain the diagnostic message and code.
+  // refused them. Writer contention has localized recovery guidance. While the
+  // composer cannot reach the Host, a `gateway/internal` refusal is the
+  // transport, so it names the outage instead of the carrier diagnostic;
+  // other failures retain the diagnostic message and code.
   useEffect(() => {
     if (promptError === null) return
     const { error } = promptError
@@ -149,16 +149,10 @@ export const InputBar = memo(function InputBar({
       showToast(attachmentErrorText(t, error.details.reason, imageLimits))
       return
     }
-    showToast(error.code === 'gateway/internal' && (offline || isTransportFailureMessage(error.message))
+    showToast(error.code === 'gateway/internal' && offline
       ? t('error.connectionLost')
       : `${error.message} (${error.code})`)
   }, [promptError, showToast, t, imageLimits, offline])
-  // A lost connection while a prompt is pending is an outage, not a Host refusal:
-  // the strip carries recovery, so this notice says why nothing was sent.
-  useEffect(() => {
-    if (!offline) return
-    showToast(t('error.connectionLost'))
-  }, [offline, showToast, t])
   useEffect(() => {
     if (notice?.level === 'error') showToast(notice.text)
   }, [notice, showToast])

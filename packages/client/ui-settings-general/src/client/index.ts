@@ -146,7 +146,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.slots.inject('shell.bottom', () => ctx.slots.register({
     name: 'shell.bottom', locale: NS,
-    inject: () => ({ reconnect: () => { connection.reconnect() }, connectionState: connection.state.getSnapshot() }),
+    inject: () => ({ hooks: { connectionState: connection.state }, reconnect: () => { connection.reconnect() } }),
   }, ConnectionStrip))
 
   // Copy freshness is framework-owned: components read the standard `t`

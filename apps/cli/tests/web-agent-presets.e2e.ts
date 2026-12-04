@@ -1078,7 +1078,12 @@ describe('the standard preset documentation skill', () => {
         utf8Bytes: afterCatalog.utf8Bytes - beforeCatalog.utf8Bytes,
         codePoints: afterCatalog.codePoints - beforeCatalog.codePoints,
         heuristicTokens: afterCatalog.heuristicTokens - beforeCatalog.heuristicTokens,
-      }).toEqual({ utf8Bytes: 499, codePoints: 499, heuristicTokens: 124 })
+        // The message-heuristic rounds each block's character count up to a
+        // multiple of four, so this delta depends on the whole catalog's
+        // absolute length, not just the entry added. Master's longer `office`
+        // and `official-plugins` descriptions push both sides past another
+        // boundary: still 499 bytes and 499 code points, but 125 tokens.
+      }).toEqual({ utf8Bytes: 499, codePoints: 499, heuristicTokens: 125 })
       const requestTexts = requests.flatMap(request => request.messages.flatMap(message =>
         message.content.flatMap(block => block.type === 'text' ? [block.text] : [])))
       expect(requestTexts.some(text => text.includes(definition.content))).toBe(false)

@@ -4,7 +4,7 @@
  */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { changesSummaryUrl, isChangesSummary, type ChangesSummary } from '../changes.ts'
-import { HostReadStore } from './host-read-store.ts'
+import { HostReadStore, hostRecordPolicy } from './host-read-store.ts'
 
 /**
  * A summary, `'missing'` once the Host no longer serves it, `'error'` for a
@@ -15,17 +15,7 @@ export type ChangesSummaryState = ChangesSummary | 'missing' | 'error' | 'loadin
 /** One browser plugin's summary reads; a failed read is the one state a later request replaces. */
 export class ChangesSummaryStore extends HostReadStore<ChangesSummaryState> {
   constructor() {
-    super({
-      loading: 'loading',
-      failed: 'error',
-      retryable: state => state === 'error',
-      decode: async (response) => {
-        if (response.status === 404) return 'missing'
-        if (!response.ok) return 'error'
-        const value: unknown = await response.json()
-        return isChangesSummary(value) ? value : 'error'
-      },
-    })
+    super(hostRecordPolicy(isChangesSummary))
   }
 
   /**

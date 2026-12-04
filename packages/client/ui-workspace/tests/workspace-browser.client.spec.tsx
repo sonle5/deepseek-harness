@@ -2462,17 +2462,17 @@ describe('WorkspaceBrowser', () => {
       ...overrides,
     }, { recents: true })
 
-    it('lists the five newest Sessions across Workspaces with each status label above the Workspaces toolbar', () => {
+    it('lists every Session that needs attention and the five newest others with each status label above the Workspaces toolbar', () => {
       recentsMount()
       const section = screen.getByRole('region', { name: '最近' })
       const header = screen.getByRole('button', { name: '添加工作区' }).closest('[data-sidebar-workspace-header]')!
       expect(section.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       const rows = within(section).getAllByRole('button').slice(1)
       expect(rows.map(row => row.getAttribute('aria-label'))).toEqual([
-        'b-run, Beta, 进行中', 'a-ask, Alpha, 等待审批', 'b-done, Beta, 未读', 'a-fail, Alpha, 运行出错', 'a-idle, Alpha',
+        'b-run, Beta, 进行中', 'a-ask, Alpha, 等待审批', 'b-done, Beta, 未读', 'a-fail, Alpha, 运行出错', 'a-idle, Alpha', 'a-old, Alpha',
       ])
       expect(rows.map(row => row.querySelector('[data-state]')?.getAttribute('data-state') ?? null))
-        .toEqual(['ongoing', 'warning', 'done', 'error', null])
+        .toEqual(['ongoing', 'warning', 'done', 'error', null, null])
       expect(rows[4]!.getAttribute('aria-current')).toBe('page')
       // The rows are buttons, outside the Sessions tree.
       expect(within(screen.getByRole('tree', { name: '会话' })).queryByRole('button', { name: /^b-run,/ })).toBeNull()
@@ -2515,7 +2515,8 @@ describe('WorkspaceBrowser', () => {
     })
 
     it.each([
-      { limit: 2, names: ['b-run, Beta, 进行中', 'a-ask, Alpha, 等待审批'] },
+      // Sessions that need attention take no slot, so a limit of 1 still shows all four.
+      { limit: 1, names: ['b-run, Beta, 进行中', 'a-ask, Alpha, 等待审批', 'b-done, Beta, 未读', 'a-fail, Alpha, 运行出错', 'a-idle, Alpha'] },
       { limit: 0, names: [] },
       { limit: undefined, names: [] },
     ])('lists up to the synced limit and none before it arrives (limit: $limit)', ({ limit, names }) => {

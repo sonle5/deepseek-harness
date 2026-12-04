@@ -169,7 +169,10 @@
 
 .tabHost:not(.float),
 .emptyTabHost {
-  background: var(--dsw-alias-bg-base);
+  /* The right column reads as the same content plane as the conversation
+     column, so the two are one surface divided by hairlines and the sidebar
+     stays the page-colour step outside them. */
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .tabCell[data-dockkit-host='dock'][data-dockkit-column='0'] > .tabHost {

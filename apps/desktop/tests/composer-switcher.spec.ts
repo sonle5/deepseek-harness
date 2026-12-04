@@ -122,8 +122,10 @@ describe('composer switcher availability', () => {
 })
 
 describe('composer switcher state', () => {
-  const surface = (status: ComposerSurfaceStatus, ready?: { version: string; ownership: string }, visible = false) =>
-    ({ status, ready, view: { visible, owner: undefined, show: vi.fn(), hide: vi.fn() }, start: vi.fn(), retry: vi.fn() })
+  const surface = (status: ComposerSurfaceStatus, ready?: { version: string; ownership: string }, visible = false,
+    failure: { reportPath?: string; permanent?: boolean } = {}) => ({
+    status, ready, ...failure, view: { visible, owner: undefined, show: vi.fn(), hide: vi.fn() }, start: vi.fn(), retry: vi.fn(),
+  })
 
   it('reports unavailable without a surface', () => {
     expect(composerSwitcherState(undefined, false, false))
@@ -148,6 +150,22 @@ describe('composer switcher state', () => {
       surface({ state: 'failed', error: incompatible, codexRestartRequired: true }), true, false))
       .toEqual({ available: true, status: 'failed', error: incompatible.message, incompatible: true,
         codexRestartRequired: true, visible: false })
+  })
+
+  it('withholds retry for a permanent failure and publishes the report path', () => {
+    // A missing sidecar binary, or a report the screen can offer, arrives through
+    // the surface's own failure facts rather than the error class alone.
+    const reportPath = '/logs/crash-x-composer.log'
+    expect(composerSwitcherState(
+      surface({ state: 'failed', error: new Error('spawn /bin/composer ENOENT'), reportPath }, undefined, false,
+        { permanent: true }), true, false))
+      .toEqual({ available: true, status: 'failed', error: 'spawn /bin/composer ENOENT', incompatible: true,
+        reportPath, visible: false })
+    expect(composerSwitcherState(
+      surface({ state: 'restarting', attempt: 1, error: new Error('crashed') }, undefined, false,
+        { reportPath: '/logs/crash-x-composer.log' }), true, false))
+      .toEqual({ available: true, status: 'restarting', attempt: 1, error: 'crashed',
+        reportPath: '/logs/crash-x-composer.log', visible: false })
   })
 })
 
@@ -381,6 +399,19 @@ describe('composer switcher IPC', () => {
     expect(h.getWindow()?.webContents.send).toHaveBeenCalledWith(COMPOSER_SWITCHER_IPC.select, 'composer')
     h.switcher.forwardInput(event, key('Digit2', { meta: true }))
     expect(event.preventDefault).toHaveBeenCalledTimes(1)
+  })
+
+  it('reveals the current failure report for the application document only', async () => {
+    const h = harness()
+    const revealReport = vi.fn(() => Promise.resolve())
+    // The switcher reads the report path and the reveal action from the surface.
+    Object.assign(h.surface, { reportPath: '/logs/crash-x-composer.log', revealReport })
+    await h.handler(COMPOSER_SWITCHER_IPC.revealReport)(h.event())
+    expect(revealReport).toHaveBeenCalledTimes(1)
+    expect(() => h.handler(COMPOSER_SWITCHER_IPC.revealReport)(h.event(owner(), 'dsh-app://other/'))).toThrow()
+    // Without a report there is nothing to show.
+    Object.assign(h.surface, { reportPath: undefined })
+    await expect(h.handler(COMPOSER_SWITCHER_IPC.revealReport)(h.event())).rejects.toThrow('No Composer crash report')
   })
 
   it('does nothing without a surface and removes its handlers on dispose', async () => {

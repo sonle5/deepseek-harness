@@ -7,7 +7,7 @@ import { DesktopUpdateSettings } from './update-settings.ts'
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
-import { access, readFile, writeFile } from 'node:fs/promises'
+import { access, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { release as osRelease } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -591,6 +591,25 @@ async function main(): Promise<void> {
     },
     focus: () => { updateDialog.focus() },
   })
+  // One Composer report currently kept because no later give-up superseded it. A
+  // fresh give-up drops it, so report writing runs one at a time and a report
+  // written for a superseded failure never outlives the failure it names.
+  let composerReport: Promise<string | undefined> | undefined
+  const writeComposerReport = (error: Error, supersede: boolean): Promise<string | undefined> => {
+    if (!supersede) return persistCrashReport(error, 'composer')
+    const previous = composerReport
+    return composerReport = (async () => {
+      const path = await (previous ?? Promise.resolve(undefined))
+      if (path !== undefined) await rm(path, { force: true }).catch((reason: unknown) => {
+        console.error('dsh desktop: superseded Composer crash report could not be removed', path, reason)
+      })
+      return persistCrashReport(error, 'composer')
+    })()
+  }
+  // Failures that never reach the give-up path — a crash-looping renderer, a dropped
+  // event stream, a shell command that failed — describe nothing the failure screen
+  // shows, so their reports stand on their own and pruning keeps the newest ten.
+  const reportComposerFailure = (error: Error): Promise<string | undefined> => writeComposerReport(error, false)
   const reportComposerStandalone = (): void => {
     const state = classifyComposerStandalone(composer?.ready)
     if (state !== undefined) composerStandaloneNotice?.report(state)
@@ -605,10 +624,16 @@ async function main(): Promise<void> {
     // Superharness has no usage-telemetry consent yet, so the embedded Composer sends none.
     telemetryConsent: false,
     // Composer failures stay inside the Composer surface; Superharness keeps running.
-    onError: (error) => {
+    // A sidecar failure may still restart and end in give-up, whose report is the one
+    // the failure screen shows, so only the other origins persist a report here.
+    onError: (error, origin) => {
       console.error('nexus composer:', error.message)
-      void persistCrashReport(error, 'composer')
+      if (origin !== 'sidecar') void reportComposerFailure(error)
     },
+    // The failure screen offers its crash report, so only the report of the failure
+    // the surface gave up on is kept, not one per restart attempt.
+    writeReport: error => writeComposerReport(error, true),
+    revealReport: async (path) => { await access(path); shell.showItemInFolder(path) },
     onBridgeUrl: (url) => { composerBridgeUrl = url },
     // The switcher mirrors every lifecycle change into the application document. A ready or an ownership
     // change may be the first sight of a separate standalone Composer.

@@ -94,6 +94,17 @@ it('prunes only the oldest crash reports and leaves other files alone', async ()
   expect(remaining).toEqual([...names.slice(3), ...foreign].sort())
 })
 
+it('prunes composer reports alongside every other source', async () => {
+  // A crash-looping sidecar writes one report per attempt; they are retained and
+  // trimmed like any other source rather than accumulating without bound.
+  const root = await scratch()
+  const names = Array.from({ length: CRASH_REPORTS_RETAINED + 2 }, (_, index) =>
+    crashReportFileName(new Date(Date.UTC(2026, 8, 1 + index)), 'composer'))
+  for (const name of names) await writeFile(join(root, name), '')
+  await pruneCrashReports(root)
+  expect((await readdir(root)).sort()).toEqual(names.slice(2))
+})
+
 it('cuts an oversized error section and says so', () => {
   const text = renderCrashReport(input({ error: new Error('y'.repeat(300 * 1024)) }))
   const section = text.slice(text.indexOf('--- error ---'), text.indexOf('--- renderer console'))

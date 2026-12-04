@@ -8,29 +8,38 @@ vi.mock('electron', () => ({
 }))
 
 const { DesktopComposerSurface, COMPOSER_RESTART_DELAYS_MS } = await import('../src/composer-surface.ts')
+const { ComposerSpawnError } = await import('../src/composer-sidecar.ts')
 type Status = InstanceType<typeof DesktopComposerSurface>['status']
 
 const READY = { url: 'http://127.0.0.1:4321', version: '1', schemaVersion: 1, initStatus: null, ownership: 'isolated' }
 
 /** Fake sidecars in creation order: each starts as the test script says and can fail after ready. */
-function harness(script: Array<'ready' | 'fail' | 'incompatible'>, restore: 'ok' | 'fail' = 'ok') {
+function harness(script: Array<'ready' | 'fail' | 'incompatible' | 'missing'>, restore: 'ok' | 'fail' = 'ok',
+  report: 'ok' | 'fail' = 'ok') {
   const created: Array<{ options: ComposerSidecarOptions; stop: ReturnType<typeof vi.fn>; restore: ReturnType<typeof vi.fn> }> = []
   const statuses: Status[] = []
   const bridge: Array<string | undefined> = []
-  const errors: Error[] = []
+  const errors: Array<{ error: Error; origin: string }> = []
   const delays: number[] = []
   const sockets: Array<{ url: string; close: ReturnType<typeof vi.fn> }> = []
   const clipboard = { writeText: vi.fn(() => Promise.resolve()) }
   const deferred: Array<() => void> = []
+  const reports: Error[] = []
+  const revealed: string[] = []
   let clock = 0
   const surface = new DesktopComposerSurface({
     resources: { dist: '/dist', binary: '/bin/composer' }, preload: '/preload.js', home: '/tmp/isolated', ipc: false,
     environment: () => Promise.resolve({ PATH: '/login/bin', NEXUS_COMPOSER_TELEMETRY_CONSENT: 'granted' }),
-    onError: (error) => { errors.push(error) },
+    onError: (error, origin) => { errors.push({ error, origin }) },
     onStatus: (status) => { statuses.push(status) },
     onBridgeUrl: (url) => { bridge.push(url) },
     delay: (ms) => { delays.push(ms); return Promise.resolve() },
     now: () => clock,
+    writeReport: (error) => {
+      reports.push(error)
+      return report === 'ok' ? Promise.resolve(`/logs/crash-${String(reports.length)}-composer.log`) : Promise.reject(new Error('disk full'))
+    },
+    revealReport: (path) => { revealed.push(path); return Promise.resolve() },
     shell: { clipboard, defer: (run) => { deferred.push(run) } },
     events: {
       createSocket: (endpoint) => { const socket = { url: endpoint.url, close: vi.fn() }; sockets.push(socket); return socket },
@@ -50,7 +59,7 @@ function harness(script: Array<'ready' | 'fail' | 'incompatible'>, restore: 'ok'
         start: () => script[index] === 'ready' ? Promise.resolve(READY)
           : Promise.reject(script[index] === 'incompatible'
             ? new ComposerIncompatibleError('nexus composer sidecar speaks bridge protocol 2, expected 1')
-            : new Error(`start ${String(index)} failed`)),
+            : script[index] === 'missing' ? spawnFailure() : new Error(`start ${String(index)} failed`)),
         invoke: vi.fn(() => Promise.resolve({ ok: index })),
         stop: entry.stop,
         restore: entry.restore,
@@ -60,7 +69,15 @@ function harness(script: Array<'ready' | 'fail' | 'incompatible'>, restore: 'ok'
       }
     },
   })
-  return { surface, created, statuses, bridge, errors, delays, sockets, clipboard, deferred, tick: (ms: number) => { clock += ms } }
+  return {
+    surface, created, statuses, bridge, errors, delays, sockets, clipboard, deferred, reports, revealed,
+    tick: (ms: number) => { clock += ms },
+  }
+}
+
+/** What the sidecar reports when `spawn` cannot execute the program. */
+function spawnFailure(): Error {
+  return new ComposerSpawnError('spawn /bin/composer ENOENT')
 }
 
 const settle = async (): Promise<void> => { for (let i = 0; i < 20; i += 1) await new Promise(resolve => setImmediate(resolve)) }
@@ -108,7 +125,7 @@ describe('composer surface supervision', () => {
     await h.surface.start().catch(() => undefined)
     await settle()
     expect(h.surface.status).toMatchObject({ state: 'failed', restoreError: new Error('restore-failed') })
-    expect(h.errors.map(error => error.message)).toContain('restore-failed')
+    expect(h.errors.map(({ error }) => error.message)).toContain('restore-failed')
   })
 
   it('refreshes the restart budget after a healthy run', async () => {
@@ -159,6 +176,62 @@ describe('composer surface supervision', () => {
     await h.surface.close()
   })
 
+  it('names the origin of every reported failure, so only give-up reports for a sidecar', async () => {
+    // The caller persists a report for every origin except the sidecar: a sidecar
+    // failure may still restart, and the give-up report is the one the screen shows.
+    const h = harness(['ready', 'fail', 'fail', 'fail', 'ready'], 'fail')
+    await h.surface.start()
+    h.created[0]?.options.onFailure?.(new Error('crashed'))
+    await settle()
+    expect(h.errors.map(({ origin }) => origin)).toEqual(['sidecar', 'sidecar', 'sidecar', 'sidecar', 'restore'])
+    expect(h.errors.at(-1)?.error.message).toBe('restore-failed')
+  })
+
+  it('writes the report of the failure it gives up on, publishes it, and reveals it', async () => {
+    // A sidecar that served, then failed until the restart budget ran out.
+    const h = harness(['ready', 'fail', 'fail', 'fail'])
+    await h.surface.start()
+    h.created[0]?.options.onFailure?.(new Error('crashed'))
+    await settle()
+    // One report for the failure the screen shows, not one per restart attempt.
+    expect(h.reports.map(error => error.message)).toEqual(['start 3 failed'])
+    expect(h.surface.reportPath).toBe('/logs/crash-1-composer.log')
+    // The path is published after the write lands, so a later state push carries it.
+    expect(h.statuses.at(-1)).toMatchObject({ state: 'failed', reportPath: '/logs/crash-1-composer.log' })
+    expect(h.statuses.at(-2)).toMatchObject({ state: 'failed' })
+    expect(h.statuses.at(-2)).not.toHaveProperty('reportPath')
+    await h.surface.revealReport()
+    expect(h.revealed).toEqual(['/logs/crash-1-composer.log'])
+  })
+
+  it('publishes no report path when the write fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const h = harness(['incompatible'], 'ok', 'fail')
+    await h.surface.start().catch(() => undefined)
+    await settle()
+    expect(h.reports).toHaveLength(1)
+    expect(h.surface.reportPath).toBeUndefined()
+    await expect(h.surface.revealReport()).rejects.toThrow('no crash report')
+    log.mockRestore()
+  })
+
+  it('drops the previous failure report when a retry starts', async () => {
+    const h = harness(['fail', 'fail', 'fail', 'fail'])
+    await h.surface.start().catch(() => undefined)
+    await settle()
+    expect(h.surface.reportPath).toBe('/logs/crash-1-composer.log')
+    // The retry clears the path at once, so a stale report is never offered for a new attempt.
+    void h.surface.retry().catch(() => { /* the scripted replacement fails */ })
+    expect(h.surface.reportPath).toBeUndefined()
+  })
+
+  it('leaves a failure of unknown cause retryable', async () => {
+    const h = harness(['fail', 'fail', 'fail', 'fail'])
+    await h.surface.start().catch(() => undefined)
+    await settle()
+    expect(h.surface.permanent).toBe(false)
+  })
+
   it('gives up at once on a bridge protocol mismatch instead of retrying', async () => {
     const h = harness(['incompatible'])
     await expect(h.surface.start()).rejects.toThrow('bridge protocol 2')
@@ -167,6 +240,7 @@ describe('composer surface supervision', () => {
     expect(h.delays).toEqual([])
     expect(h.created).toHaveLength(2)
     expect(h.created[1]?.restore).toHaveBeenCalledOnce()
+    expect(h.surface.permanent).toBe(true)
   })
 
   it('answers shell-owned commands without starting the sidecar', async () => {

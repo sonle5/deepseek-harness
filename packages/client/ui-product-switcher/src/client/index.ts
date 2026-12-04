@@ -129,6 +129,9 @@ export async function apply(ctx: ClientContext): Promise<void> {
   const setBounds = (bounds: ComposerBounds): Promise<void> => bridge.setBounds(bounds)
   const hide = (): Promise<void> => bridge.hide()
   const retryComposer = (): Promise<void> => bridge.retry()
+  // Older Desktop builds predate the report action; the surface simply omits it.
+  const revealReport = (): Promise<void> => bridge.revealReport?.()
+    ?? Promise.reject(new Error('this Superharness build cannot show the Composer log'))
   const navigateComposer = (view: string, app?: ComposerApp): Promise<void> => bridge.navigate(
     app === undefined ? { view } : { view, app },
   )
@@ -139,6 +142,7 @@ export async function apply(ctx: ClientContext): Promise<void> {
     setBounds: (bounds: ComposerBounds): Promise<void> => setBounds(bounds),
     hide: (): Promise<void> => hide(),
     retry: (): Promise<void> => retryComposer(),
+    revealReport: (): Promise<void> => revealReport(),
     navigate: (view: string, app?: ComposerApp): Promise<void> => navigateComposer(view, app),
   })
 

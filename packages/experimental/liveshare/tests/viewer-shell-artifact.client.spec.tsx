@@ -36,6 +36,8 @@ class ResizeObserverStub {
 }
 
 describe('Assembled liveshare viewer page', () => {
+  // This case boots the assembled client tree, so it takes the lane's test budget: a smaller literal
+  // here would lower what the coverage shard grants a case bound by that boot.
   it('mounts the normal conversation UI for the served session', async () => {
     // The fixture history declares one delivered workspace file, so the page's treatment of that row is
     // exercised beside the rest of the read-only surface.
@@ -183,5 +185,5 @@ describe('Assembled liveshare viewer page', () => {
     expect(fileLinks.length).toBeGreaterThan(0)
     await act(async () => { fireEvent.click(fileLinks[0] as HTMLButtonElement) })
     expect(reported.mock.calls.filter(([message]) => String(message).startsWith('[session-status]'))).toEqual([])
-  }, 120_000)
+  })
 })

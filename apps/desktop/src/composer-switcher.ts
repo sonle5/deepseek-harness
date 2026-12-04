@@ -27,6 +27,12 @@ export type ComposerSwitcherSurface = {
   /** Start the sidecar when idle; never throws into IPC (failures surface through status). */
   start(): Promise<unknown>
   retry(): Promise<unknown>
+  /** The current failure's crash report, once written; undefined when none was persisted. */
+  readonly reportPath?: string | undefined
+  /** The current failure is permanent, so `retry` would fail the same way. */
+  readonly permanent?: boolean | undefined
+  /** Show the current failure's report in the system file manager. */
+  revealReport?(): Promise<void>
 }
 
 /** What the switcher sends to the application document. */
@@ -117,13 +123,18 @@ export function composerSwitcherState(surface: ComposerSwitcherSurface | undefin
     ...(surface?.navigation === undefined ? {} : { navigation: surface.navigation }),
   }
   if (status.state === 'restarting') {
-    return { ...base, attempt: status.attempt, error: status.error.message }
+    const reportPath = surface?.reportPath
+    return { ...base, attempt: status.attempt, error: status.error.message,
+      ...(reportPath === undefined ? {} : { reportPath }) }
   }
   if (status.state === 'failed') {
+    const reportPath = status.reportPath
     return {
       ...base, error: status.error.message,
-      ...(status.error instanceof ComposerIncompatibleError ? { incompatible: true } : {}),
+      // A permanent failure fails the same way on every attempt, so the document withholds Retry.
+      ...(status.error instanceof ComposerIncompatibleError || surface?.permanent === true ? { incompatible: true } : {}),
       ...(status.codexRestartRequired === true ? { codexRestartRequired: true } : {}),
+      ...(reportPath === undefined ? {} : { reportPath }),
     }
   }
   return base
@@ -229,6 +240,11 @@ export function installComposerSwitcher(options: ComposerSwitcherOptions): {
       && composerViewAttachable(surface) && !options.blocked(owner)) surface.view.show(owner, lastBounds)
     publish()
   }
+  const revealReport = async (): Promise<void> => {
+    const surface = options.surface()
+    if (surface?.reportPath === undefined || surface.revealReport === undefined) throw new Error('No Composer crash report')
+    await surface.revealReport()
+  }
   const select = (product: ComposerProduct | 'toggle'): void => {
     const owner = options.window()
     if (!available || owner === undefined || owner.isDestroyed()) return
@@ -254,6 +270,7 @@ export function installComposerSwitcher(options: ComposerSwitcherOptions): {
   ipcMain.handle(COMPOSER_SWITCHER_IPC.hide, (event) => { assertOwner(event); hide() })
   ipcMain.handle(COMPOSER_SWITCHER_IPC.retry, (event) => { assertOwner(event); return retry() })
   ipcMain.handle(COMPOSER_SWITCHER_IPC.navigate, (event, request: unknown) => { assertOwner(event); navigate(request) })
+  ipcMain.handle(COMPOSER_SWITCHER_IPC.revealReport, (event) => { assertOwner(event); return revealReport() })
   return {
     available,
     start() {
@@ -293,7 +310,7 @@ export function installComposerSwitcher(options: ComposerSwitcherOptions): {
     dispose() {
       for (const channel of [COMPOSER_SWITCHER_IPC.state, COMPOSER_SWITCHER_IPC.show,
         COMPOSER_SWITCHER_IPC.bounds, COMPOSER_SWITCHER_IPC.hide, COMPOSER_SWITCHER_IPC.retry,
-        COMPOSER_SWITCHER_IPC.navigate]) {
+        COMPOSER_SWITCHER_IPC.navigate, COMPOSER_SWITCHER_IPC.revealReport]) {
         ipcMain.removeHandler(channel)
       }
     },

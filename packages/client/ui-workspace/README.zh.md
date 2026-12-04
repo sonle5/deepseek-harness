@@ -72,7 +72,7 @@ kind: "package-reference"
 
 ### 最近
 
-侧栏展开时，Workspaces 工具栏上方的最近区按更新时间从新到旧列出所有 Workspace 中最近更新的 Session，最多 `recentSessionLimit` 个（默认 5），并以 Workspace 名称作为次要文字；不属于任何 Workspace 的 Session 显示其目录名，没有目录时显示未分组。空白、已归档和子智能体 Session 不会出现，与归档筛选的选择无关。每行显示与 Session 树相同的运行中加载图标、待输入圆点、未读完成圆点或出错圆点，其无障碍名称依次包含标题、Workspace 和每个状态标签。选择一行会打开该 Session，并在浏览列表中定位其行。激活区头会折叠或展开该区，折叠状态与其他视图状态一起保存在当前浏览器中。`recentSessionLimit` 是插件 Host `Config` 的 volatile 字段，与 `recentViewLimit` 一样同步到浏览器；设为 `0` 会移除该区，修改后无需刷新页面即生效。没有符合条件的 Session、浏览器尚未收到该上限、侧栏处于折叠栏或搜索打开时，该区不显示。
+侧栏展开时，Workspaces 工具栏上方的最近区按更新时间从新到旧列出所有 Workspace 中最近更新的 Session，最多 `recentSessionLimit` 个（默认 5），并以 Workspace 名称作为次要文字；不属于任何 Workspace 的 Session 显示其目录名，没有目录时显示未分组。运行中、等待用户或完成未读的 Session 始终显示且不计入上限，因为长时间运行的轮次不会推进其更新时间。空白、已归档和子智能体 Session 不会出现，与归档筛选的选择无关。每行显示与 Session 树相同的运行中加载图标、待输入圆点、未读完成圆点或出错圆点，其无障碍名称依次包含标题、Workspace 和每个状态标签。选择一行会打开该 Session，并在浏览列表中定位其行。激活区头会折叠或展开该区，折叠状态与其他视图状态一起保存在当前浏览器中。`recentSessionLimit` 是插件 Host `Config` 的 volatile 字段，与 `recentViewLimit` 一样同步到浏览器；设为 `0` 会移除该区，修改后无需刷新页面即生效。没有符合条件的 Session、浏览器尚未收到该上限、侧栏处于折叠栏或搜索打开时，该区不显示。
 
 ### 管理会话
 

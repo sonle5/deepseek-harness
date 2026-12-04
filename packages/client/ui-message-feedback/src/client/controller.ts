@@ -24,7 +24,11 @@ export interface MessageFeedbackView {
   status: MessageFeedbackStatus
   /** Current item per message, keyed by the addressed message id. */
   items: ReadonlyMap<MessageId, MessageFeedbackItem>
-  /** Reason the last load failed, cleared by the next successful load. */
+  /**
+   * Reason the last load failed, cleared by the next successful load. The load
+   * state is per Session, so a control renders this reason only from its own
+   * settled load result rather than from every row's view.
+   */
   error: string | null
 }
 
@@ -34,8 +38,12 @@ export interface MessageFeedbackActionFailure {
   error: { code: string; message: string }
 }
 
-/** Settled action shape rendered by the message-level controls. */
-export type MessageFeedbackActionResult = { ok: true } | MessageFeedbackActionFailure
+/**
+ * Settled action shape rendered by the message-level controls. A rejected load
+ * also carries the last published view, so the caller whose read failed can
+ * read `view.error` from its own settled result.
+ */
+export type MessageFeedbackActionResult = { ok: true } | (MessageFeedbackActionFailure & { view?: MessageFeedbackView })
 
 // `Object.freeze` does not protect a Map: `set`/`delete` write internal slots,
 // not properties. Immutability here is by discipline instead — the view type is
@@ -243,12 +251,12 @@ export class MessageFeedbackController implements HostObservable<MessageFeedback
     if (this.disposed) return OK
     if (!carried.ok) {
       this.publish({ status: 'error', items: this.view.items, error: carried.error.message })
-      return carrierFailure(carried.error)
+      return { ...carrierFailure(carried.error), view: this.view }
     }
     const result = carried.value
     if (!result.ok) {
       this.publish({ status: 'error', items: this.view.items, error: describe(result.error.code) })
-      return fail(result.error.code)
+      return { ...fail(result.error.code), view: this.view }
     }
     const items = new Map<MessageId, MessageFeedbackItem>()
     for (const item of result.value.items) items.set(item.messageId, item)

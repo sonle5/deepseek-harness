@@ -34,6 +34,7 @@ function fakeBridge(initial: ComposerSwitcherState = ready()) {
     setBounds: vi.fn(async (_bounds: { x: number; y: number; width: number; height: number }) => {}),
     hide: vi.fn(async () => {}),
     retry: vi.fn(async () => {}),
+    revealReport: vi.fn(async () => {}),
     navigate: vi.fn(async (_request: { readonly view: string; readonly app?: 'codex' | 'vscode' | 'claude' }) => {}),
     onSelect: vi.fn((next: (product: 'superharness' | 'composer' | 'toggle') => void) => { selectListener = next; return () => { selectListener = undefined } }),
   } satisfies DshComposerBridge
@@ -235,6 +236,39 @@ it('selects the Composer panel from a sidebar control, attaching the view to the
   expect(layout.selectPanel).toHaveBeenCalledWith(null)
   expect(fake.bridge.hide).toHaveBeenCalledTimes(1)
   expect(runtime.panelInfo.getSnapshot().activePanelId).toBeNull()
+})
+
+it('shows the failure cause and reveals its report from the failed panel', async () => {
+  stubResizeObserver()
+  const reportPath = '/logs/crash-2026-11-01T00-00-00-000Z-composer.log'
+  const fake = fakeBridge()
+  const { runtime } = await bench(fake.bridge)
+  const panel = runtime.renderSlot('main', {}, { entryKey: 'composer' })
+  fake.selectFromMain('composer')
+  fake.push(ready({
+    status: 'failed', error: 'nexus composer sidecar exited with 1: listen EADDRINUSE: address already in use', reportPath,
+  }))
+  expect(panel.view.getByText(/EADDRINUSE/u).textContent).toContain('address already in use')
+  fireEvent.click(panel.view.getByRole('button', { name: 'Show log' }))
+  await act(async () => {})
+  expect(fake.bridge.revealReport).toHaveBeenCalledTimes(1)
+})
+
+it('reports a log it cannot show when the preload predates the report action', async () => {
+  stubResizeObserver()
+  const reportPath = '/logs/crash-2026-11-01T00-00-00-000Z-composer.log'
+  const fake = fakeBridge()
+  // An older Desktop preload still pushes a report path but exposes no
+  // `revealReport`; the surface must say the log was not shown, not stay silent.
+  const outdated: DshComposerBridge = { ...fake.bridge }
+  delete outdated.revealReport
+  const { runtime } = await bench(outdated)
+  const panel = runtime.renderSlot('main', {}, { entryKey: 'composer' })
+  fake.selectFromMain('composer')
+  fake.push(ready({ status: 'failed', error: 'boom', reportPath }))
+  fireEvent.click(panel.view.getByRole('button', { name: 'Show log' }))
+  await act(async () => {})
+  expect(panel.view.getByText('The log file could not be shown. It may have been removed.')).toBeTruthy()
 })
 
 it('mirrors Composer navigation in the sidebar only while Composer is the product', async () => {

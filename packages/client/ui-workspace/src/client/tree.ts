@@ -625,13 +625,16 @@ export interface RecentSessionNode extends SessionNode {
 
 /**
  * Derive the cross-Workspace Recents rows: the newest non-blank, unarchived
- * ordinary Sessions by update time, whatever the archived filter shows.
+ * ordinary Sessions by update time, whatever the archived filter shows. A
+ * Session that runs, awaits the user, or has an unread completion always
+ * shows and takes no slot of the limit, because a long turn does not advance
+ * its update time.
  * @param list - session metadata authority.
  * @param workspaces - Workspace membership and display labels.
  * @param rowState - registry-global pin and archive sets.
  * @param statuses - unified UI status by Session.
- * @param limit - maximum row count.
- * @returns at most `limit` rows, newest first.
+ * @param limit - maximum count of rows that need no attention.
+ * @returns every row that needs attention plus at most `limit` others, newest first.
  */
 export function deriveRecents(
   list: SessionListState,
@@ -648,10 +651,16 @@ export function deriveRecents(
     const summary = list.byId[id]
     return summary !== undefined && !summary.blank && sessionVisible(summary, current, archived, 'default')
   })
-  return orderByRecency(visible, list.byId).slice(0, limit).map((id) => {
+  let counted = 0
+  const rows: RecentSessionNode[] = []
+  for (const id of orderByRecency(visible, list.byId)) {
     const summary = list.byId[id] as SessionSummary
-    return { ...sessionNode(summary, list, statuses, pinned, archived), workspace: labelOf(summary) }
-  })
+    const node = sessionNode(summary, list, statuses, pinned, archived)
+    const needsAttention = node.running || node.pendingInteraction !== undefined || node.completed
+    if (!needsAttention && counted++ >= limit) continue
+    rows.push({ ...node, workspace: labelOf(summary) })
+  }
+  return rows
 }
 
 /**

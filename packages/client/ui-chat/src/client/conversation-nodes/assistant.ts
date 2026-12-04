@@ -347,7 +347,7 @@ export const assistantDefinition: ConversationNodeDefinition<AssistantState> = {
       value: projected.data,
     }
   },
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     const current = context.current.get('chat')
     const state = context.state ?? fallbackState(context)
     const data = publishedAssistantData(context)
@@ -362,6 +362,7 @@ export const assistantDefinition: ConversationNodeDefinition<AssistantState> = {
       ?? context.matches[0]?.event.seq ?? 0
     return chatNode(context, 'assistant-step', anchorSeq, data, {
       visibility: settled?.interrupted === true || visible ? 'visible' : 'hidden',
+      view,
     })
   },
 }

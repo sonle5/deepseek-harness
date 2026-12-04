@@ -114,6 +114,24 @@ export interface TurnLocation {
   readonly data: ConversationLocationDataStore<ConversationTurnDataMap>
 }
 
+/**
+ * The versions of one Turn topic: the latest Turn, the earlier Turns an edit
+ * or retry replaced in place, and the Turn that opened the topic.
+ */
+export interface ConversationTurnVersions {
+  /** Latest Turn number of the topic, the one its current version runs as. */
+  readonly latest: number
+  /** The Turn that opened the topic; the first earlier version or the latest Turn when none was replaced. */
+  readonly first: number
+  /** Replaced Turns in version order, each with why it ended. */
+  readonly versions: readonly {
+    /** Turn number the version ran as. */
+    readonly turn: number
+    /** Why the version ended: its prompt was edited, or its reply was retried. */
+    readonly reason: 'edit' | 'retry'
+  }[]
+}
+
 /** Engine-owned placement of one matched event in the Session hierarchy. */
 export type ConversationLocation =
   | { readonly kind: 'session' }
@@ -145,6 +163,19 @@ export interface ConversationViewNode {
   readonly id: string
   readonly target: string
   readonly data: unknown
+}
+
+/** Facts about one view build that a Definition may present differently, such as a chosen Turn version. */
+export interface ConversationNodeViewContext {
+  /** The latest edited or retried Turn topic, when it has an earlier version. */
+  readonly turnVersions?: {
+    /** Latest Turn number of the topic. */
+    readonly latest: number
+    /** The Turn that opened the topic. */
+    readonly first: number
+    /** Turn version the reader chose, or undefined while the topic shows its current version. */
+    readonly selected: number | undefined
+  } | undefined
 }
 
 /** Merge-extensible immutable snapshots published by registered view targets. */
@@ -269,9 +300,10 @@ export interface ConversationNodeDefinition<State = unknown> {
   /**
    * Materialize one final Node for this Definition's declared view target.
    * @param context - latest complete Context.
+   * @param view - facts about the view being built, such as the reader's chosen Turn version.
    * @returns final Node, or null when this Context is not currently visible.
    */
-  buildViewNode?(context: ConversationNodeContext<State>): ConversationViewNode | null
+  buildViewNode?(context: ConversationNodeContext<State>, view?: ConversationNodeViewContext): ConversationViewNode | null
 }
 
 /** Registration accepts a function or an immutable table of own event-type handlers. */

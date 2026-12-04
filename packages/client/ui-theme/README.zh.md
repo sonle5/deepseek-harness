@@ -45,7 +45,7 @@ Desktop 的固定快捷键 `Cmd`/`Ctrl` + `+`（或 `=`）和 `Cmd`/`Ctrl` + `-`
 
 ### 注册主题
 
-组合可以通过 `ctx.theme` 注册带别名 token 覆盖的第三方主题 id；覆盖层按注册顺序折入活动快照的 token 中。主题还可以替换产品图标：`ThemeDefinition.icons` 把 ui-primitives `ICON_SYMBOLS` 的 id 映射到完整的 SVG 文档。插件在 `body` 开头保留一个隐藏的图标 sprite，其 `<symbol>` 子元素采用活动主题的替换项，缺省时回退到默认值，因此替换图形可以是多色的，并可使用跟随调色板的 `currentColor` 或 `--dsw-*` 变量绘制。替换标记与注册它的插件代码同等受信任。`register` 会拒绝未知 id、根元素不是带 `viewBox` 且格式正确的 SVG 命名空间 `<svg>` 的文档、会作用于整个文档的 `<style>` 或 `<script>` 元素，以及不以 `<symbol id>-` 开头的元素 id。根元素的 `width`、`height`、`class` 和 `aria-hidden` 会被忽略，因为图标尺寸由使用处决定。渐变及其他绘制服务器在 sprite 中解析其色标，因此会跟随调色板 token，但不跟随使用处的颜色覆盖。移除其中一个绝不会覆盖最后一个持久化的内置偏好。第三方主题 id 仍是进程内扩展，不会跨越内置 settings schema。
+组合可以通过 `ctx.theme` 注册带别名 token 覆盖的第三方主题 id；覆盖层按注册顺序折入活动快照的 token 中。主题还可以替换产品图标：`ThemeDefinition.icons` 把 ui-primitives `ICON_SYMBOLS` 的 id 映射到完整的 SVG 文档。插件在 `body` 开头保留一个隐藏的图标 sprite，其 `<symbol>` 子元素采用活动主题的替换项，缺省时回退到默认值，因此替换图形可以是多色的，并可使用跟随调色板的 `currentColor` 或 `--dsw-*` 变量绘制。替换标记与注册它的插件代码同等受信任。`register` 会拒绝未知 id、根元素不是带 `viewBox` 且格式正确的 SVG 命名空间 `<svg>` 的文档、会作用于整个文档的 `<style>` 或 `<script>` 元素，以及不以 `<symbol id>-` 开头的元素 id。根元素的 `width`、`height`、`class` 和 `aria-hidden` 会被忽略，因为图标尺寸由使用处决定。渐变及其他绘制服务器在 sprite 中解析其色标，因此会跟随调色板 token，但不跟随使用处的颜色覆盖。移除其中一个绝不会覆盖最后一个持久化的内置偏好。第三方主题 id 仍是进程内扩展，不会跨越内置 settings schema。 覆盖层 token 属于预发布接口：`--dsw-alias-bg-layer-1` 现在解析到列内容底板，只覆盖该名称的主题也会重绘会话列与右栏。
 
 ### 插件前调色板
 
@@ -77,7 +77,7 @@ Desktop 的固定快捷键 `Cmd`/`Ctrl` + `+`（或 `=`）和 `Cmd`/`Ctrl` + `-`
 
 指针模态下，`html[data-input-modality='pointer'] body :focus-visible:not(:read-write)` 将焦点环颜色设为透明。后代与伪元素继承该值；规则不清除 `box-shadow`，因此 elevation 阴影与选中态边框独立于焦点环可见性。匹配 `:read-write` 的可编辑文本控件在点击时保留自身焦点反馈。[输入模态](../ui-primitives/README.zh.md#input-modality)决定何时恢复键盘焦点样式；它不移动 DOM 焦点。
 
-深色调色板使用 OneNexus 中性灰：框架底色、侧栏、会话列与右栏共用页面底色 `#151517`，其上的抬升表面为 `#1b1c21` 和 `#212229`。列边界由 `border-l1` 发丝线画出。浅色模式下侧栏与右栏共用 `#fafafa`，会话列（`bg-layer-1`）、卡片（`card-fill`）与 composer（`input-major`）抬升到 `#ffffff`；深色模式下会话列保持 `#151517`，只有卡片与 composer 抬离页面，且不会与侧栏同色。深色文字分四级：`label-primary` `#f4f4f6` 用于标题和选中行，`label-body` `#b6b7c0` 用于导航行和 Markdown 正文，`label-tertiary` `#9a9ca6`，`label-caption` `#8a8b94`；`label-secondary` 与 `label-body` 相同。浅色调色板中 `label-body` 与 `label-primary` 相同。深色 `border-l2` 和 `border-l3` 为 8% 和 14% 透明度的白色；`border-l4` 为 36% 透明度的白色，使控件轮廓保持 3:1 对比度。
+深色调色板使用 OneNexus 中性灰：页面底色（`bg-base`）保持 `#151517`，侧栏在其上一层 `#191a1e`，会话列与右栏共用位于两者之间的内容底板（`bg-content-plane`，`bg-layer-1` 解析到它）；`#1b1c21` 和 `#212229` 是更上一层、承载卡片与 composer 的抬升表面。列边界由 `border-l1` 发丝线画出。浅色模式的层级方向相反：侧栏取 `#fafafa` 页面底色，内容底板为位于其上的 `#ffffff`，卡片（`card-fill`）与 composer（`input-major`）再以 elevation 描边在这块底板上分层。两种主题下都没有比页面底色更暗的静止表面。深色文字分四级：`label-primary` `#f4f4f6` 用于标题和选中行，`label-body` `#b6b7c0` 用于导航行和 Markdown 正文，`label-tertiary` `#9a9ca6`，`label-caption` `#8a8b94`；`label-secondary` 与 `label-body` 相同。浅色调色板中 `label-body` 与 `label-primary` 相同。深色 `border-l2` 和 `border-l3` 为 8% 和 14% 透明度的白色；`border-l4` 为 36% 透明度的白色，使控件轮廓保持 3:1 对比度。
 
 菜单图标使用 `--dsw-alias-menu-icon`：浅色模式为 neutral-bluish 800，深色模式为 `label-primary-dimmed`。
 
@@ -143,6 +143,7 @@ Desktop 的固定快捷键 `Cmd`/`Ctrl` + `+`（或 `=`）和 `Cmd`/`Ctrl` + `-`
 这些限制定义主题扩展表面与颜色权威；它们是当前包约束。
 
 - **第三方主题是扩展点，不是产品**：注册主题意味着覆盖同名别名变量；目前不会验证一组覆盖是否完整。
+- **`bg-layer-1` 跟随内容底板**：`--dsw-alias-bg-layer-1` 解析到会话列与右栏共用的底板，因此只覆盖 `bg-layer-1` 的第三方主题也会重绘这两列；要移动底板本身，请覆盖 `bg-content-plane`。
 - **token 样式表是颜色值的唯一权威来源**：设计系统中缺失的值会有意不补入；一律采用最接近的语义 token，设计负责人批准的新增值须在同一变更中以一个静态尺度层级与一个语义别名的形式进入。
 - **只有产品图标可替换**：`ThemeDefinition.icons` 覆盖 ui-primitives 的产品图标集；文件类型、插件、站点与品牌图稿仍渲染固定的内联 SVG。
 

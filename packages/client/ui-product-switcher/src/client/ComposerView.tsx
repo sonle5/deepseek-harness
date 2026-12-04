@@ -16,7 +16,7 @@
  * rectangle starts below that band while the seat is mounted; the seat stays
  * visible and clickable, exactly as it does over every other main panel.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
@@ -38,6 +38,8 @@ export interface ComposerSurfaceProps {
   hide: () => Promise<void>
   /** Retry a Composer that gave up. */
   retryComposer: () => Promise<void>
+  /** Show the failure's crash report in the system file manager. */
+  revealReport: () => Promise<void>
 }
 
 /**
@@ -75,31 +77,74 @@ function drawerOpen(): boolean {
 }
 
 /**
+ * The failure block: the fixed headline, the recorded cause, the pins that need no
+ * retry, and the actions a retry or a report can offer.
+ * @param props - the lifecycle state, the actions, and localized copy.
+ * @returns the failure block.
+ */
+function FailureStatus({ state, retryComposer, revealReport, t }:
+Pick<ComposerSurfaceProps, 'state' | 'retryComposer' | 'revealReport' | 't'>) {
+  const detailId = useId()
+  // A report is revealed in the file manager; a report that disappeared since it
+  // was written keeps the action in place rather than turning into a second failure.
+  const [revealFailed, setRevealFailed] = useState(false)
+  const cause = state.error
+  const permanent = state.incompatible === true
+  return (
+    <div className={css.status}>
+      {/* The live region carries only the copy; the actions stay outside it. */}
+      <div role="status" className={css.message}>
+        <span>
+          {permanent ? t('status.incompatible') : t('status.failed')}
+        </span>
+        {state.codexRestartRequired === true && <span>{t('status.codexRestart')}</span>}
+      </div>
+      {/* The cause is the sidecar's own diagnostic text, so it is shown verbatim,
+          wrapped, and selectable for a bug report instead of behind a tooltip. */}
+      {cause === undefined
+        ? null
+        : (
+          <div className={css.detail}>
+            <span className={css.detailLabel} id={detailId}>{t('status.details')}</span>
+            <pre className={css.cause} aria-labelledby={detailId}>{cause}</pre>
+          </div>
+        )}
+      {revealFailed ? <span className={css.hint}>{t('status.revealFailed')}</span> : null}
+      <div className={css.actions}>
+        {/* A permanent cause fails the same way on every attempt; it needs an update or a fix, not a retry. */}
+        {permanent
+          ? null
+          : (
+            <Button variant="outline" className={css.retry}
+              onClick={() => { void retryComposer().catch(() => { /* the pushed state carries the failure */ }) }}>
+              {t('status.retry')}
+            </Button>
+          )}
+        {state.reportPath === undefined
+          ? null
+          : (
+            <Button variant="outline" className={css.retry}
+              onClick={() => {
+                void revealReport().then(() => { setRevealFailed(false) }, () => { setRevealFailed(true) })
+              }}>
+              {t('status.showLog')}
+            </Button>
+          )}
+      </div>
+    </div>
+  )
+}
+
+/**
  * Placeholder occupying the native view's area while it is not attached.
- * @param props - the lifecycle state, the retry action, and localized copy.
+ * @param props - the lifecycle state, the actions, and localized copy.
  * @returns the progress or failure block, or null when the view is attached.
  */
-function LifecycleStatus({ state, retryComposer, t }: Pick<ComposerSurfaceProps, 'state' | 'retryComposer' | 't'>) {
+function LifecycleStatus({ state, retryComposer, revealReport, t }:
+Pick<ComposerSurfaceProps, 'state' | 'retryComposer' | 'revealReport' | 't'>) {
   if (state.status === 'ready') return null
   if (state.status === 'failed') {
-    return (
-      <div className={css.status}>
-        {/* The live region carries only the copy; the action stays outside it. */}
-        <div role="status">
-          <span className={css.message}>
-            {state.incompatible === true ? t('status.incompatible') : t('status.failed')}
-          </span>
-          {state.codexRestartRequired === true && <span className={css.message}>{t('status.codexRestart')}</span>}
-        </div>
-        {/* An incompatible pin cannot be fixed by retrying; it needs a Superharness update. */}
-        {state.incompatible === true ? null : (
-          <Button variant="outline" className={css.retry}
-            onClick={() => { void retryComposer().catch(() => { /* the pushed state carries the failure */ }) }}>
-            {t('status.retry')}
-          </Button>
-        )}
-      </div>
-    )
+    return <FailureStatus state={state} retryComposer={retryComposer} revealReport={revealReport} t={t} />
   }
   return (
     <div className={css.status}>
@@ -137,7 +182,7 @@ function attachable(state: ComposerSwitcherState): boolean {
  * @param props - the lifecycle state, the bridge commands, and localized copy.
  * @returns the center column reserved for the native Composer view.
  */
-export function ComposerSurface({ state, t, show, setBounds, hide, retryComposer }: ComposerSurfaceProps) {
+export function ComposerSurface({ state, t, show, setBounds, hide, retryComposer, revealReport }: ComposerSurfaceProps) {
   const viewport = useRef<HTMLDivElement>(null)
   const dragRow = useRef<HTMLDivElement>(null)
   // Latest commands, read through a ref so attaching runs once per mount.
@@ -230,7 +275,7 @@ export function ComposerSurface({ state, t, show, setBounds, hide, retryComposer
             <span className={css.bannerDetail}>{t('status.externalDetail')}</span>
           </div>
         )
-        : <LifecycleStatus state={state} retryComposer={retryComposer} t={t} />}
+        : <LifecycleStatus state={state} retryComposer={retryComposer} revealReport={revealReport} t={t} />}
     </div>
   )
 }
@@ -245,10 +290,11 @@ export type ComposerViewProps =
  * @param props - the live product/state snapshot, the compose/attach commands, and localized copy.
  * @returns the Composer surface while Composer is selected, else null (the frame keeps the Conversation).
  */
-export function ComposerView({ useSwitcher, show, setBounds, hide, retry, t }: ComposerViewProps) {
+export function ComposerView({ useSwitcher, show, setBounds, hide, retry, revealReport, t }: ComposerViewProps) {
   const product = useSwitcher(current => current.product)
   const state = useSwitcher(current => current.state)
   if (product !== 'composer') return null
   return <ComposerSurface state={state} t={t}
-    show={bounds => show(bounds)} setBounds={bounds => setBounds(bounds)} hide={() => hide()} retryComposer={() => retry()} />
+    show={bounds => show(bounds)} setBounds={bounds => setBounds(bounds)} hide={() => hide()} retryComposer={() => retry()}
+    revealReport={() => revealReport()} />
 }

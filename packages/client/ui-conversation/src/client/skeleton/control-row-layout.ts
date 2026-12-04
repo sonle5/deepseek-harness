@@ -6,10 +6,10 @@
  * fit. The model and permission seats consume the row's inherited display
  * variables; wrapping remains available when even the icons cannot fit.
  * Content, visibility and font changes measure each state synchronously and
- * record the width each collapse saves. A size notification is measured in the
- * next animation frame and reads the current layout with the active savings
- * added back, because the toggle resizes the observed row and the browser
- * reports a loop when that happens inside the notification.
+ * record the width each collapse saves. A size notification re-applies those
+ * recorded savings against the current layout in the same delivery, so the
+ * collapse decision never lags the row it describes; the loop guard lives on
+ * the mutation and font paths instead, which do toggle the observed row.
  * @param row - Composer control row with its leading and trailing groups.
  * @returns Disconnect the layout observers and font listener.
  */
@@ -50,16 +50,14 @@ export function observeControlRow(row: HTMLElement): () => void {
       + (row.hasAttribute('data-permission-compact') ? permissionSaving : 0)
     apply(expanded, available)
   }
-  // The toggle resizes the observed row, so a size notification is deferred to
-  // the next frame rather than measured inside the callback (which the browser
-  // would report as a loop).
-  let frame: number | undefined
-  const resize = new ResizeObserver(() => {
-    frame ??= requestAnimationFrame(() => {
-      frame = undefined
-      resized()
-    })
-  })
+  // A size notification only re-applies the recorded savings: `resized` reads the
+  // layout as it is and adds back what each active collapse saves, so it never
+  // forces a layout of the row it toggles. Deferring that decision by a frame lets
+  // the row paint mid-transition — the permission text wraps, the composer seat
+  // grows for one frame, and every descendant of the scroll body is restyled. The
+  // loop guard belongs on `measure`, which does toggle the observed row; it only
+  // runs for mutations and font loads, never from a size notification.
+  const resize = new ResizeObserver(resized)
   resize.observe(row)
   for (const child of row.children) resize.observe(child)
   const mutation = new MutationObserver(measure)
@@ -71,7 +69,6 @@ export function observeControlRow(row: HTMLElement): () => void {
   fonts.addEventListener('loadingdone', measure)
   measure()
   return () => {
-    if (frame !== undefined) cancelAnimationFrame(frame)
     resize.disconnect()
     mutation.disconnect()
     fonts.removeEventListener('loadingdone', measure)

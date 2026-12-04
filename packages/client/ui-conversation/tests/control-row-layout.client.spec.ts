@@ -108,15 +108,13 @@ describe('composer control row measurement', () => {
     expect(row.hasAttribute('data-model-compact')).toBe(true)
   })
 
-  it('leaves the observed row unchanged inside a size notification and measures once in the next frame', () => {
-    const { row, sizes, resize, frames, frame } = fixture()
+  it('applies a size notification in the same delivery without scheduling a frame', () => {
+    const { row, sizes, resize, frames } = fixture()
     sizes.row = 428
     resize()
     resize()
-    expect(row.hasAttribute('data-model-compact')).toBe(true)
-    expect(frames).toHaveLength(1)
-    frame()
     expect(row.hasAttribute('data-model-compact')).toBe(false)
+    expect(frames).toHaveLength(0)
   })
 
   it('remeasures changed text while collapsed without a row resize', async () => {
@@ -146,13 +144,13 @@ describe('composer control row measurement', () => {
   })
 
   it('remeasures after font loading and disconnects all notifications', async () => {
-    const { row, label, sizes, disconnect, dispose, resize, cancelFrame } = fixture()
+    const { row, label, sizes, disconnect, dispose, resize } = fixture()
     sizes.trailing = 100
     document.fonts.dispatchEvent(new Event('loadingdone'))
     expect(row.hasAttribute('data-model-compact')).toBe(false)
+    // A size notification is applied in its own delivery, so there is no frame to cancel.
     resize()
     dispose()
-    expect(cancelFrame).toHaveBeenCalledWith(1)
     expect(disconnect).toHaveBeenCalledOnce()
     sizes.trailing = 300
     label.replaceChildren('Unobserved model')

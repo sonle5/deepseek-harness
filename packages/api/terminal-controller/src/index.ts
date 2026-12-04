@@ -459,16 +459,27 @@ export class TerminalController extends TypertRemoteService {
     try {
       return await this.execution(agent).workingDirectory.ensure(agent, signal)
     } catch (error: unknown) {
-      // The working-directory service may run a class copy of its error, so the failure is read by code.
-      const code: unknown = typeof error === 'object' && error !== null ? (error as { readonly code?: unknown }).code : undefined
-      if (!MISSING_DIRECTORY_CODES.has(code as WorkingDirectoryErrorCode)) throw error
-      throw new RemoteError('terminal/missing-directory', error instanceof Error ? error.message : String(error), { sessionId: agent.id }, { cause: error })
+      throw this.missingDirectoryFailure(agent, error)
     }
   }
 
+  /**
+   * Name a missing Session folder with a code a Client can route on.
+   * @param agent - Session owner whose folder is read.
+   * @param error - the failure reported while reading it.
+   * @returns the refusal to throw.
+   */
+  private missingDirectoryFailure(agent: Agent, error: unknown): unknown {
+    // The working-directory service may run a class copy of its error, so the failure is read by code.
+    const code: unknown = typeof error === 'object' && error !== null ? (error as { readonly code?: unknown }).code : undefined
+    if (!MISSING_DIRECTORY_CODES.has(code as WorkingDirectoryErrorCode)) return error
+    const message = error instanceof Error ? error.message : String(error)
+    return new RemoteError('terminal/missing-directory', message, { sessionId: agent.id }, { cause: error })
+  }
+
   private async agentLaunch(agent: Agent, id: WebTerminalId, request: AgentTerminalRequest, signal: AbortSignal): Promise<TerminalLaunch> {
-    const { subprocess, workingDirectory } = this.execution(agent)
-    const cwd = request.cwd ?? await workingDirectory.ensure(agent, signal)
+    const { subprocess } = this.execution(agent)
+    const cwd = request.cwd ?? await this.ensureDirectory(agent, signal)
     const shell = await this.agentShell(agent, request.preferredShells, signal)
     const argv = await this.confine(agent, [shell.path, ...shell.args], request.policy, signal)
     const { platform } = await subprocess.terminalEnvironment(signal)

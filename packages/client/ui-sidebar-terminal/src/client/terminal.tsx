@@ -53,9 +53,9 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, chooseFo
   </section>
   const missingFolder = state.phase === 'failed' && state.issue === 'missingDirectory'
   // A missing folder reopens through the folder choice alone; repeating creation cannot restore it.
-  const fail = (): string | undefined => state.issue === undefined ? undefined : t(ISSUE_COPY[state.issue])
+  const reported = (issue: TerminalViewIssue): string => t(ISSUE_COPY[issue])
   const error = state.phase === 'disconnected' || missingFolder ? undefined
-    : state.issue === undefined ? state.error ?? state.info?.error : fail()
+    : state.issue === undefined ? state.error ?? state.info?.error : reported(state.issue)
   let status: string | undefined
   if (missingFolder) status = t('missingFolder')
   else if (state.phase === 'idle' || state.phase === 'loading') status = t('loading')

@@ -491,6 +491,11 @@ it('offers a folder choice instead of retry when the Session folder is missing',
   expect(h.openTab).toHaveBeenCalledExactlyOnceWith('terminal', { replaceTab: true })
 })
 
+it('keeps the Host diagnostic for a failure without its own copy', () => {
+  const h = mount({ ...idle, phase: 'failed', error: 'Host permission denied' })
+  expect(h.view.getByRole('alert').textContent).toContain('Host permission denied')
+})
+
 it.each([en, zh])('offers an explicit new terminal for missing instances without retrying the lost process', (dictionary) => {
   const h = mount({ ...idle, phase: 'failed', issue: 'missingTerminal', error: 'raw Host diagnostic' }, dictionary)
   expect(h.view.getByRole('alert').textContent).toBe(dictionary.missingTerminal)

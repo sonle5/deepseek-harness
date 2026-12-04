@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { compactionRows } from './compaction-preview.ts'
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -94,8 +95,18 @@ export function registerChatNodeRenderers(
     hooks: { settingsNavigation },
     openModelSettings: () => { ctx.get('settingsNavigation')?.openSection('models') },
   }
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
-    { name: 'conversation.chat.node', key: 'turn-error', locale: NS, inject: () => turnErrorRow }, TurnErrorNodeView))
+  // Registered per Session so a standalone render can still offer the folder choice; the seat's own action wins.
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node', key: 'turn-error', locale: NS,
+    inject: (sessionId: SessionId): TurnErrorRowInjected => ({
+      ...turnErrorRow,
+      chooseDirectory: () => {
+        ctx.get('uiWorkspace')?.chooseSessionDirectory(sessionId).catch((error: unknown) => {
+          ctx.get('contextMenus')?.notify(error instanceof Error ? error.message : String(error))
+        })
+      },
+    }),
+  }, TurnErrorNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'turn-max-tokens', locale: NS }, TurnMaxTokensNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(

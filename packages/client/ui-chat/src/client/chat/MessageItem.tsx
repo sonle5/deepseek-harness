@@ -140,6 +140,11 @@ export interface TurnErrorRowInjected {
   hooks: { settingsNavigation: ObservableSnapshot<boolean> }
   /** Open the Models section of Settings. */
   openModelSettings: () => void
+  /**
+   * Offer the Session a folder through the Host's own chooser; a Turn that failed because its working
+   * directory does not exist recovers this way, never by resending. Absent where no chooser is reachable.
+   */
+  chooseDirectory?: (() => void) | undefined
 }
 
 const MISSING_DIRECTORY_CODE = 'WORKING_DIRECTORY_UNAVAILABLE'

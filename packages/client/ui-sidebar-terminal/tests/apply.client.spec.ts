@@ -221,6 +221,9 @@ it('offers the folder picker for a Session whose folder is gone and reports a re
     h.uiWorkspace.chooseSessionDirectory.mockRejectedValueOnce(new Error('not a directory'))
     await expect(face.chooseFolder()).resolves.toBeUndefined()
     expect(notice.hooks.failure.getSnapshot()).toEqual({ seq: 1, text: 'not a directory' })
+    h.uiWorkspace.chooseSessionDirectory.mockRejectedValueOnce('chooser unavailable')
+    await face.chooseFolder()
+    expect(notice.hooks.failure.getSnapshot()).toEqual({ seq: 2, text: 'chooser unavailable' })
     notice.dismiss()
     expect(notice.hooks.failure.getSnapshot()).toBeNull()
   } finally {
@@ -238,10 +241,13 @@ it('offers the folder change in the working-folder menu and reports a refused or
     expect(actions.map(action => action.label)).toEqual(['panel.chooseFolder'])
     await actions[0]!.run()
     expect(h.uiWorkspace.chooseSessionDirectory).toHaveBeenLastCalledWith(sessionId)
+    // A deliberate refusal, and one that is not an error value, both reach the toast with their reason.
     h.uiWorkspace.chooseSessionDirectory.mockRejectedValueOnce(new Error('in use'))
     await actions[0]!.run()
-    // The menu discards a thrown reason, so the refusal itself reaches the toast.
     expect(h.notify).toHaveBeenLastCalledWith('in use')
+    h.uiWorkspace.chooseSessionDirectory.mockRejectedValueOnce('in use again')
+    await actions[0]!.run()
+    expect(h.notify).toHaveBeenLastCalledWith('in use again')
     h.uiWorkspace.chooseSessionDirectory.mockRejectedValueOnce(new Error('no chooser'))
     await actions[0]!.run()
     expect(h.notify).toHaveBeenLastCalledWith('no chooser')

@@ -783,6 +783,27 @@ describe('Agent terminals', () => {
     return sandbox
   }
 
+  it('names a missing folder when an Agent terminal reads it too', async () => {
+    const { ctx, controller, agent, workingDirectory } = fixture()
+    withSandbox(ctx)
+    workingDirectory.ensure.mockRejectedValueOnce(new WorkingDirectoryError('working-directory: directory does not exist: "/gone"', 'WORKING_DIRECTORY_UNAVAILABLE'))
+    await expect(controller.openForAgent(agent, agentRequest, signal())).rejects.toMatchObject({
+      code: 'terminal/missing-directory', details: { sessionId: 'session' },
+    })
+  })
+
+  it('reads a failure that is not an object, and one that is not an error value, without losing it', async () => {
+    const { ctx, controller, agent, workingDirectory } = fixture()
+    withSandbox(ctx)
+    workingDirectory.ensure.mockRejectedValueOnce('folder is gone')
+    await expect(controller.openForAgent(agent, agentRequest, signal())).rejects.toBe('folder is gone')
+    // A class copy of the failure with the routable code keeps the plain text of a non-Error value.
+    workingDirectory.ensure.mockRejectedValueOnce({ code: 'WORKING_DIRECTORY_NOT_FOUND' })
+    await expect(controller.openForAgent(agent, agentRequest, signal())).rejects.toMatchObject({
+      code: 'terminal/missing-directory', message: '[object Object]',
+    })
+  })
+
   it('opens a confined agent terminal and publishes its origin, control and sandbox mode', async () => {
     const { ctx, controller, agent, subprocess } = fixture()
     const sandbox = withSandbox(ctx)

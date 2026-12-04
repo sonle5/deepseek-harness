@@ -3,18 +3,20 @@ import { memo, useCallback, useId } from 'react'
 import {
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ConversationTurnVersion } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ConversationTurnVersions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import css from './TurnVersionSwitcher.module.css'
 
-/** Version positions of one edited or retried Turn, as its Prompt row shows them. */
+/** Version positions of one edited or retried Turn topic, as its Prompt row shows them. */
 export interface TurnVersionIndex {
   /** Withdrawn versions in display order. */
-  readonly versions: readonly ConversationTurnVersion[]
+  readonly versions: ConversationTurnVersions['versions']
+  /** Latest Turn number of the topic; its current version follows the last earlier one. */
+  readonly latest: number
   /** Selected version Turn, or undefined while the current version shows. */
   readonly selected: number | undefined
-  /** Choose one position, 1-based among the versions; the current version follows the last one. */
-  readonly choose: (position: number) => void
+  /** Show one version Turn, or the topic's current version with undefined. */
+  readonly choose: (version: number | undefined) => void
 }
 
 /**
@@ -33,7 +35,7 @@ export const TurnVersionSwitcher = memo(function TurnVersionSwitcher({ index, t 
   const position = chosen === 0 ? total : chosen
   const label = t('message.version.index', { index: String(position), count: String(total) })
   const go = useCallback((next: number) => {
-    index.choose(Math.min(total, Math.max(1, next)))
+    index.choose(index.versions[Math.min(total, Math.max(1, next)) - 1]?.turn)
   }, [index, total])
   return (
     <div className={css.root} role="group" aria-labelledby={labelId} data-turn-versions="">

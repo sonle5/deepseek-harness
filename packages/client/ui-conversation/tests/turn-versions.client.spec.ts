@@ -19,13 +19,10 @@ function input(...events: SessionEvent[]): SessionEventLikeEntry[] {
   return events.map(event => ({ type: 'event', event }))
 }
 
-function prompt(seq: number, turn: number, id: string, text: string): SessionEvent {
+function prompt(seq: number, turn: number, id: string): SessionEvent {
   return at(seq, 'user/message', {
-    id: brandString<MessageId>(id),
-    turn,
-    role: 'user',
-    content: [{ type: 'text', text }],
-    source: { kind: 'user', rpcId: `${id}-rpc` },
+    id: brandString<MessageId>(id), turn, role: 'user',
+    content: [{ type: 'text', text: id }], source: { kind: 'user', rpcId: `${id}-rpc` },
   })
 }
 
@@ -37,85 +34,70 @@ function rollback(seq: number, turn: number, reason: 'edit' | 'retry', start: nu
 }
 
 /** One closed Turn: start, prompt, reply, end. */
-function closedTurn(turn: number, promptEvent: SessionEvent, firstSeq: number): SessionEvent[] {
+function closedTurn(turn: number, firstSeq: number): SessionEvent[] {
   return [
     at(firstSeq, 'turn/start', { turn }),
-    promptEvent,
+    prompt(firstSeq + 1, turn, `prompt-${String(turn)}`),
     at(firstSeq + 2, 'assistant/message', { turn, step: 1 }),
     at(firstSeq + 3, 'turn/end', { turn }),
   ]
 }
 
-/** Turn 1 answered, then an edit replaced it with Turn 2, then a retry replaced Turn 2 with Turn 3. */
-const EDITED_THEN_RETRIED: SessionEventLikeEntry[] = input(
-  ...closedTurn(1, prompt(2, 1, 'prompt-one', 'first wording'), 1),
-  rollback(5, 1, 'edit', 1, 4, [2, 3]),
-  ...closedTurn(2, prompt(7, 2, 'prompt-two', 'second wording'), 6),
-  rollback(10, 2, 'retry', 6, 9, [7, 8]),
-  ...closedTurn(3, prompt(12, 3, 'prompt-three', 'second wording'), 11),
-)
-
 function read(entries: readonly SessionEventLikeEntry[]) {
   const index = new ConversationLocationIndex()
   index.rebuild(entries)
-  return {
-    timeline: index.snapshot(),
-    latest: index.latestTurn(),
-    versions: () => turnVersions(
-      index.snapshot().turns,
-      turnTopicVersions(entries),
-      index.latestTurn(),
-    ),
-  }
+  return turnVersions(index.snapshot().turns, turnTopicVersions(entries), index.latestTurn())
 }
 
 describe('turn versions read from turn/rollback', () => {
-  it('lists the latest topic\'s replaced Turns with their rollback and reason, oldest first', () => {
-    expect(read(EDITED_THEN_RETRIED).versions()).toEqual([
-      { turn: 1, rollback: 5, reason: 'edit' },
-      { turn: 2, rollback: 10, reason: 'retry' },
-    ])
-  })
-
-  it('reads the same versions from a rebuilt window, an incremental tail, and a reload', () => {
-    const rebuilt = read(EDITED_THEN_RETRIED).versions()
-    const appended = new ConversationLocationIndex()
-    for (const entry of EDITED_THEN_RETRIED) {
-      const event = entry.event
-      if (event.type === 'turn/start' || event.type === 'turn/end' || event.type === 'turn/rollback') {
-        appended.appendBoundary(event)
-        continue
-      }
-      appended.appendNonBoundary(event)
-    }
-    const incremental = turnVersions(
-      appended.snapshot().turns,
-      turnTopicVersions(EDITED_THEN_RETRIED),
-      appended.latestTurn(),
+  it('lists the latest topic\'s replaced Turns with their reason, oldest first', () => {
+    const entries = input(
+      ...closedTurn(1, 1),
+      rollback(5, 1, 'edit', 1, 4, [2, 3]),
+      ...closedTurn(2, 6),
+      rollback(10, 2, 'retry', 6, 9, [7, 8]),
+      ...closedTurn(3, 11),
     )
 
-    expect(incremental).toEqual(rebuilt)
-    // A reload folds the same window again, so a chosen version keeps its identity.
-    expect(read([...EDITED_THEN_RETRIED]).versions()).toEqual(rebuilt)
+    expect(read(entries)).toEqual({
+      latest: 3,
+      first: 1,
+      versions: [{ turn: 1, reason: 'edit' }, { turn: 2, reason: 'retry' }],
+    })
   })
 
-  it('stops at the first Turn the topic did not replace, and lists nothing without a rollback', () => {
-    const stopped = input(
-      ...closedTurn(1, prompt(2, 1, 'prompt-one', 'first'), 1),
+  it('reads the same versions from a rebuilt window and an incremental tail', () => {
+    const entries = input(
+      ...closedTurn(1, 1),
       rollback(5, 1, 'retry', 1, 4, [2, 3]),
-      ...closedTurn(2, prompt(7, 2, 'prompt-two', 'first'), 6),
-      ...closedTurn(3, prompt(11, 3, 'third', 'third'), 10),
-      rollback(14, 3, 'edit', 10, 13, [11, 12]),
-      ...closedTurn(4, prompt(16, 4, 'prompt-four', 'fourth'), 15),
+      ...closedTurn(2, 6),
     )
-    const unreplaced = input(...closedTurn(1, prompt(2, 1, 'prompt-one', 'only wording'), 1))
+    const appended = new ConversationLocationIndex()
+    for (const entry of entries) {
+      const event = entry.event
+      if (event.type === 'turn/start' || event.type === 'turn/end' || event.type === 'turn/rollback') appended.appendBoundary(event)
+      else appended.appendNonBoundary(event)
+    }
+
+    expect(turnVersions(appended.snapshot().turns, turnTopicVersions(entries), appended.latestTurn())).toEqual(read(entries))
+  })
+
+  it('stops at the first Turn the topic did not replace', () => {
+    const entries = input(
+      ...closedTurn(1, 1),
+      rollback(5, 1, 'retry', 1, 4, [2, 3]),
+      ...closedTurn(2, 6),
+      ...closedTurn(3, 10),
+      rollback(14, 3, 'edit', 10, 13, [11, 12]),
+      ...closedTurn(4, 15),
+    )
 
     // The latest Turn replaced Turn 3 only, so Turn 1 and Turn 2 belong to an earlier topic.
-    expect(read(stopped).versions()).toEqual([{ turn: 3, rollback: 14, reason: 'edit' }])
-    expect(read(unreplaced).versions()).toEqual([])
+    expect(read(entries)).toEqual({ latest: 4, first: 3, versions: [{ turn: 3, reason: 'edit' }] })
   })
 
-  it('lists nothing while no Turn is loaded', () => {
-    expect(turnVersions(new Map(), { reasons: new Map(), withdrawals: new Map() }, undefined)).toEqual([])
+  it('reports no versions while no Turn was replaced or none is loaded', () => {
+    expect(read(input(...closedTurn(1, 1)))).toBeUndefined()
+    expect(turnVersions(new Map(), { reasons: new Map() }, undefined)).toBeUndefined()
   })
 })

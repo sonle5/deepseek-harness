@@ -1,13 +1,13 @@
 /** Target-neutral Conversation state assembled from one Session event window. */
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { ConversationTurnVersion, ConversationViewSnapshotStore } from './conversation.ts'
+import type { ConversationTurnVersions, ConversationViewSnapshotStore } from './conversation.ts'
 
 /** Latest registered target snapshots and their shell-level activity. */
 export interface ConversationSnapshot {
   readonly views: ConversationViewSnapshotStore
   readonly activeTargets: ReadonlySet<string>
-  /** Earlier versions of the latest edited or retried Turn, in display order; empty while none exists. */
-  readonly turnVersions: readonly ConversationTurnVersion[]
+  /** Versions of the latest edited or retried Turn topic; absent while no Turn was replaced. */
+  readonly turnVersions: ConversationTurnVersions | undefined
   /**
    * Version Turn the browser shows for the latest edited or retried Turn, or
    * undefined while it shows the current one. A viewer choice; the log, the
@@ -20,7 +20,7 @@ export interface ConversationSnapshot {
 export const EMPTY_CONVERSATION_SNAPSHOT: ConversationSnapshot = {
   views: { get: () => undefined, grouped: () => undefined },
   activeTargets: new Set(),
-  turnVersions: [],
+  turnVersions: undefined,
   selectedTurnVersion: undefined,
 }
 

@@ -116,14 +116,14 @@ describe('Session Inspector Sidebar tab', () => {
       key: groupKey, members: [{ kind: 'node', key: node.key as NodeKey }], data: {},
     }] } }, key => chat?.nodes.get(key))
     const views = { get: () => chat, grouped: () => groups } as ConversationSnapshot['views']
-    const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
+    const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']), turnVersions: undefined, selectedTurnVersion: undefined })
     const loadOlder = vi.fn(async () => {})
     let binding = { eventSource, session: { loadOlder } }
     const current = createSnapshotStore({ key: id })
     const services = {
       sessions: { binding: (key: SessionId) => key === id ? binding : undefined },
       uiConversation: { binding: () => ({ snapshot, openTurn: createSnapshotStore<number | undefined>(1),
-        versions: () => [], selectTurnVersion: () => {},
+        versions: () => undefined, selectTurnVersion: () => {},
         activate: vi.fn(), target: () => { throw new Error('unused') } }) },
       uiSession: { adapter: { current } },
     }

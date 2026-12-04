@@ -3927,46 +3927,28 @@ describe('ChatView', () => {
     expect(view.queryByRole('textbox', { name: '编辑消息' })).toBeNull()
   })
 
-  it('shows only the chosen version of a retried Turn, and keeps a later topic current', () => {
-    // Turn 1 was retried into Turn 2; Turn 3 is a later topic, and Turn 4 replaced it.
+  it('frames a replaced Turn with its versions while the current one shows', () => {
+    // The visibility itself is covered through the real assembler in turn-version-visibility.client.spec.ts.
     const h = makeHarness({
-      nodes: [
-        userInTurn(1, 'same wording', 1), assistant(2, 'first answer', 1, 1),
-        userInTurn(4, 'same wording', 2), assistant(5, 'second answer', 2, 1),
-        userInTurn(7, 'third question', 3), assistant(8, 'third answer', 3, 1),
-        userInTurn(10, 'fourth question', 4), assistant(11, 'fourth answer', 4, 1),
-      ],
-      turnEnds: new Map([[1, 3], [2, 6], [3, 9], [4, 12]]),
-      withdrawn: [1, 3],
+      nodes: [userInTurn(1, 'same wording', 1), assistant(2, 'first answer', 1, 1), userInTurn(4, 'same wording', 2), assistant(5, 'second answer', 2, 1)],
+      turnEnds: new Map([[1, 3], [2, 6]]),
+      withdrawn: [1],
     })
-    h.setLatestTurn(4)
+    h.setLatestTurn(2)
     h.setConversation({
-      turnVersions: [{ turn: 3, rollback: 13, reason: 'edit' }],
+      turnVersions: { latest: 2, first: 1, versions: [{ turn: 1, reason: 'retry' }] },
       selectedTurnVersion: undefined,
     })
     const view = render(<h.ChatView {...h.props} />)
-    // Both topics keep their current Turns; the replaced Turn 1 and Turn 3 stay hidden.
-    expect(view.getAllByText('fourth question')).toHaveLength(1)
-    expect(view.getByText('third question')).toBeTruthy()
-    expect(view.getAllByText('same wording')).toHaveLength(2)
+    // The Prompt that opened the current version carries the switcher, current version last.
+    const [switcher] = view.getAllByRole('group')
+    expect(switcher?.textContent).toBe('第 2 个版本，共 2 个')
+    fireEvent.click(view.getAllByLabelText('上一个版本')[0] as HTMLElement)
+    expect(h.selectTurnVersion.mock.calls[0]).toEqual([2, 1])
 
-    // Choosing the replaced Turn of the earlier topic leaves its own topic showing only it.
-    act(() => {
-      h.setConversation({
-        turnVersions: [
-          { turn: 1, rollback: 7, reason: 'retry' },
-          { turn: 3, rollback: 13, reason: 'edit' },
-        ],
-        selectedTurnVersion: 1,
-      })
-    })
-    // The chosen topic keeps Turn 1's own Turns; later topics keep their current Turns.
-    expect(view.getAllByText('same wording')).toHaveLength(2)
-    expect(view.getByText('first answer')).toBeTruthy()
-    expect(view.getByText('fourth question')).toBeTruthy()
-    // The chosen Prompt and the Prompt that repeated it both mark the earlier version.
-    expect(view.getAllByRole('group').map(group => group.textContent))
-      .toEqual(['第 1 个版本，共 3 个', '第 1 个版本，共 3 个'])
+    // A running Turn hides the switcher.
+    act(() => { h.setSession({ running: true }) })
+    expect(view.queryAllByRole('group')).toHaveLength(0)
   })
 
   it('omits Edit and Retry when the Session access snapshot excludes session/replaceTurn', () => {

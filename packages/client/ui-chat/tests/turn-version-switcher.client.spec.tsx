@@ -4,18 +4,20 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
-import type { ConversationTurnVersion } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ConversationTurnVersions, TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { zh } from '../src/client/locale.ts'
 import { TurnVersionSwitcher } from '../src/client/chat/TurnVersionSwitcher.tsx'
 import { promptVersionPositions } from '../src/client/chat/turn-versions.ts'
 import { showsTurnVersion } from '../src/client/conversation-nodes/common.ts'
-import type { TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 
 const t = makeTranslate(zh, commonZh)
 
-function version(turn: number, reason: 'edit' | 'retry'): ConversationTurnVersion {
-  return { turn, rollback: turn * 5 + 4, reason }
+/** Two replaced Turns under a current Turn 3: 1 (edited), 2 (retried), 3 current. */
+const TOPIC: ConversationTurnVersions = {
+  latest: 3,
+  first: 1,
+  versions: [{ turn: 1, reason: 'edit' }, { turn: 2, reason: 'retry' }],
 }
 
 function location(turn: number, withdrawn: boolean): TurnLocation {
@@ -30,73 +32,58 @@ function location(turn: number, withdrawn: boolean): TurnLocation {
   }
 }
 
-const EDITED_THEN_RETRIED = [version(1, 'edit'), version(2, 'retry')]
-const RETRIED_TWICE = [version(1, 'retry'), version(2, 'retry')]
-
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
 
-describe('turn version positions', () => {
-  it('shows every version on the Prompt that opened the current one, current version selected', () => {
-    expect(promptVersionPositions(3, EDITED_THEN_RETRIED, undefined)).toEqual({
-      versions: EDITED_THEN_RETRIED,
-      selected: undefined,
-    })
-  })
-
-  it('compares the Prompt a retry repeated, and hides the one an edit replaced', () => {
-    // The edit started new text, so the Prompt it replaced keeps no switcher; the retry repeated
-    // its Prompt, which compares with the version the run started from.
-    expect(promptVersionPositions(1, EDITED_THEN_RETRIED, undefined)).toBeUndefined()
-    expect(promptVersionPositions(2, RETRIED_TWICE, undefined)?.versions).toEqual(RETRIED_TWICE)
-  })
-
-  it('hides the Prompt an edit replaced inside a version chain', () => {
-    const editedStartsTheRun = [version(1, 'edit'), version(2, 'edit')]
-    expect(promptVersionPositions(1, editedStartsTheRun, undefined)).toBeUndefined()
-    expect(promptVersionPositions(2, editedStartsTheRun, undefined)).toBeUndefined()
-    expect(promptVersionPositions(3, editedStartsTheRun, undefined)?.versions).toEqual(editedStartsTheRun)
-  })
-
-  it('selects the reader’s earlier version only when it belongs to the versions shown', () => {
-    expect(promptVersionPositions(3, EDITED_THEN_RETRIED, 1)?.selected).toBe(1)
-    expect(promptVersionPositions(3, EDITED_THEN_RETRIED, 9)?.selected).toBeUndefined()
-  })
-
-  it('carries no switcher without versions or on a row before the replaced Turn', () => {
-    expect(promptVersionPositions(3, [], undefined)).toBeUndefined()
-    expect(promptVersionPositions(1, EDITED_THEN_RETRIED, undefined)).toBeUndefined()
-    expect(promptVersionPositions(4, EDITED_THEN_RETRIED, undefined)).toBeUndefined()
-  })
-
-  it('opens no switcher on a Prompt that opened neither a version nor the current one', () => {
-    expect(promptVersionPositions(1, RETRIED_TWICE, undefined)).toBeUndefined()
-  })
-})
-
 describe('which Turn versions the flow shows', () => {
   it('shows every current Turn while no version is chosen', () => {
     expect(showsTurnVersion({ kind: 'turn', turn: location(1, false) }, {})).toBe(true)
-    expect(showsTurnVersion({ kind: 'step', turn: location(1, true), step: location(1, true).steps[0] as never }, {})).toBe(false)
+    expect(showsTurnVersion({ kind: 'turn', turn: location(1, true) }, {})).toBe(false)
     expect(showsTurnVersion({ kind: 'session' }, {})).toBe(true)
   })
 
-  it('shows the chosen version in place of its topic and keeps later topics current', () => {
-    const view = { selectedTurn: 1 }
-    // Topic Turns up to the one that replaced the chosen Turn show only the chosen version.
-    expect(showsTurnVersion({ kind: 'turn', turn: location(1, true) }, view)).toBe(true)
-    expect(showsTurnVersion({ kind: 'turn', turn: location(2, false) }, view)).toBe(false)
-    // A later topic keeps its current Turns, and its own replaced Turns stay hidden.
-    expect(showsTurnVersion({ kind: 'turn', turn: location(3, false) }, view)).toBe(true)
-    expect(showsTurnVersion({ kind: 'turn', turn: location(4, true) }, view)).toBe(false)
+  it('replaces its own topic with the chosen version and keeps other topics', () => {
+    const view = { turnVersions: { latest: 4, first: 2, selected: 2 } }
+    // Turn 1 is an earlier topic and stays; the chosen Turn 2 replaces Turns 3 and 4.
+    expect(showsTurnVersion({ kind: 'turn', turn: location(1, false) }, view)).toBe(true)
+    expect(showsTurnVersion({ kind: 'turn', turn: location(2, true) }, view)).toBe(true)
+    expect(showsTurnVersion({ kind: 'turn', turn: location(3, true) }, view)).toBe(false)
+    expect(showsTurnVersion({ kind: 'turn', turn: location(4, false) }, view)).toBe(false)
+    // A later topic keeps its current Turns.
+    expect(showsTurnVersion({ kind: 'turn', turn: location(5, false) }, view)).toBe(true)
+    expect(showsTurnVersion({ kind: 'turn', turn: location(6, true) }, view)).toBe(false)
+  })
+})
+
+describe('where the switcher sits', () => {
+  it('stays on the Prompt that opened the current version', () => {
+    // Only the Prompt right after the latest Turn carries it while the current version shows.
+    expect(promptVersionPositions(3, TOPIC, undefined)).toMatchObject({ selected: undefined })
+    expect(promptVersionPositions(2, TOPIC, undefined)).toBeUndefined()
+    expect(promptVersionPositions(4, TOPIC, undefined)).toMatchObject({ selected: undefined })
+  })
+
+  it('moves to the chosen version\'s own Prompt, so the reader can switch back', () => {
+    expect(promptVersionPositions(1, TOPIC, 1)).toMatchObject({ selected: 1 })
+    expect(promptVersionPositions(2, TOPIC, 1)).toMatchObject({ selected: 1 })
+    expect(promptVersionPositions(3, TOPIC, 1)).toBeUndefined()
+  })
+
+  it('carries none on the edited Prompt while the current version shows', () => {
+    expect(promptVersionPositions(1, TOPIC, undefined)).toBeUndefined()
+  })
+
+  it('does not carry a switcher without a replaced Turn', () => {
+    expect(promptVersionPositions(1, undefined, undefined)).toBeUndefined()
+    expect(promptVersionPositions(1, { latest: 2, first: 1, versions: [] }, 1)).toBeUndefined()
   })
 })
 
 describe('TurnVersionSwitcher', () => {
   function switcher(selected: number | undefined, choose = vi.fn()) {
-    const view = render(<TurnVersionSwitcher index={{ versions: EDITED_THEN_RETRIED, selected, choose }} t={t} />)
+    const view = render(<TurnVersionSwitcher index={{ ...TOPIC, selected, choose }} t={t} />)
     return { ...view, choose }
   }
 
@@ -114,14 +101,14 @@ describe('TurnVersionSwitcher', () => {
     expect(view.getByLabelText('下一个版本').getAttribute('aria-disabled')).toBeNull()
   })
 
-  it('steps one position per click and stops at both ends', () => {
+  it('steps one version per click and returns to the current version at the end', () => {
     const view = switcher(undefined)
     fireEvent.click(view.getByLabelText('上一个版本'))
     expect(view.choose).toHaveBeenLastCalledWith(2)
-    view.rerender(<TurnVersionSwitcher index={{ versions: EDITED_THEN_RETRIED, selected: 2, choose: view.choose }} t={t} />)
+    view.rerender(<TurnVersionSwitcher index={{ ...TOPIC, selected: 2, choose: view.choose }} t={t} />)
     fireEvent.click(view.getByLabelText('下一个版本'))
-    expect(view.choose).toHaveBeenLastCalledWith(3)
-    view.rerender(<TurnVersionSwitcher index={{ versions: EDITED_THEN_RETRIED, selected: 1, choose: view.choose }} t={t} />)
+    expect(view.choose).toHaveBeenLastCalledWith(undefined)
+    view.rerender(<TurnVersionSwitcher index={{ ...TOPIC, selected: 1, choose: view.choose }} t={t} />)
     fireEvent.click(view.getByLabelText('上一个版本'))
     expect(view.choose).toHaveBeenLastCalledWith(1)
     expect(view.choose).toHaveBeenCalledTimes(3)
@@ -133,6 +120,6 @@ describe('TurnVersionSwitcher', () => {
     previous.focus()
     expect(document.activeElement).toBe(previous)
     fireEvent.click(view.getByLabelText('下一个版本'))
-    expect(view.choose).toHaveBeenLastCalledWith(3)
+    expect(view.choose).toHaveBeenLastCalledWith(undefined)
   })
 })

@@ -46,7 +46,7 @@ export type {
   ConversationStartMatch,
   ConversationStepDataMap, ConversationTimelineSnapshot, ConversationTurnDataMap,
   ConversationViewBuilder, ConversationViewDefinition, ConversationViewNode,
-  ConversationTurnVersion,
+  ConversationTurnVersions,
   ConversationViewSnapshotMap, ConversationViewSnapshotStore, StepLocation, TurnLocation,
 } from './contract/conversation.ts'
 export type { TurnTopicVersions } from './conversation/turn-versions.ts'

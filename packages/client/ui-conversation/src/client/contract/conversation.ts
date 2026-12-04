@@ -115,16 +115,21 @@ export interface TurnLocation {
 }
 
 /**
- * One earlier version of a Turn that an in-place edit or retry replaced. The
- * version itself stays in the log; this names the Turn and why it ended.
+ * The versions of one Turn topic: the latest Turn, the earlier Turns an edit
+ * or retry replaced in place, and the Turn that opened the topic.
  */
-export interface ConversationTurnVersion {
-  /** Turn number the version ran as. */
-  readonly turn: number
-  /** Seq of the `turn/rollback` that withdrew the version. */
-  readonly rollback: number
-  /** Why the version ended: its prompt was edited, or its reply was retried. */
-  readonly reason: 'edit' | 'retry'
+export interface ConversationTurnVersions {
+  /** Latest Turn number of the topic, the one its current version runs as. */
+  readonly latest: number
+  /** The Turn that opened the topic; the first earlier version or the latest Turn when none was replaced. */
+  readonly first: number
+  /** Replaced Turns in version order, each with why it ended. */
+  readonly versions: readonly {
+    /** Turn number the version ran as. */
+    readonly turn: number
+    /** Why the version ended: its prompt was edited, or its reply was retried. */
+    readonly reason: 'edit' | 'retry'
+  }[]
 }
 
 /** Engine-owned placement of one matched event in the Session hierarchy. */
@@ -162,11 +167,15 @@ export interface ConversationViewNode {
 
 /** Facts about one view build that a Definition may present differently, such as a chosen Turn version. */
 export interface ConversationNodeViewContext {
-  /**
-   * Turn version the reader chose to show in place of the latest edited or
-   * retried Turn, or undefined while the view shows every current Turn.
-   */
-  readonly selectedTurn?: number | undefined
+  /** The latest edited or retried Turn topic, when it has an earlier version. */
+  readonly turnVersions?: {
+    /** Latest Turn number of the topic. */
+    readonly latest: number
+    /** The Turn that opened the topic. */
+    readonly first: number
+    /** Turn version the reader chose, or undefined while the topic shows its current version. */
+    readonly selected: number | undefined
+  } | undefined
 }
 
 /** Merge-extensible immutable snapshots published by registered view targets. */

@@ -1,59 +1,51 @@
 /** Earlier Turn versions that an in-place edit or retry replaced, read from the loaded log. */
 import type { SessionEventLikeEntry } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { ConversationTurnVersion, TurnLocation } from '../contract/conversation.ts'
+import type { ConversationTurnVersions, TurnLocation } from '../contract/conversation.ts'
 
-/** Version facts of one Turn topic: the Turns a retry or edit replaced in place, in version order. */
+/** Version facts of every replaced Turn in the loaded log. */
 export interface TurnTopicVersions {
   /** Why each withdrawn Turn ended, per Turn it withdrew. */
   readonly reasons: ReadonlyMap<number, 'edit' | 'retry'>
-  /** First rollback seq that withdrew each Turn, per Turn it withdrew. */
-  readonly withdrawals: ReadonlyMap<number, number>
 }
 
 /**
  * Read the version facts of every edited or retried Turn in the loaded log.
- * A replacement Prompt opens the Turn after the rollback it follows, so each
- * withdrawn Turn is one version of the Turn that replaced it.
+ * A replacement Turn follows the rollback it answered, and its first rollback
+ * names where the version ended and why.
  * @param entries - loaded events, in any order.
  * @returns version facts keyed by the Turn a rollback withdrew.
  */
 export function turnTopicVersions(entries: readonly SessionEventLikeEntry[]): TurnTopicVersions {
   const reasons = new Map<number, 'edit' | 'retry'>()
-  const withdrawals = new Map<number, number>()
   for (const { event } of entries) {
-    if (event.type !== 'turn/rollback') continue
-    // The first rollback names where each version ended and why.
-    if (!reasons.has(event.data.turn)) reasons.set(event.data.turn, event.data.reason)
-    withdrawals.set(event.data.turn, Math.min(withdrawals.get(event.data.turn) ?? event.seq, event.seq))
+    if (event.type !== 'turn/rollback' || reasons.has(event.data.turn)) continue
+    reasons.set(event.data.turn, event.data.reason)
   }
-  return { reasons, withdrawals }
+  return { reasons }
 }
 
 /**
- * List one Turn topic's versions in display order.
+ * Read the versions of the latest loaded Turn's topic.
  *
- * Reloading the same log yields the same versions from the same Turn numbers,
- * so a version selected before a reload is selected again from these identities.
+ * A replacement Turn follows the rollback it answered, so the topic runs back
+ * from the latest Turn while each earlier Turn was withdrawn.
  * @param timeline - loaded Turn locations, including withdrawn ones.
  * @param topic - version facts read from the log.
- * @param latest - latest loaded Turn; only its topic's withdrawn Turns are versions.
- * @returns the withdrawn Turns of the latest topic, oldest first.
+ * @param latest - latest loaded Turn, or undefined while no Turn is loaded.
+ * @returns the topic's versions, or undefined when the latest Turn replaced none.
  */
 export function turnVersions(
   timeline: ReadonlyMap<number, TurnLocation>,
   topic: TurnTopicVersions,
   latest: number | undefined,
-): ConversationTurnVersion[] {
-  if (latest === undefined) return []
-  const versions: ConversationTurnVersion[] = []
-  // A replacement Turn follows the rollback it answered, so the topic runs back from the latest Turn.
+): ConversationTurnVersions | undefined {
+  if (latest === undefined) return undefined
+  const versions: { turn: number; reason: 'edit' | 'retry' }[] = []
   for (let turn = latest - 1; turn >= 0; turn--) {
     const reason = topic.reasons.get(turn)
-    const rollback = topic.withdrawals.get(turn)
-    if (reason === undefined || rollback === undefined) break
-    const location = timeline.get(turn)
-    if (location?.start === undefined || location.end === undefined) break
-    versions.unshift({ turn, rollback, reason })
+    if (reason === undefined || timeline.get(turn)?.withdrawn !== true) break
+    versions.unshift({ turn, reason })
   }
-  return versions
+  const first = versions[0]?.turn ?? latest
+  return versions.length === 0 ? undefined : { latest, first, versions }
 }

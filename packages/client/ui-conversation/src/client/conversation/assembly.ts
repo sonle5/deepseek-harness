@@ -10,7 +10,7 @@ import {
   createSnapshotStore, type ObservableSnapshot, type SnapshotStore,
 } from '@deepseek-ai/dsh-client-store'
 import type {
-  ConversationPublication, ConversationTurnVersion, ConversationViewSnapshotMap,
+  ConversationPublication, ConversationTurnVersions, ConversationViewSnapshotMap,
   ConversationViewSnapshotStore,
 } from '../contract/conversation.ts'
 import type { ConversationSnapshot } from '../contract/snapshot.ts'
@@ -67,10 +67,10 @@ export interface ConversationBinding {
     target: Target,
   ): ObservableSnapshot<ConversationViewSnapshotMap[Target] | undefined>
   /**
-   * List the earlier versions an edit or retry withdrew from the loaded log.
-   * @returns withdrawn versions in display order, empty while no Turn was replaced.
+   * Read the versions of the latest replaced Turn topic in the loaded log.
+   * @returns the topic's versions, or undefined when the latest Turn replaced none.
    */
-  versions(): readonly ConversationTurnVersion[]
+  versions(): ConversationTurnVersions | undefined
   /**
    * Show one earlier version of the latest edited or retried Turn in this
    * Session's views, or every current Turn with undefined. View state only:
@@ -95,7 +95,7 @@ class BoundConversation implements ConversationBinding {
   /** Chosen Turn version, mirrored so a snapshot publishes only when the choice moves. */
   private selectedTurn: number | undefined
   /** Version fold of one window revision; immutable, so every reader shares it. */
-  private versionsAt: { readonly revision: number; readonly versions: readonly ConversationTurnVersion[] } | undefined
+  private versionsAt: { readonly revision: number; readonly versions: ConversationTurnVersions | undefined } | undefined
 
   /**
    * @param feed - the Session's contiguous event window.
@@ -121,8 +121,8 @@ class BoundConversation implements ConversationBinding {
     this.follow(this.retained.getSnapshot())
   }
 
-  versions(): readonly ConversationTurnVersion[] {
-    if (!this.following) return []
+  versions(): ConversationTurnVersions | undefined {
+    if (!this.following) return undefined
     // The fold reads the whole window, so it is reused until the window changes.
     const revision = this.feed.getSnapshot().revision
     if (this.versionsAt?.revision === revision) return this.versionsAt.versions
@@ -138,7 +138,10 @@ class BoundConversation implements ConversationBinding {
   selectTurnVersion(version: number | undefined): void {
     if (this.selectedTurn === version) return
     this.selectedTurn = version
-    this.assembler.selectTurnVersion('chat', version)
+    const topic = this.versions()
+    this.assembler.selectTurnVersion('chat', version === undefined || topic === undefined
+      ? undefined
+      : { latest: topic.latest, first: topic.first, selected: version })
     this.publishing(() => this.assembler.flush())
   }
 
@@ -304,7 +307,9 @@ class BoundConversation implements ConversationBinding {
 
   private currentSnapshot(): ConversationSnapshot {
     const turnVersions = this.versions()
-    const selected = turnVersions.some(version => version.turn === this.selectedTurn) ? this.selectedTurn : undefined
+    const selected = turnVersions?.versions.some(version => version.turn === this.selectedTurn) === true
+      ? this.selectedTurn
+      : undefined
     return {
       views: this.viewStore,
       activeTargets: this.assembler.activityTargets(),

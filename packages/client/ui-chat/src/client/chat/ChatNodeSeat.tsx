@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { JsonBlock } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
-  ConversationLocationDataStore, ConversationTurnDataMap, ConversationTurnVersion,
+  ConversationLocationDataStore, ConversationTurnDataMap, ConversationTurnVersions,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatNodeHookContext, ChatNodeOwnerProps, ChatFlowSlotProps, UsePresentation } from '../contract/slots.ts'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
@@ -31,7 +31,7 @@ interface ChatNodeSeatProps extends ChatNodeOwnerProps {
   readonly deferCollapse: boolean
   readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
   /** Withdrawn versions of the Session's latest edited or retried topic. */
-  readonly turnVersions: readonly ConversationTurnVersion[]
+  readonly turnVersions: ConversationTurnVersions | undefined
   /** Version Turn the reader selected, or undefined while the current version shows. */
   readonly selectedVersion: number | undefined
   /** Whether a Turn is running; no version switches while one is. */
@@ -182,10 +182,9 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       {versions !== undefined && (
         <TurnVersionSwitcher index={{
           versions: versions.versions,
+          latest: versions.latest,
           selected: versions.selected,
-          choose: (position) => {
-            selectTurnVersion(turn as number, versions.versions[position - 1]?.turn)
-          },
+          choose: (version) => { selectTurnVersion(versions.latest, version) },
         }} t={t} />
       )}
       {renderSlot('conversation.chat.node', routedOwner, {

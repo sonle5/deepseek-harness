@@ -244,6 +244,84 @@ describe('AgentRegistry', () => {
   })
 })
 
+describe('AgentRegistry eviction', () => {
+  /** A factory whose create/resume publish a live entry and record their own teardown. */
+  function owningFactory() {
+    const disposals: string[] = []
+    const factory: AgentFactory = {
+      async createAgent(ownerCtx, options) {
+        const agent = stubAgent(options.sessionId)
+        const detach = ownerCtx.agents.enter(agent)
+        await ownerCtx.agents.announce(agent, 'startup')
+        return { agent, dispose: async () => { disposals.push(`create:${agent.id}`); detach() } }
+      },
+      async resume(ownerCtx, options) {
+        const agent = stubAgent(options.resumeSessionId)
+        const detach = ownerCtx.agents.enter(agent)
+        await ownerCtx.agents.announce(agent, 'resume')
+        return { agent, dispose: async () => { disposals.push(`resume:${agent.id}`); detach() } }
+      },
+    }
+    return { factory, disposals }
+  }
+
+  async function bench() {
+    const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    const { factory, disposals } = owningFactory()
+    ctx.agents.setFactory(factory)
+    return { ctx, disposals }
+  }
+
+  it('evicts a created agent through the teardown its creator was given', async () => {
+    const { ctx, disposals } = await bench()
+    const id = brandString<SessionId>('evict-created')
+    const handle = await ctx.agents.create({ sessionId: id })
+    expect(ctx.agents.get(id)).toBe(handle.agent)
+
+    await expect(ctx.agents.evict(id)).resolves.toBe(true)
+
+    expect(disposals).toEqual(['create:evict-created'])
+    expect(ctx.agents.get(id)).toBeUndefined()
+    // The entry left, so a repeated eviction is a no-op rather than a second teardown.
+    await expect(ctx.agents.evict(id)).resolves.toBe(false)
+    expect(disposals).toEqual(['create:evict-created'])
+  })
+
+  it('evicts a resumed agent the same way', async () => {
+    const { ctx, disposals } = await bench()
+    const id = brandString<SessionId>('evict-resumed')
+    await ctx.agents.resume({ resumeSessionId: id })
+    await expect(ctx.agents.evict(id)).resolves.toBe(true)
+    expect(disposals).toEqual(['resume:evict-resumed'])
+    expect(ctx.agents.get(id)).toBeUndefined()
+  })
+
+  it('reports false for an unknown id and for a registered startup whose owner keeps the teardown', async () => {
+    const { ctx } = await bench()
+    await expect(ctx.agents.evict(brandString<SessionId>('absent'))).resolves.toBe(false)
+    const agent = stubAgent('registered-startup')
+    onTestFinished(() => ctx.fiber.dispose())
+    await ctx.agents.register(agent)
+    expect(ctx.agents.get(agent.id)).toBe(agent)
+    await expect(ctx.agents.evict(agent.id)).resolves.toBe(false)
+    expect(ctx.agents.get(agent.id)).toBe(agent)
+  })
+
+  it('leaves a later lifecycle of the same id alone', async () => {
+    const { ctx, disposals } = await bench()
+    const id = brandString<SessionId>('evict-recreated')
+    await ctx.agents.create({ sessionId: id })
+    await ctx.agents.evict(id)
+    const again = await ctx.agents.create({ sessionId: id })
+
+    expect(ctx.agents.get(id)).toBe(again.agent)
+    expect(await ctx.agents.evict(brandString<SessionId>('evict-recreated'))).toBe(true)
+    expect(disposals).toEqual(['create:evict-recreated', 'create:evict-recreated'])
+  })
+})
+
 describe('agentEvents()', () => {
   it('contains each synchronous throw and returned-promise rejection', async () => {
     const ctx = new Context()

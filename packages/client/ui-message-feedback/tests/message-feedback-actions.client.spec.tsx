@@ -386,12 +386,45 @@ describe('MessageFeedbackActions', () => {
     })
   })
 
+  it('paints no notice when the first read fails without carrying a view', async () => {
+    // A rejected result may omit the published view; the row then has no
+    // failed view to report, so neither the notice nor Retry is painted.
+    const ui = mount({ ensureResults: [{ ok: false, error: { code: 'gateway/internal', message: 'socket closed' } }] })
+
+    fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
+
+    await waitFor(() => { expect(ui.ensure).toHaveBeenCalledTimes(1) })
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(ui.queryByText(zh['error.load'])).toBeNull()
+    expect(ui.queryByRole('button', { name: zh['error.retry'] })).toBeNull()
+  })
+
   it('falls back to the plain load copy when the failed load published no reason', async () => {
     const ui = mount({ status: 'error', ensureResults: [failedLoad(failedView(''))] })
 
     fireEvent.focus(ui.getByLabelText(zh['action.dislike']))
 
     await waitFor(() => { expect(ui.getByText(zh['error.load'])).toBeTruthy() })
+  })
+
+  it('drops the notice when a retry fails without carrying a view', async () => {
+    // The first read fails with a view, so Retry appears; the retry's rejection
+    // omits the view, so there is no failed view left to report.
+    const ui = mount({
+      status: 'error',
+      ensureResults: [
+        failedLoad(failedView('socket closed')),
+        { ok: false, error: { code: 'gateway/internal', message: 'socket closed' } },
+      ],
+    })
+    fireEvent.pointerEnter(ui.getByLabelText(zh['action.like']))
+    await waitFor(() => { expect(ui.getByRole('button', { name: zh['error.retry'] })).toBeTruthy() })
+
+    fireEvent.click(ui.getByRole('button', { name: zh['error.retry'] }))
+
+    await waitFor(() => { expect(ui.ensure).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(ui.queryByRole('button', { name: zh['error.retry'] })).toBeNull() })
+    expect(ui.queryByText(zh['error.loadReason'].replace('{reason}', 'socket closed'))).toBeNull()
   })
 
   it('keeps the notice and its focused Retry through the loading view until the read settles, then clears it', async () => {

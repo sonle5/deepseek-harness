@@ -142,15 +142,22 @@ export interface TurnErrorRowInjected {
   openModelSettings: () => void
 }
 
+/** The model-visible failure code for a Turn that could not start because the Session's folder is gone. */
+const MISSING_DIRECTORY_CODE = 'WORKING_DIRECTORY_UNAVAILABLE'
+
 /** Persistent, turn-positioned feedback for a terminal failure. */
-function TurnErrorItem({ node, openModelSettings, t }: {
+function TurnErrorItem({ node, openModelSettings, chooseDirectory, t }: {
   node: TurnErrorNode
   /** Absent while Settings cannot be opened. */
   openModelSettings: (() => void) | undefined
+  /** Absent while the Session's directory cannot be changed from this Client. */
+  chooseDirectory: (() => void) | undefined
   t: ChatViewSlotProps['t']
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const missingCredential = node.code === 'MISSING_CREDENTIAL'
+  // Resending cannot restore a folder; the Turn resumes once the Session works in one that exists.
+  const missingDirectory = node.code === MISSING_DIRECTORY_CODE && chooseDirectory !== undefined
   const detailsId = useId()
   return (
     <div className={css.turnErrorRow} role="status">
@@ -158,6 +165,13 @@ function TurnErrorItem({ node, openModelSettings, t }: {
       <div className={css.turnErrorCopy}>
         <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
+        {missingDirectory && (
+          <div className={css.turnErrorActions}>
+            <button type="button" className={css.turnErrorAction} onClick={chooseDirectory}>
+              {t('message.failure.chooseFolder')}
+            </button>
+          </div>
+        )}
         {missingCredential && (
           <div className={css.turnErrorActions}>
             {openModelSettings !== undefined && (
@@ -491,10 +505,11 @@ export const RetryNodeView = memo(function RetryNodeView({ node, t }: ChatNodeVi
 
 /** Terminal turn-error keyed Chat renderer. */
 export const TurnErrorNodeView = memo(function TurnErrorNodeView({
-  node, openModelSettings, useSettingsNavigation, t,
+  node, openModelSettings, chooseDirectory, useSettingsNavigation, t,
 }: ChatNodeViewProps<'turn-error'> & InjectFace<TurnErrorRowInjected>) {
   const navigable = useSettingsNavigation(value => value)
-  return <TurnErrorItem node={node.data} openModelSettings={navigable ? openModelSettings : undefined} t={t} />
+  return <TurnErrorItem node={node.data} openModelSettings={navigable ? openModelSettings : undefined}
+    chooseDirectory={node.data.code === MISSING_DIRECTORY_CODE ? chooseDirectory : undefined} t={t} />
 })
 
 /** Max-tokens turn-end notice keyed Chat renderer. */

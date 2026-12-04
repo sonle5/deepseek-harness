@@ -141,7 +141,7 @@ interface Workspace {
 
 ## 会话移动
 
-`moveSession(sessionId, workspaceId)` 把会话的记账移到另一个工作区。未知目标以 `WorkspaceUnknownError` 拒绝，未知会话以 `WorkspaceUnknownSessionError` 拒绝；目标已持有该会话时不写盘即完成；否则询问[归档准入](#archive-admission) waterfall，回答非空时以 `WorkspaceActiveSessionError` 拒绝。随后它把目标的规范路径记入全局 `relocatedSessions` 映射，把会话从其他所有工作区解除，并加到目标最前面。header cwd 保持不可变；成员资格校验，以及 fork 起始目录所用的 `relocatedPath(sessionId)`，都读取迁移后的路径。`undoMoveSession(sessionId)` 在调用方自己的后续工作失败后撤销迁移记录，把会话交还给其 header cwd 所属的工作区。Session Controller 的 `session.moveToWorkspace` 在同一个 Agent 维护任务内把这次移动与一次写入日志的工作目录变更组合起来（[参考](../../packages/api/session-controller/README.zh.md)）。
+`moveSession(sessionId, workspaceId)` 把会话的记账移到另一个工作区。未知目标以 `WorkspaceUnknownError` 拒绝，未知会话以 `WorkspaceUnknownSessionError` 拒绝；目标已持有该会话时不写盘即完成；否则询问[归档准入](#archive-admission) waterfall，回答非空时以 `WorkspaceActiveSessionError` 拒绝。随后它把目标的规范路径记入全局 `relocatedSessions` 映射，把会话从其他所有工作区解除，并加到目标最前面。header cwd 保持不可变；成员资格校验，以及 fork 起始目录所用的 `relocatedPath(sessionId)`，都读取迁移后的路径。`undoMoveSession(sessionId)` 在调用方自己的后续工作失败后撤销迁移记录，把会话交还给其 header cwd 所属的工作区。Session Controller 的 `session.moveToWorkspace` 在同一个 Agent 维护任务内把这次移动与一次写入日志的工作目录变更组合起来（[参考](../../packages/api/session-controller/README.zh.md)）。会话也可以不换工作区地更换目录：Session Controller 的 `session.setDirectory` 校验所选文件夹并写入同样的工作目录变更，因此自身文件夹消失的会话可以原地恢复（[参考](../../packages/api/session-controller/README.zh.md)）。
 
 <a id="archive-admission"></a>
 ## 归档准入

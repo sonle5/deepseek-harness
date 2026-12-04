@@ -305,6 +305,8 @@ function bench(options: BenchOptions = {}) {
   const notify = vi.fn<(toast: RowToast) => void>()
   const status = new MutableSource<SessionStatusSnapshot>(new Map())
   ctx.provide('uiSession', { sessionStatus: status } as never)
+  const setDirectory = vi.fn<(request: { sessionId: SessionId; path: string }) => Promise<RemoteResult<{ cwd: string }>>>(async () => ({ ok: true, value: { cwd: '/chosen' } }))
+  ctx.provide('remote', { session: { setDirectory } } as never)
   const uiWorkspace = new UiWorkspaceService(
     ctx,
     directoryPicker.remote,
@@ -314,7 +316,10 @@ function bench(options: BenchOptions = {}) {
     notify,
     createSnapshotStore<number | undefined>(10),
   )
-  return { ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status }
+  return {
+    ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status,
+    setDirectory,
+  }
 }
 
 function lastOpening(open: MockInstance<UiWorkspaceService['openWorkspace']>): Promise<void> {
@@ -1583,6 +1588,50 @@ describe('UiWorkspaceService', () => {
     b.workspaces.onUnarchive = () => Promise.reject(new Error('unarchive rejected'))
     await expect(b.uiWorkspace.unarchiveSession(idle)).rejects.toThrow('unarchive rejected')
     expect(b.workspaces.unarchiveCalls).toEqual([idle, idle])
+  })
+
+  it('sets a Session directory through the Host and returns its refusal untouched', async () => {
+    const b = bench()
+    await expect(b.uiWorkspace.setSessionDirectory(sid('a'), '/chosen')).resolves.toBeUndefined()
+    expect(b.setDirectory).toHaveBeenCalledExactlyOnceWith({ sessionId: 'a', path: '/chosen' })
+    const refusal = new RemoteError('session/directory-unavailable', 'not a directory', { sessionId: sid('a'), reason: 'missing-directory' })
+    b.setDirectory.mockResolvedValueOnce({ ok: false, error: refusal })
+    await expect(b.uiWorkspace.setSessionDirectory(sid('a'), '/gone')).resolves.toBe(refusal)
+  })
+
+  it('chooses a Session folder, reports a refusal, and replaces only Terminal tabs waiting on the missing folder', async () => {
+    const b = bench()
+    const tabs = [
+      { id: 'failed', kind: 'terminal' }, { id: 'healthy', kind: 'terminal' }, { id: 'file', kind: 'documentPreview' },
+    ]
+    const closeIn = vi.fn()
+    const openIn = vi.fn()
+    b.uiWorkspace.useTerminalTabReplacement({
+      tabsIn: () => tabs, failed: (_sessionId, tabId) => tabId === 'failed', closeIn, openIn,
+    })
+    b.directoryPicker.onPick = () => Promise.resolve({ ok: true, value: '/chosen' })
+    await b.uiWorkspace.chooseSessionDirectory(sid('a'))
+    expect(b.setDirectory).toHaveBeenCalledExactlyOnceWith({ sessionId: 'a', path: '/chosen' })
+    // A running shell keeps its own directory, so its tab is left alone.
+    expect(closeIn).toHaveBeenCalledExactlyOnceWith('a', 'failed')
+    expect(openIn).toHaveBeenCalledExactlyOnceWith('a')
+
+    // The picker keeps answering with the choice for the rest of this case.
+    const refusal = new RemoteError('session/directory-unavailable', 'not a directory', { sessionId: sid('a'), reason: 'missing-directory' })
+    b.setDirectory.mockResolvedValueOnce({ ok: false, error: refusal })
+    await expect(b.uiWorkspace.chooseSessionDirectory(sid('a'))).rejects.toThrow('not a directory')
+    expect(closeIn).toHaveBeenCalledOnce()
+
+    b.directoryPicker.onPick = () => Promise.resolve({ ok: true, value: null })
+    await b.uiWorkspace.chooseSessionDirectory(sid('a'))
+    // A dismissed chooser changes nothing.
+    expect(b.setDirectory).toHaveBeenCalledTimes(2)
+
+    // Without a Sidebar serving tabs, a committed change still succeeds.
+    b.directoryPicker.onPick = () => Promise.resolve({ ok: true, value: '/chosen' })
+    b.uiWorkspace.useTerminalTabReplacement(undefined)
+    await b.uiWorkspace.chooseSessionDirectory(sid('a'))
+    expect(openIn).toHaveBeenCalledOnce()
   })
 
   it('passes directory operations to the Host and preserves structured browse failures', async () => {

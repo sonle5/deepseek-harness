@@ -1011,6 +1011,13 @@ workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 
 @Remote('moveToWorkspace') moveToWorkspace(request: SessionMoveToWorkspaceRequest): Promise<SessionMoveToWorkspaceValue>
 
 /**
+ * Set one idle Session's working directory to an existing folder; later turns and new terminals run there.
+ * @param request - Session identity and the chosen existing directory.
+ * @returns the canonical directory the Host committed.
+ */
+@Remote('setDirectory') setDirectory(request: SessionSetDirectoryRequest): Promise<SessionSetDirectoryValue>
+
+/**
  * Fork one cold-readable exact event prefix into a new Session. An omitted
  * boundary selects the latest completed-turn prefix; an open cut receives
  * synthetic fork closers.

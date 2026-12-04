@@ -27,7 +27,7 @@ export const ChatFlow = memo(function ChatFlow({
   entries, pendingInputs, lastInputTurn, deferCollapse,
   useChat, useChatNode, useChatNodeBottom, useChatNodeProcess, useChatGroup, usePresentation, useConnectionState,
   useStore, actions, renderSlot, renderFactorySlot, t, useGroupAction, useGroupHeaderAction,
-  cwd, openFile, inspectCall, forkAt, replaceTurn, loadImage,
+  cwd, openFile, inspectCall, forkAt, replaceTurn, chooseDirectory, loadImage,
   turnVersions, selectedVersion, running, selectTurnVersion,
 }: ChatFlowSlotProps) {
   const nodeStore = useChat(snapshot => snapshot.nodes)
@@ -48,7 +48,7 @@ export const ChatFlow = memo(function ChatFlow({
     nodeStore, useChatNode, useChatNodeBottom, useChatNodeProcess, usePresentation,
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
     turnVersions, selectedVersion, running, selectTurnVersion,
-    cwd, openFile, inspectCall, forkAt, replaceTurn, loadImage,
+    cwd, openFile, inspectCall, forkAt, replaceTurn, chooseDirectory, loadImage,
   }
   const rows = entries.map((entry) => {
     switch (entry.kind) {

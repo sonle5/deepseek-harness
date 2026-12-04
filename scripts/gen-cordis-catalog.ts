@@ -579,6 +579,8 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   SessionForkValue: 'session.md',
   SessionMoveToWorkspaceRequest: 'session.md',
   SessionMoveToWorkspaceValue: 'session.md',
+  SessionSetDirectoryRequest: 'session.md',
+  SessionSetDirectoryValue: 'session.md',
   SessionId: 'core.md',
   SessionLogOffset: 'session.md',
   SessionSeq: 'session.md',

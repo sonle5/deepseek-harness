@@ -370,6 +370,19 @@ it('exposes a localized quota error and clears it after a successful retry', asy
   expect(model.state.getSnapshot()).toMatchObject({ phase: 'connected', issue: undefined, error: undefined })
 })
 
+it('classifies the Host missing-directory refusal apart from an unclassified start failure', async () => {
+  const { model, remote } = fixture()
+  vi.mocked(remote.create).mockResolvedValueOnce({
+    ok: false,
+    error: new RemoteError('terminal/missing-directory', 'working-directory: directory does not exist: "/gone"', { sessionId }),
+  })
+  await model.refresh()
+  expect(model.state.getSnapshot()).toMatchObject({ phase: 'failed', issue: 'missingDirectory' })
+  vi.mocked(remote.create).mockResolvedValueOnce({ ok: false, error: new RemoteError('gateway/internal', 'shell missing', {}) })
+  await model.refresh()
+  expect(model.state.getSnapshot()).toMatchObject({ phase: 'failed', issue: undefined, error: 'shell missing' })
+})
+
 it('sends input and clamped resize in order without waiting for acknowledgements', async () => {
   const h = fixture()
   await connected(h.model)

@@ -6,7 +6,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
-import type {} from '@deepseek-ai/dsh-working-directory'
+import { WorkingDirectoryError } from '@deepseek-ai/dsh-working-directory'
 import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import { AgentTerminalHandle, type AgentTerminal, type AgentTerminalRequest } from './agent.ts'
 import { discoverShells, findShell, resolveShell } from './shells.ts'
@@ -206,7 +206,15 @@ export class TerminalController extends TypertRemoteService {
       return terminal.info
     }
     this.requireCapacity(owner)
-    return (await this.allocate(agent, owner, request.id, launchSignal => this.userLaunch(agent, request, launchSignal), signal)).info
+    try {
+      return (await this.allocate(agent, owner, request.id, launchSignal => this.userLaunch(agent, request, launchSignal), signal)).info
+    } catch (error: unknown) {
+      // The transport keeps only the message of a refusal, so this one gets a code a Client can route on.
+      if (error instanceof WorkingDirectoryError) {
+        throw new RemoteError('terminal/missing-directory', error.message, { sessionId: agent.id }, { cause: error })
+      }
+      throw error
+    }
   }
 
   /**

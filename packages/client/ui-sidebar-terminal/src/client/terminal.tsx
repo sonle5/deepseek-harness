@@ -1,9 +1,9 @@
 /** Sidebar terminal screen and connection recovery. */
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TerminalViewState, TerminalView } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import type { TerminalViewIssue, TerminalViewState, TerminalView } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { TerminalBodyInjected } from './face.ts'
@@ -13,6 +13,12 @@ import css from './terminal.module.css'
 import { TerminalTheme } from './terminal-theme.ts'
 import { observeTerminalCursor } from './terminal-cursor.ts'
 
+/** Copy for each product failure identifier the terminal model reports. */
+const ISSUE_COPY: Record<TerminalViewIssue, Parameters<PropsLocale<'sidebarTerminal'>['t']>[0]> = {
+  missingTerminal: 'missingTerminal', missingDirectory: 'missingFolder', inputFull: 'inputFull',
+  attachmentEnded: 'attachmentEnded', invalidOutput: 'invalidOutput', terminalLimit: 'terminalLimit',
+}
+
 /** Standard sidebar owner share plus terminal model and localized copy. */
 export type TerminalBodyProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'sidebarTerminal'> & InjectFace<TerminalBodyInjected>
 
@@ -21,9 +27,11 @@ export type TerminalBodyProps = PropsRuntime<'sidebar.right.pane.tab'> & PropsLo
  * @param props - sidebar occurrence, model lookup and translated copy.
  * @returns the terminal screen and any pending or exceptional state.
  */
-export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: TerminalBodyProps): ReactNode {
+export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, chooseFolder, t }: TerminalBodyProps): ReactNode {
   const { tab } = useTabInfo()
   const theme = useTheme(value => value)
+  // A picker still open on the Host must not be opened twice by repeated clicks.
+  const [choosingFolder, setChoosingFolder] = useState(false)
   const model = view(tab.id)
   const state = useTerminal(tab.id)
   useEffect(() => model.mount(), [model])
@@ -43,21 +51,32 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }: Ter
       {newTerminal}
     </div>
   </section>
-  const error = state.phase === 'disconnected' ? undefined : state.issue === undefined ? state.error ?? state.info?.error : t(state.issue)
+  const missingFolder = state.phase === 'failed' && state.issue === 'missingDirectory'
+  // A missing folder reopens through the folder choice alone; repeating creation cannot restore it.
+  const fail = (): string | undefined => state.issue === undefined ? undefined : t(ISSUE_COPY[state.issue])
+  const error = state.phase === 'disconnected' || missingFolder ? undefined
+    : state.issue === undefined ? state.error ?? state.info?.error : fail()
   let status: string | undefined
-  if (state.phase === 'idle' || state.phase === 'loading') status = t('loading')
+  if (missingFolder) status = t('missingFolder')
+  else if (state.phase === 'idle' || state.phase === 'loading') status = t('loading')
   else if (state.phase === 'creating' || state.phase === 'connecting' || state.phase === 'disconnected') status = t(state.phase)
   else if (state.info?.state === 'exited') status = t('exited', { code: String(state.info.exitCode ?? '—') })
   else if (state.info?.state === 'failed') status = t('unavailable')
   else if (state.phase === 'closed') status = t('closed')
   const ended = state.info?.state === 'exited' || state.phase === 'closed'
-  const retry = !ended && (state.phase === 'failed' || state.phase === 'disconnected')
+  const retry = !missingFolder && !ended && (state.phase === 'failed' || state.phase === 'disconnected')
   const readOnly = state.phase === 'connected' && state.info?.state === 'running' && !state.writable
   return (
     <section className={css.root} data-sidebar-terminal>
-      {(status !== undefined || retry || readOnly) && <div className={css.status} role="status">
+      {(status !== undefined || retry || missingFolder || readOnly) && <div className={css.status} role="status">
         {status}
         {readOnly && <>{t('readonly')} <Button variant="outline" size="sm" onClick={() => { model.connect() }}>{t('control')}</Button></>}
+        {missingFolder && <Button variant="outline" size="sm" disabled={choosingFolder}
+          onClick={() => {
+            setChoosingFolder(true)
+            void chooseFolder().finally(() => { setChoosingFolder(false) })
+          }}>{t('chooseFolder')}</Button>}
+        {missingFolder && newTerminal}
         {retry && (state.info === undefined
           ? <Button variant="outline" size="sm" onClick={() => { void model.refresh() }}>{t(state.phase === 'disconnected' ? 'reconnect' : 'retry')}</Button>
           : <Button variant="outline" size="sm" onClick={() => { model.connect() }}>{t('reconnect')}</Button>)}

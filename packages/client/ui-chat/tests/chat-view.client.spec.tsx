@@ -459,6 +459,7 @@ function makeHarness(
   const forkAt = vi.fn()
   const replaceTurn = vi.fn()
   const selectTurnVersion = vi.fn<(turn: number, version: number | undefined) => void>()
+  const chooseDirectory = vi.fn()
   const openCompaction = vi.fn<(seq: number, signal: AbortSignal) => Promise<string | null>>(async () => null)
   const compactionPreview = createSnapshotStore(true)
   const compaction = { openCompaction, useCompactionPreview: bindSnapshotSelector(compactionPreview) }
@@ -599,6 +600,7 @@ function makeHarness(
     forkAt,
     replaceTurn,
     selectTurnVersion,
+    chooseDirectory,
     // Absent-service default; mention tests override with a real resolver.
     fileMentions: () => undefined,
     t,
@@ -628,7 +630,8 @@ function makeHarness(
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
     setLatestTurn: (turn: number | null) => { latestTurnValue = turn },
-    chatScroll, forkAt, replaceTurn, selectTurnVersion, openCompaction, openModelSettings, toolOwners, fenceCalls, asideRenders,
+    chatScroll, forkAt, replaceTurn, selectTurnVersion, chooseDirectory, openCompaction, openModelSettings, toolOwners, fenceCalls,
+    asideRenders,
     setSettingsNavigation: (available: boolean) => { settingsNavigation.set(available) },
     setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
@@ -2756,6 +2759,27 @@ describe('ChatView', () => {
     act(() => { h.setSettingsNavigation(false) })
     expect(within(row).queryByRole('button', { name: '打开模型设置' })).toBeNull()
     expect(within(row).getByRole('button', { name: '详细信息' })).toBeTruthy()
+  })
+
+  it('offers a folder choice on a turn that could not start because the Session folder is missing', () => {
+    const h = makeHarness({
+      nodes: [user(1, 'try'), {
+        ...turnError(2, 'WORKING_DIRECTORY_UNAVAILABLE'),
+        message: 'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
+      }],
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    const row = view.getByRole('status')
+    fireEvent.click(within(row).getByRole('button', { name: '选择文件夹…' }))
+    expect(h.chooseDirectory).toHaveBeenCalledOnce()
+    // The row keeps the failure's own explanation instead of a generic retry.
+    expect(within(row).queryByRole('button', { name: '重试' })).toBeNull()
+  })
+
+  it('keeps other turn failures without a folder action', () => {
+    const h = makeHarness({ nodes: [user(1, 'try'), turnError(2, 'QUOTA')] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(within(view.getByRole('status')).queryByRole('button', { name: '选择文件夹…' })).toBeNull()
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {

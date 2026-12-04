@@ -3468,6 +3468,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the receiving Workspace and the Session\'s resulting working directory.',
       },
       {
+        signature: '@Remote(\'setDirectory\') setDirectory(request: SessionSetDirectoryRequest): Promise<SessionSetDirectoryValue>',
+        description: 'Set one idle Session\'s working directory to an existing folder; later turns and new terminals run there.',
+        parameters: [{ name: 'request', description: 'Session identity and the chosen existing directory.' }],
+        returns: 'the canonical directory the Host committed.',
+      },
+      {
         signature: '@Remote(\'fork\') async fork(request: SessionForkRequest): Promise<SessionForkValue>',
         description: 'Fork one cold-readable exact event prefix into a new Session. An omitted boundary selects the latest completed-turn prefix; an open cut receives synthetic fork closers.',
         parameters: [{ name: 'request', description: 'source Session, optional exact inclusive event boundary, and migration preflight choice.' }],
@@ -10447,6 +10453,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionSeqCursor',
     declaration: 'export type SessionSeqCursor = SessionSeq | -1;',
+  },
+  {
+    name: 'SessionSetDirectoryRequest',
+    declaration: 'export interface SessionSetDirectoryRequest {\n    readonly sessionId: SessionId;\n    readonly path: string;\n}',
+  },
+  {
+    name: 'SessionSetDirectoryValue',
+    declaration: 'export interface SessionSetDirectoryValue {\n    readonly cwd: string;\n}',
   },
   {
     name: 'SessionStartInput',

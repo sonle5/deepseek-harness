@@ -82,17 +82,19 @@ function mount(initial: TerminalViewState | undefined = idle, dictionary = en) {
     rename: vi.fn(async () => {}), connect: vi.fn(), write: vi.fn(), resize: vi.fn(), acknowledge: vi.fn(),
   }
   const openTab = vi.fn()
+  const chooseFolder = vi.fn(async () => {})
   const tab = () => ({ tab: { id: 'tab', title: 'Terminal', visible, actions: { openTab } } })
   // The test supplies the owner and model hooks consumed here; the remaining slot props are framework-owned.
   const props = {
     view: () => model,
+    chooseFolder,
     useTerminal: (_key: string, select?: (value: TerminalViewState | undefined) => unknown) => select === undefined ? state : select(state),
     useTheme: (select: (value: ThemeSnapshot) => unknown) => select(theme),
     useTabInfo: tab, t: makeTranslate(dictionary),
   } as unknown as TerminalBodyProps
   const view = render(<TerminalBody {...props} />)
   return {
-    view, props, model, detach, openTab,
+    view, props, model, detach, openTab, chooseFolder,
     changeTheme(next: Partial<ThemeSnapshot> = {}) {
       theme = { ...theme, ...next, revision: theme.revision + 1 }
       view.rerender(<TerminalBody {...props} />)
@@ -466,6 +468,27 @@ it.each([en, zh])('translates known terminal failures while retaining unknown Ho
   }
   h.update({ ...idle, phase: 'failed', error: 'Host permission denied' })
   expect(h.view.getByRole('alert').textContent).toContain('Host permission denied')
+})
+
+it('offers a folder choice instead of retry when the Session folder is missing', async () => {
+  const dictionary = makeTranslate(en)
+  const h = mount({ ...idle, phase: 'failed', issue: 'missingDirectory', error: 'working-directory: directory does not exist' }, en)
+  expect(h.view.getByRole('status').textContent).toBe([dictionary('missingFolder'), dictionary('chooseFolder'), dictionary('new')].join(''))
+  expect(h.view.queryByRole('alert')).toBeNull()
+  expect(h.view.queryByRole('button', { name: dictionary('retry') })).toBeNull()
+  const choose = () => h.view.getByRole('button', { name: dictionary('chooseFolder') }) as HTMLButtonElement
+  const pending = Promise.withResolvers<undefined>()
+  h.chooseFolder.mockReturnValueOnce(pending.promise)
+  fireEvent.click(choose())
+  expect(h.chooseFolder).toHaveBeenCalledOnce()
+  expect(choose().disabled).toBe(true)
+  pending.resolve(undefined)
+  await expect.poll(() => choose().disabled).toBe(false)
+  expect(h.model.refresh).not.toHaveBeenCalled()
+  expect(h.model.connect).not.toHaveBeenCalled()
+  // A new tab runs in the folder the recovered Session now uses.
+  fireEvent.click(h.view.getByRole('button', { name: dictionary('new') }))
+  expect(h.openTab).toHaveBeenCalledExactlyOnceWith('terminal', { replaceTab: true })
 })
 
 it.each([en, zh])('offers an explicit new terminal for missing instances without retrying the lost process', (dictionary) => {

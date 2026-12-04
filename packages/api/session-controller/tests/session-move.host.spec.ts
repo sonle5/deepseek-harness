@@ -173,6 +173,53 @@ describe('sessions.moveToWorkspace', () => {
   })
 })
 
+describe('sessions.setDirectory', () => {
+  it('sets the Session directory inside one maintenance task and reports the committed path', async () => {
+    const f = await fixture()
+    expect(await f.remote.setDirectory({ sessionId: SESSION, path: '/chosen' })).toEqual({ ok: true, value: { cwd: '/chosen' } })
+    expect(f.order).toEqual(['maintenance', `set:${SESSION}:/chosen`])
+  })
+
+  it('refuses a running Session, and one whose Agent is busy with maintenance, without writing', async () => {
+    const running = await fixture({ status: 'running' })
+    expect(await running.remote.setDirectory({ sessionId: SESSION, path: '/chosen' })).toMatchObject({
+      ok: false, error: { code: 'session/directory-unavailable', details: { sessionId: SESSION, reason: 'running' } },
+    })
+    expect(running.runMaintenance).not.toHaveBeenCalled()
+
+    const busy = await fixture({ busy: true })
+    expect(await busy.remote.setDirectory({ sessionId: SESSION, path: '/chosen' })).toMatchObject({
+      ok: false, error: { code: 'session/directory-unavailable', details: { reason: 'running' } },
+    })
+    expect(busy.set).not.toHaveBeenCalled()
+  })
+
+  it.each(['WORKING_DIRECTORY_NOT_FOUND', 'WORKING_DIRECTORY_INVALID'] as const)(
+    'maps %s to the missing-directory refusal',
+    async (code) => {
+      const f = await fixture({ set: () => Promise.reject(new WorkingDirectoryError('no such folder', code)) })
+      expect(await f.remote.setDirectory({ sessionId: SESSION, path: '/chosen' })).toMatchObject({
+        ok: false, error: { code: 'session/directory-unavailable', details: { reason: 'missing-directory' } },
+      })
+    },
+  )
+
+  it('reports other failures, and a missing working-directory service, as internal errors', async () => {
+    const unavailable = await fixture({
+      set: () => Promise.reject(new WorkingDirectoryError('disposed', 'WORKING_DIRECTORY_UNAVAILABLE')),
+    })
+    expect(await unavailable.remote.setDirectory({ sessionId: SESSION, path: '/chosen' })).toMatchObject({
+      ok: false, error: { code: 'gateway/internal', message: expect.stringContaining('disposed') as string },
+    })
+
+    const absent = await fixture({ workingDirectory: false })
+    expect(await absent.remote.setDirectory({ sessionId: SESSION, path: '/chosen' })).toMatchObject({
+      ok: false, error: { code: 'gateway/internal' },
+    })
+    expect(absent.order).toEqual([])
+  })
+})
+
 describe('sessions.moveToWorkspace over the real registry and working-directory service', () => {
   it('regroups the Session, logs the directory change, and persists the move', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-session-move-')))

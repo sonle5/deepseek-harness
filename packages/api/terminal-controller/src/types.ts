@@ -10,6 +10,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'terminal/control-unavailable': { readonly reason: 'read-only' | 'not-running' }
     /** Retained screens and pending allocations consume the Session's terminal quota. */
     'terminal/limit-reached': { readonly limit: number }
+    /** The Session's working directory does not exist, so a shell cannot start there. */
+    'terminal/missing-directory': { readonly sessionId: string }
   }
 }
 

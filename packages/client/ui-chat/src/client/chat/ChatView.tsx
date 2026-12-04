@@ -66,6 +66,7 @@ export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
   sessionId, openFile, openExternalLink, resolveFilePath, useContextMenu,
   loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, replaceTurn, selectTurnVersion,
+  chooseDirectory,
   usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
   const { getTriggerProps } = useContextMenu()
@@ -287,7 +288,7 @@ export function ChatView({
             >
               {renderSlot('conversation.chat.flow', {
                 entries, pendingInputs, lastInputTurn, deferCollapse, turnVersions: versions, selectedVersion, running, selectTurnVersion,
-                cwd, openFile: requestOpenFile, inspectCall, forkAt, replaceTurn, loadImage,
+                cwd, openFile: requestOpenFile, inspectCall, forkAt, replaceTurn, chooseDirectory, loadImage,
               }, { hookContext: flowContext })}
             </MarkdownDelegateProvider>
             <div ref={interactionSurfaceRef} className={css.textInteraction} data-text-interaction-surface=""

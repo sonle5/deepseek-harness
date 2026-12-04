@@ -10,6 +10,7 @@ import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandb
 import { SubprocessExecutableNotFoundError, type SubprocessRuntime, type SubprocessSpawnSpec, type SubprocessTerminalEnvironment, type SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { WorkingDirectoryError } from '@deepseek-ai/dsh-working-directory'
 import { TerminalController, type Config } from '../src/index.ts'
 import { inputChannel } from './input.ts'
 import type { RemoteInvocation, PeerId } from '@deepseek-ai/dsh-typert-protocol'
@@ -70,6 +71,19 @@ function fixture(overrides: Partial<Config> = {}) {
 }
 
 describe('TerminalController', () => {
+  it('refuses creation with a routable code when the Session directory is missing', async () => {
+    const { controller, agent, workingDirectory } = fixture()
+    workingDirectory.ensure.mockRejectedValueOnce(new WorkingDirectoryError(
+      'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
+      'WORKING_DIRECTORY_UNAVAILABLE',
+    ))
+    await expect(controller.create(agent, request, signal())).rejects.toMatchObject({
+      code: 'terminal/missing-directory',
+      details: { sessionId: 'session' },
+      message: expect.stringContaining('/gone') as string,
+    })
+  })
+
   it('resolves execution services from an Agent plugin context without consumer injections', async () => {
     const { ctx, controller } = fixture()
     let agent: Agent | undefined

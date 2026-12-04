@@ -11,9 +11,14 @@ export interface TerminalInjected {
   readonly keyedHooks: { readonly terminal: (key: string) => HostObservable<TerminalViewState> }
 }
 
+/** Session commands the terminal's missing-folder recovery uses; the plugin binds the Session. */
+export interface TerminalRecoveryCommands {
+  /** Pick a folder through the Host's own directory chooser, then set it as the Session's directory. */
+  readonly chooseFolder: () => Promise<void>
+}
 
 /** The terminal screen follows the resolved application theme through a framework hook. */
-export interface TerminalBodyInjected extends TerminalInjected {
+export interface TerminalBodyInjected extends TerminalInjected, TerminalRecoveryCommands {
   readonly hooks: { readonly theme: HostObservable<ThemeSnapshot> }
 }
 

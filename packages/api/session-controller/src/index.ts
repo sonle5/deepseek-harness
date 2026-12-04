@@ -58,6 +58,8 @@ import type {
   SessionPromptValue,
   SessionMoveToWorkspaceRequest,
   SessionMoveToWorkspaceValue,
+  SessionSetDirectoryRequest,
+  SessionSetDirectoryValue,
   SessionRenameRequest,
   SessionRenameValue,
   SessionSearchRequest,
@@ -423,6 +425,16 @@ export class SessionController extends TypertRemoteService {
   @Remote('moveToWorkspace')
   moveToWorkspace(request: SessionMoveToWorkspaceRequest): Promise<SessionMoveToWorkspaceValue> {
     return this.commands.moveToWorkspace(request)
+  }
+
+  /**
+   * Set one idle Session's working directory to an existing folder; later turns and new terminals run there.
+   * @param request - Session identity and the chosen existing directory.
+   * @returns the canonical directory the Host committed.
+   */
+  @Remote('setDirectory')
+  setDirectory(request: SessionSetDirectoryRequest): Promise<SessionSetDirectoryValue> {
+    return this.commands.setDirectory(request)
   }
 
   /**

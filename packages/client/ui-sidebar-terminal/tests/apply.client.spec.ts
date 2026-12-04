@@ -2,6 +2,8 @@
 /** Terminal views, copy, and tab retention follow the plugin lifetime. */
 import { createElement } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
+import { IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
@@ -19,6 +21,7 @@ import { LazyTerminalBody } from '../src/client/LazyTerminalBody.tsx'
 import { TerminalTitle } from '../src/client/TerminalTitle.tsx'
 import { AgentTerminalOpener, type AgentTerminalOpenerInjected } from '../src/client/AgentTerminalOpener.tsx'
 import type { TerminalBodyInjected } from '../src/client/face.ts'
+import { FolderFailureNotice, type FolderFailureNoticeInjected } from '../src/client/FolderFailureNotice.tsx'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
 
 vi.mock('@xterm/xterm', () => ({ Terminal: vi.fn() }))
@@ -39,11 +42,21 @@ async function mountPlugin() {
     id?: string
     locale: string
     component: unknown
-    inject: (id: SessionId) => unknown
+    inject: (...args: [SessionId]) => unknown
   }[] = []
+  // The shell declares the overlay hole the folder-refusal notice fills.
+  ctx.provide('slots', {
+    inject: (_name: string, register: () => () => void) => register(),
+    register: (options: Omit<typeof entries[number], 'component'>, component: unknown) => {
+      const entry = { ...options, component }
+      entries.push(entry)
+      return () => { entries.splice(entries.indexOf(entry), 1) }
+    },
+  } as never)
   const dictionaries = new Map<string, unknown>()
   let closeHandler: SidebarRightCloseHandler | undefined
-  const model = { state: {} }
+  // The fixture's terminal view reports the missing-folder failure, so its tab is the one replacement touches.
+  const model = { state: { getSnapshot: () => ({ phase: 'failed', issue: 'missingDirectory', writable: false }) } }
   const represented = new Set<WebTerminalId>()
   const bound = new Map<string, WebTerminalId>()
   const rosterListeners = new Map<SessionId, (terminals: readonly WebTerminalInfo[]) => void>()
@@ -77,10 +90,6 @@ async function mountPlugin() {
     tabDomain: { occurrence }, openTabIn, tabsIn, closeIn, openTabs, commandTarget, openTabFromTarget,
     registerCloseHandler: (kind: string, handler: SidebarRightCloseHandler) => { expect(kind).toBe('terminal'); closeHandler = handler; return () => { closeHandler = undefined } },
   } as never)
-  ctx.provide('slots', {
-    inject: (_name: string, register: () => () => void) => register(),
-    register: (options: Omit<typeof entries[number], 'component'>, component: unknown) => { const entry = { ...options, component }; entries.push(entry); return () => { entries.splice(entries.indexOf(entry), 1) } },
-  } as never)
   ctx.provide('shortcuts', { register: (command: ShortcutCommand) => {
     commands.push(command)
     return () => { commands.splice(commands.indexOf(command), 1) }
@@ -89,11 +98,25 @@ async function mountPlugin() {
     bind: () => (key: string) => key,
     register: (name: string, values: unknown) => { dictionaries.set(name, values); return () => { dictionaries.delete(name) } },
   } as never)
+  const uiWorkspace = {
+    pickDirectory: vi.fn(async (): Promise<string | null> => '/chosen'),
+    setSessionDirectory: vi.fn(async (): Promise<undefined | RemoteError> => undefined),
+    chooseSessionDirectory: vi.fn(async (): Promise<void> => {}),
+    useTerminalTabReplacement: vi.fn(),
+  }
+  ctx.provide('uiWorkspace', uiWorkspace as never)
+  const menus: { id: string; target: string; resolve: (target: { sessionId: SessionId; path: string }) => unknown }[] = []
+  const notify = vi.fn()
+  ctx.provide('contextMenus', {
+    register: (input: typeof menus[number]) => { menus.push(input); return () => { menus.splice(menus.indexOf(input), 1) } },
+    notify,
+  } as never)
   const theme = { preference: 'light' as const, fontSizes: { text: 14, code: 11, terminal: 13 }, fontFamilies: { text: '', code: '', terminal: '' }, reduceMotion: 'system' as const, active: { id: 'light', colorScheme: 'light' as const, tokens: {} }, themes: [], revision: 0 }
   ctx.provide('theme', { getTheme: () => theme } as never)
   const fiber = await ctx.plugin({ inject, apply })
   return {
     tabs, entries, dictionaries, terminals, model, occurrence, openTabIn, tabsIn, closeIn, sidebarTabs, openTabs, theme,
+    uiWorkspace, menus, notify,
     commandTarget, openTabFromTarget, commands, represented, rosterListeners, releaseRoster,
     setAdopted(next: boolean) { adopted = next },
     emitTheme() { ctx.emit('theme/change', theme) },
@@ -121,6 +144,8 @@ it('registers terminal views and the agent terminal opener without recovery or c
       ['sidebar.right.pane.tab', LazyTerminalBody, 'sidebarTerminal'],
       ['sidebar.right.pane.tab.title', TerminalTitle, 'sidebarTerminal'],
       ['conversation.session.header.actions', AgentTerminalOpener, 'sidebarTerminal'],
+      ['contextMenu.icon', IconFolderOpenOutlineRegular, 'sidebarTerminal'],
+      ['shell.overlay', FolderFailureNotice, 'sidebarTerminal'],
     ])
     const sessionId = 'session' as SessionId
     const launcher = h.entries[0]!.inject(sessionId) as TerminalGuideInjected
@@ -165,6 +190,59 @@ it('registers terminal views and the agent terminal opener without recovery or c
   expect(h.tabs.get('terminal')).toBeUndefined()
   expect(h.entries).toEqual([])
   expect(h.dictionaries.size).toBe(0)
+})
+
+it('offers the folder picker for a Session whose folder is gone and reports a refused choice', async () => {
+  const h = await mountPlugin()
+  try {
+    const sessionId = 'session' as SessionId
+    const face = h.entries.find(entry => entry.name === 'sidebar.right.pane.tab')!.inject(sessionId) as TerminalBodyInjected
+    expect(h.entries.find(entry => entry.name === 'shell.overlay')?.id).toBe('terminal-folder-failure')
+
+    await face.chooseFolder()
+    expect(h.uiWorkspace.chooseSessionDirectory).toHaveBeenCalledExactlyOnceWith(sessionId)
+    // The plugin hands the service only the tabs whose view waits on the missing folder.
+    const replacement = h.uiWorkspace.useTerminalTabReplacement.mock.calls[0]![0]!
+    h.sidebarTabs.push({ id: 'failed', kind: 'terminal', contentId: 'sidebar://terminal/failed' })
+    h.sidebarTabs.push({ id: 'healthy', kind: 'terminal', contentId: 'sidebar://terminal/healthy' })
+    expect(replacement.tabsIn(sessionId).map(tab => tab.id)).toEqual(['failed', 'healthy'])
+    // The probe reads the tab's own view: the fixture reports the missing folder, so the tab is replaced.
+    expect(replacement.failed(sessionId, 'failed')).toBe(true)
+    replacement.closeIn(sessionId, 'failed')
+    replacement.openIn(sessionId)
+
+    const notice = h.entries.find(entry => entry.name === 'shell.overlay')!.inject(sessionId) as FolderFailureNoticeInjected
+    expect(notice.hooks.failure.getSnapshot()).toBeNull()
+    h.uiWorkspace.chooseSessionDirectory.mockRejectedValueOnce(new Error('not a directory'))
+    await expect(face.chooseFolder()).resolves.toBeUndefined()
+    expect(notice.hooks.failure.getSnapshot()).toEqual({ seq: 1, text: 'not a directory' })
+    notice.dismiss()
+    expect(notice.hooks.failure.getSnapshot()).toBeNull()
+  } finally {
+    await h.dispose()
+  }
+})
+
+it('offers the folder change in the working-folder menu and reports a refused or unreachable chooser', async () => {
+  const h = await mountPlugin()
+  try {
+    const sessionId = 'session' as SessionId
+    const contribution = h.menus.find(menu => menu.id === 'terminal-folder.choose')!
+    expect(contribution.target).toBe('directory')
+    const actions = await contribution.resolve({ sessionId, path: '/workspace/gone' }) as { label: string; run(): Promise<void> }[]
+    expect(actions.map(action => action.label)).toEqual(['panel.chooseFolder'])
+    await actions[0]!.run()
+    expect(h.uiWorkspace.chooseSessionDirectory).toHaveBeenLastCalledWith(sessionId)
+    h.uiWorkspace.chooseSessionDirectory.mockRejectedValueOnce(new Error('in use'))
+    await actions[0]!.run()
+    // The menu discards a thrown reason, so the refusal itself reaches the toast.
+    expect(h.notify).toHaveBeenLastCalledWith('in use')
+    h.uiWorkspace.chooseSessionDirectory.mockRejectedValueOnce(new Error('no chooser'))
+    await actions[0]!.run()
+    expect(h.notify).toHaveBeenLastCalledWith('no chooser')
+  } finally {
+    await h.dispose()
+  }
 })
 
 it('opens a terminal for the command target and refuses without a selected Session', async () => {

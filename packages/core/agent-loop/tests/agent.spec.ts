@@ -13,6 +13,10 @@ import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
@@ -179,4 +183,29 @@ describe('Agent', () => {
       expect.stringContaining('agent event "agent/status" listener threw'),
     )
   })
+})
+
+describe('AgentRegistry.evict through the real loop', () => {
+  it('stops the agent, removes its Session, and releases the stored write ownership', async () => {
+    const ctx = await harness(new MockAdapter([textResponse('ok')]))
+    await ctx.plugin(JsonlSessionPersistence, { root: join(await mkdtemp(join(tmpdir(), 'dsh-evict-')), 'logs'), compression: 'none' })
+    const id = brandString<SessionId>('evict-live')
+    // The registry path every consumer uses, so the eviction can reach the handle.
+    const agent = (await ctx.agents.create({ sessionId: id, agentOptions: { provider: 'mock', model: 'mock' } })).agent
+    send(agent, 'hello')
+    await agent.whenIdle()
+    expect(ctx.agents.get(id)).toBe(agent)
+    expect(ctx.sessions.get(id)).toBe(agent.session)
+    expect(await ctx.sessionPersistence.stat(id)).toBeDefined()
+
+    await expect(ctx.agents.evict(id)).resolves.toBe(true)
+
+    // The loop stopped, both registries dropped the lifecycle, and the write handle closed.
+    expect(ctx.agents.get(id)).toBeUndefined()
+    expect(ctx.sessions.get(id)).toBeUndefined()
+    expect(agent.status).toBe('idle')
+    // Ownership is free: the caller that must remove the log can now claim the id.
+    const writer = await ctx.sessionPersistence.open(id, 'write')
+    await writer.close()
+  }, 60_000)
 })

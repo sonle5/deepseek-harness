@@ -229,6 +229,14 @@ interface AgentEntry {
   announced: boolean
   announcing: boolean
   detachRequested: boolean
+  /**
+   * The creating owner's full teardown, adopted from its {@link AgentHandle}
+   * while the agent stays live. Absent for `register`ed startups, whose owner
+   * tears them down directly.
+   */
+  dispose?: (() => Promise<void>) | undefined
+  /** The single eviction in flight or finished for this lifecycle. */
+  eviction?: Promise<void>
 }
 
 /** One tracked boundary plus its inherited nesting chain. */
@@ -427,7 +435,21 @@ export class AgentRegistry extends Service {
     const { target } = this.requireFactory()
     const receiver = getTraceable(ownerCtx, target)
     // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver
-    return Reflect.apply(target.createAgent, receiver, [ownerCtx, options])
+    const handle: AgentHandle = await Reflect.apply(target.createAgent, receiver, [ownerCtx, options])
+    return this.adopt(handle)
+  }
+
+  /**
+   * Record a created or resumed handle's teardown on its live entry so
+   * {@link evict} can run it later. A factory that publishes no entry of its
+   * own leaves the handle exactly as it returned it.
+   * @param handle - the handle the factory just returned.
+   * @returns the same handle, so create/resume stay a direct passthrough.
+   */
+  private adopt(handle: AgentHandle): AgentHandle {
+    const entry = this.store.get(handle.agent.id)
+    if (entry?.agent === handle.agent) entry.dispose = () => handle.dispose()
+    return handle
   }
 
   /**
@@ -442,7 +464,8 @@ export class AgentRegistry extends Service {
     const { target } = this.requireFactory()
     const receiver = getTraceable(ownerCtx, target)
     // oxlint-disable-next-line typescript/unbound-method -- Reflect.apply intentionally supplies the caller-traced receiver
-    return Reflect.apply(target.resume, receiver, [ownerCtx, options])
+    const handle: AgentHandle = await Reflect.apply(target.resume, receiver, [ownerCtx, options])
+    return this.adopt(handle)
   }
 
   /**
@@ -590,6 +613,32 @@ export class AgentRegistry extends Service {
    */
   get(id: SessionId): Agent | undefined {
     return this.store.get(id)?.agent
+  }
+
+  /**
+   * Evict one live agent through the teardown its creator was given: stop the
+   * loop, await its exit, unregister the agent, remove its Session from the
+   * store, and unwind its scope — the same completion {@link AgentHandle.dispose}
+   * reaches. The caller that wants a stored Session gone calls this before
+   * deleting its log, so no live loop keeps writing into removed storage.
+   *
+   * One lifecycle gets one eviction: concurrent calls join the same promise
+   * rather than running the disposer twice, because
+   * {@link AgentHandle.dispose} is not required to be idempotent. The
+   * captured disposer acts on that exact entry and never looks the id up
+   * again, so evicting an id cannot reach a later lifecycle of the same id.
+   * An agent adopted from no handle (one `register`ed by its own startup
+   * owner) reports `false` rather than inventing a teardown the registry does
+   * not own.
+   * @param id - the agent and Session id to evict.
+   * @returns whether a live agent with an owned teardown was evicted.
+   */
+  async evict(id: SessionId): Promise<boolean> {
+    const entry = this.store.get(id)
+    if (entry?.dispose === undefined) return false
+    entry.eviction ??= (async () => { await entry.dispose?.() })()
+    await entry.eviction
+    return true
   }
 
   /**

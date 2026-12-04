@@ -1,2 +1,3 @@
 - group "模型与推理等级":
-  - status: 暂无可用模型
+  - status: DeepSeek API 需要 API 密钥。
+  - button "在设置中打开模型"

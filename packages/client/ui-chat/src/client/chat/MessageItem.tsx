@@ -140,17 +140,41 @@ export interface TurnErrorRowInjected {
   hooks: { settingsNavigation: ObservableSnapshot<boolean> }
   /** Open the Models section of Settings. */
   openModelSettings: () => void
+  /**
+   * Offer the Session a folder through the Host's own chooser; a Turn that failed because its working
+   * directory does not exist recovers this way, never by resending. Absent where no chooser is reachable.
+   */
+  chooseDirectory?: (() => void) | undefined
+}
+
+const MISSING_DIRECTORY_CODE = 'WORKING_DIRECTORY_UNAVAILABLE'
+/** How the working-directory service and the Gateway render a folder that does not exist in a failure message. */
+const MISSING_DIRECTORY_DIAGNOSTIC = 'working-directory: directory does not exist'
+
+/**
+ * Whether a Turn failed because the Session's folder does not exist. The Agent loop records such a failure under
+ * `UNKNOWN`, so the recorded diagnostic is what identifies it; a routable code matches as well.
+ * @param code - recorded failure code, when the Turn recorded one.
+ * @param message - recorded failure diagnostic.
+ * @returns whether the Turn could not start because the folder is gone.
+ */
+function missingDirectoryFailure(code: string | undefined, message: string): boolean {
+  return code === MISSING_DIRECTORY_CODE || message.includes(MISSING_DIRECTORY_DIAGNOSTIC)
 }
 
 /** Persistent, turn-positioned feedback for a terminal failure. */
-function TurnErrorItem({ node, openModelSettings, t }: {
+function TurnErrorItem({ node, openModelSettings, chooseDirectory, t }: {
   node: TurnErrorNode
   /** Absent while Settings cannot be opened. */
   openModelSettings: (() => void) | undefined
+  /** Absent while the Session's directory cannot be changed from this Client. */
+  chooseDirectory: (() => void) | undefined
   t: ChatViewSlotProps['t']
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const missingCredential = node.code === 'MISSING_CREDENTIAL'
+  // Resending cannot restore a folder; the Turn resumes once the Session works in one that exists.
+  const missingDirectory = missingDirectoryFailure(node.code, node.message) && chooseDirectory !== undefined
   const detailsId = useId()
   return (
     <div className={css.turnErrorRow} role="status">
@@ -158,6 +182,13 @@ function TurnErrorItem({ node, openModelSettings, t }: {
       <div className={css.turnErrorCopy}>
         <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
+        {missingDirectory && (
+          <div className={css.turnErrorActions}>
+            <button type="button" className={css.turnErrorAction} onClick={chooseDirectory}>
+              {t('message.failure.chooseFolder')}
+            </button>
+          </div>
+        )}
         {missingCredential && (
           <div className={css.turnErrorActions}>
             {openModelSettings !== undefined && (
@@ -491,10 +522,11 @@ export const RetryNodeView = memo(function RetryNodeView({ node, t }: ChatNodeVi
 
 /** Terminal turn-error keyed Chat renderer. */
 export const TurnErrorNodeView = memo(function TurnErrorNodeView({
-  node, openModelSettings, useSettingsNavigation, t,
+  node, openModelSettings, chooseDirectory, useSettingsNavigation, t,
 }: ChatNodeViewProps<'turn-error'> & InjectFace<TurnErrorRowInjected>) {
   const navigable = useSettingsNavigation(value => value)
-  return <TurnErrorItem node={node.data} openModelSettings={navigable ? openModelSettings : undefined} t={t} />
+  return <TurnErrorItem node={node.data} openModelSettings={navigable ? openModelSettings : undefined}
+    chooseDirectory={missingDirectoryFailure(node.data.code, node.data.message) ? chooseDirectory : undefined} t={t} />
 })
 
 /** Max-tokens turn-end notice keyed Chat renderer. */

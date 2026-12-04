@@ -10,6 +10,7 @@ import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandb
 import { SubprocessExecutableNotFoundError, type SubprocessRuntime, type SubprocessSpawnSpec, type SubprocessTerminalEnvironment, type SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { WorkingDirectoryError } from '@deepseek-ai/dsh-working-directory'
 import { TerminalController, type Config } from '../src/index.ts'
 import { inputChannel } from './input.ts'
 import type { RemoteInvocation, PeerId } from '@deepseek-ai/dsh-typert-protocol'
@@ -70,6 +71,23 @@ function fixture(overrides: Partial<Config> = {}) {
 }
 
 describe('TerminalController', () => {
+  it.each(['WORKING_DIRECTORY_UNAVAILABLE', 'WORKING_DIRECTORY_NOT_FOUND'])(
+    'refuses creation with a routable code when the Session directory is missing (%s)',
+    async (code) => {
+      const { controller, agent, workingDirectory } = fixture()
+      // The shipped bundle may carry its own copy of this class, so the refusal is recognized by code, not identity.
+      workingDirectory.ensure.mockRejectedValueOnce(new WorkingDirectoryError(
+        'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
+        code as 'WORKING_DIRECTORY_UNAVAILABLE',
+      ))
+      await expect(controller.create(agent, request, signal())).rejects.toMatchObject({
+        code: 'terminal/missing-directory',
+        details: { sessionId: 'session' },
+        message: expect.stringContaining('/gone') as string,
+      })
+    },
+  )
+
   it('resolves execution services from an Agent plugin context without consumer injections', async () => {
     const { ctx, controller } = fixture()
     let agent: Agent | undefined
@@ -765,6 +783,27 @@ describe('Agent terminals', () => {
     return sandbox
   }
 
+  it('names a missing folder when an Agent terminal reads it too', async () => {
+    const { ctx, controller, agent, workingDirectory } = fixture()
+    withSandbox(ctx)
+    workingDirectory.ensure.mockRejectedValueOnce(new WorkingDirectoryError('working-directory: directory does not exist: "/gone"', 'WORKING_DIRECTORY_UNAVAILABLE'))
+    await expect(controller.openForAgent(agent, agentRequest, signal())).rejects.toMatchObject({
+      code: 'terminal/missing-directory', details: { sessionId: 'session' },
+    })
+  })
+
+  it('reads a failure that is not an object, and one that is not an error value, without losing it', async () => {
+    const { ctx, controller, agent, workingDirectory } = fixture()
+    withSandbox(ctx)
+    workingDirectory.ensure.mockRejectedValueOnce('folder is gone')
+    await expect(controller.openForAgent(agent, agentRequest, signal())).rejects.toBe('folder is gone')
+    // A class copy of the failure with the routable code keeps the plain text of a non-Error value.
+    workingDirectory.ensure.mockRejectedValueOnce({ code: 'WORKING_DIRECTORY_NOT_FOUND' })
+    await expect(controller.openForAgent(agent, agentRequest, signal())).rejects.toMatchObject({
+      code: 'terminal/missing-directory', message: '[object Object]',
+    })
+  })
+
   it('opens a confined agent terminal and publishes its origin, control and sandbox mode', async () => {
     const { ctx, controller, agent, subprocess } = fixture()
     const sandbox = withSandbox(ctx)
@@ -1033,4 +1072,20 @@ it.skipIf(process.platform === 'win32')('runs a command typed by the agent in a 
     await ctx.fiber.dispose()
     await rm(cwd, { recursive: true, force: true })
   }
+})
+
+describe('TerminalController missing-folder refusal', () => {
+  it('reads the failure by code, so a class copy from another module copy still routes', async () => {
+    const { controller, agent, workingDirectory } = fixture()
+    class CopiedError extends Error {
+      readonly code = 'WORKING_DIRECTORY_UNAVAILABLE'
+      override readonly name = 'WorkingDirectoryError'
+    }
+    workingDirectory.ensure.mockRejectedValueOnce(new CopiedError(
+      'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
+    ))
+    await expect(controller.create(agent, request, signal())).rejects.toMatchObject({
+      code: 'terminal/missing-directory', details: { sessionId: 'session' },
+    })
+  })
 })

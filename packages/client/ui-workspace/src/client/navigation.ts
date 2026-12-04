@@ -129,6 +129,25 @@ export interface UiWorkspace {
    */
   pickDirectory(): Promise<string | null>
   /**
+   * Set one Session's working directory, such as after its current directory disappeared.
+   * @param sessionId - idle Session whose later turns and terminals run in the directory.
+   * @param path - existing absolute directory chosen through the Host.
+   * @returns undefined once the Host committed the change, else the Host's refusal.
+   */
+  setSessionDirectory(sessionId: SessionId, path: string): Promise<RemoteFailure | undefined>
+  /**
+   * Let the Sidebar that renders Terminal tabs accept their replacement. A committed folder change replaces only
+   * tabs whose view waits on the missing folder, because those views cannot refresh in place.
+   * @param tabs - the Sidebar's tab operations, or undefined when it unloads.
+   */
+  useTerminalTabReplacement(tabs: ReplacedTerminalTabs | undefined): void
+  /**
+   * Offer the Host's directory chooser and set the Session's working directory to the choice.
+   * @param sessionId - Session whose later turns and terminals run in the chosen folder.
+   * @returns after the choice settled; a refused or unreachable chooser rejects with its message.
+   */
+  chooseSessionDirectory(sessionId: SessionId): Promise<void>
+  /**
    * List one Host directory level.
    * @param path - directory path; absent selects the Host home.
    * @param signal - cancellation for a superseded scan.
@@ -170,6 +189,31 @@ export interface UiWorkspace {
    * @throws when another registration holds `id`.
    */
   registerHistoryView(id: string, view: HistoryView): () => void
+}
+
+/** The parts of the right Sidebar a committed folder change uses to replace Terminal tabs. */
+export interface ReplacedTerminalTabs {
+  /**
+   * Open tabs of one Session.
+   * @param sessionId - Session whose tabs are read.
+   * @returns each open tab's identity and kind.
+   */
+  tabsIn(sessionId: SessionId): readonly { readonly id: string; readonly kind: string }[]
+  /**
+   * Whether the tab is a Terminal waiting on the missing folder rather than a running shell.
+   * @param sessionId - Session owning the tab.
+   * @param tabId - tab identity as `tabsIn` reported it.
+   * @returns whether the tab's view reports the missing folder.
+   */
+  failed(sessionId: SessionId, tabId: string): boolean
+  /**
+   * Close one tab of the Session.
+   * @param sessionId - Session owning the tab.
+   * @param tabId - tab identity as `tabsIn` reported it.
+   */
+  closeIn(sessionId: SessionId, tabId: string): void
+  /** Open a fresh Terminal tab in the Session. */
+  openIn(sessionId: SessionId): void
 }
 
 /** Back and Forward availability of a window's view history. */
@@ -231,6 +275,8 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   private replaying = false
   private readonly historyState = createSnapshotStore<NavigationHistoryState>({ canGoBack: false, canGoForward: false })
   readonly history: ObservableSnapshot<NavigationHistoryState> = this.historyState
+  /** Terminal tabs the folder change may replace; absent until the Sidebar that owns them is available. */
+  private replacedTabs: ReplacedTerminalTabs | undefined
 
   /**
    * @param ctx - Client root Context.
@@ -471,6 +517,29 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const result = await this.directoryPicker.pick()
     if (!result.ok) throw new Error(`directory picker failed: ${result.error.message}`)
     return result.value
+  }
+
+  async setSessionDirectory(sessionId: SessionId, path: string): Promise<RemoteFailure | undefined> {
+    const result = await this.ctx.remote.session.setDirectory({ sessionId, path })
+    return result.ok ? undefined : result.error
+  }
+
+  useTerminalTabReplacement(tabs: ReplacedTerminalTabs | undefined): void {
+    this.replacedTabs = tabs
+  }
+
+  async chooseSessionDirectory(sessionId: SessionId): Promise<void> {
+    const path = await this.pickDirectory()
+    if (path === null) return
+    const failure = await this.setSessionDirectory(sessionId, path)
+    if (failure !== undefined) throw new Error(failure.message)
+    // A running shell keeps its own directory, so only tabs that cannot retry creation are replaced.
+    if (this.replacedTabs === undefined) return
+    for (const tab of this.replacedTabs.tabsIn(sessionId)) {
+      if (!this.replacedTabs.failed(sessionId, tab.id)) continue
+      this.replacedTabs.closeIn(sessionId, tab.id)
+      this.replacedTabs.openIn(sessionId)
+    }
   }
 
   async listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing> {

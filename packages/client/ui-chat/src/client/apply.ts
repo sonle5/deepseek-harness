@@ -79,7 +79,7 @@ export const CHAT_NODE_INJECT: ChatNodeInjected = {
 
 /** Services required by the Chat target and its presentation registrations. */
 export const inject = [
-  'slots', 'sessions', 'uiWorkspace', 'uiSession', 'uiConversation', 'locale',
+  'slots', 'contextMenus', 'sessions', 'uiWorkspace', 'uiSession', 'uiConversation', 'locale',
   'configForms', 'connection', 'remote', 'remote.session', 'sidebarRight', 'fileDrag',
 ]
 
@@ -158,6 +158,15 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-chat: dictionaries')
   const t = ctx.locale.bind(NS)
   const chatStore = createChatStore()
+  // A Turn refused for a missing working directory recovers by choosing an existing folder, never by resending.
+  // A refused choice is reported, because the row itself keeps stating that the folder is missing.
+  const chooseDirectory = async (sessionId: SessionId): Promise<void> => {
+    try {
+      await ctx.uiWorkspace.chooseSessionDirectory(sessionId)
+    } catch (error) {
+      ctx.contextMenus.notify(error instanceof Error ? error.message : String(error))
+    }
+  }
   const chatScrollPositions = new Map<SessionId, ChatScrollPosition>()
   const chatSettings = ctx.configForms.get<ChatSettings>(CHAT_SETTINGS_NAMESPACE)
   const linkOpening = createSnapshotStore(chatSettings.getSnapshot().value?.linkOpening ?? DEFAULT_LINK_OPENING)
@@ -332,6 +341,7 @@ export function apply(ctx: Context): void {
           // The Session records a failure as its prompt error, which the composer shows.
           replaceTurn: (turn, action) => { void session.replaceTurn(turn, action) },
           selectTurnVersion: (_turn, version) => { ctx.uiConversation.chooseTurnVersion(sessionId, version) },
+          chooseDirectory: () => { void chooseDirectory(sessionId) },
         }
       },
     }, ChatView)

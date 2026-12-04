@@ -48,6 +48,8 @@ import type {
   SessionForkValue,
   SessionMoveToWorkspaceRequest,
   SessionMoveToWorkspaceValue,
+  SessionSetDirectoryRequest,
+  SessionSetDirectoryValue,
   SessionPromptRequest,
   SessionPromptValue,
   SessionRenameRequest,
@@ -223,6 +225,39 @@ export class SessionCommandController {
         'gateway/internal',
         `failed to rename session "${request.sessionId}": ${String(error)}`,
         {},
+      )
+    }
+  }
+
+  /**
+   * Set one idle Session's working directory to an existing folder; later turns and
+   * new terminals run there and the model receives the working-directory notice.
+   * @param request - Session identity and the chosen existing directory.
+   * @returns the canonical directory the Host committed.
+   */
+  async setDirectory(request: SessionSetDirectoryRequest): Promise<SessionSetDirectoryValue> {
+    const { sessionId, path } = request
+    const workingDirectory = this.ctx.get('workingDirectory')
+    if (workingDirectory === undefined) {
+      throw new RemoteError('gateway/internal', 'changing a session directory requires the working-directory service', {})
+    }
+    const agent = await this.resolveAgent(sessionId)
+    const refuse = (reason: 'running' | 'missing-directory', message: string, cause?: unknown): RemoteError =>
+      new RemoteError('session/directory-unavailable', message, { sessionId, reason }, cause === undefined ? undefined : { cause })
+    if (agent.status === 'running') throw refuse('running', `session "${sessionId}" is running`)
+    try {
+      return { cwd: await agent.runMaintenance(signal => workingDirectory.set(agent, path, signal)) }
+    } catch (error: unknown) {
+      // Turn-driving or another maintenance task owns the Agent.
+      if (!(error instanceof WorkingDirectoryError)) throw refuse('running', `session "${sessionId}" is busy: ${String(error)}`, error)
+      if (error.code === 'WORKING_DIRECTORY_NOT_FOUND' || error.code === 'WORKING_DIRECTORY_INVALID') {
+        throw refuse('missing-directory', error.message, error)
+      }
+      throw new RemoteError(
+        'gateway/internal',
+        `failed to change the directory of session "${sessionId}": ${String(error)}`,
+        {},
+        { cause: error },
       )
     }
   }

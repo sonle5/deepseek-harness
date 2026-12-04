@@ -51,6 +51,8 @@ import type {
   SessionListValue,
   SessionMoveToWorkspaceRequest,
   SessionMoveToWorkspaceValue,
+  SessionSetDirectoryRequest,
+  SessionSetDirectoryValue,
   SessionOpenWorkspacePathRequest,
   SessionOpenWorkspacePathValue,
   SessionWorkspacePathApplication,
@@ -84,6 +86,7 @@ export interface TestSessionRemote {
   modelCatalog(): Promise<RemoteResult<ModelCatalog>>
   rename(request: SessionRenameRequest): Promise<RemoteResult<SessionRenameValue>>
   moveToWorkspace(request: SessionMoveToWorkspaceRequest): Promise<RemoteResult<SessionMoveToWorkspaceValue>>
+  setDirectory(request: SessionSetDirectoryRequest): Promise<RemoteResult<SessionSetDirectoryValue>>
   fork(request: SessionForkRequest): Promise<RemoteResult<SessionForkValue>>
   prompt(request: SessionPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPromptValue>>
   attachment(request: SessionAttachmentRequest): Promise<RemoteResult<SessionAttachmentValue>>
@@ -392,6 +395,7 @@ export async function createSessionTestRemote(
     modelCatalog: () => remoteResult(() => direct.modelCatalog()),
     rename: request => remoteResult(() => direct.rename(request)),
     moveToWorkspace: request => remoteResult(() => direct.moveToWorkspace(request)),
+    setDirectory: request => remoteResult(() => direct.setDirectory(request)),
     fork: request => remoteResult(() => direct.fork(request)),
     prompt: (request, signal = new AbortController().signal) => remoteResult(
       () => direct.prompt(request, signal),

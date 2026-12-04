@@ -134,6 +134,34 @@ describe('Chat apply wiring', () => {
     }
   })
 
+  it('offers the Session a folder through the Host chooser and reports a refusal through the menu toast', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const chooseSessionDirectory = vi.fn<(sessionId: SessionId) => Promise<void>>(async () => {})
+    Object.assign(b.runtime.ctx.uiWorkspace, { chooseSessionDirectory })
+    await b.runtime.sessions.add({ id: SID })
+    using reference = b.runtime.sessions.retain(SID)
+    const view = b.runtime.slots.entries('conversation.view')[0]!
+    const face = (view.inject as ((sessionId: SessionId) => { chooseDirectory?: () => void }) | undefined)?.(SID)
+    expect(reference.binding.sessionId).toBe(SID)
+    expect(face?.chooseDirectory).toBeTypeOf('function')
+
+    face?.chooseDirectory?.()
+    await vi.waitFor(() => { expect(chooseSessionDirectory).toHaveBeenCalledWith(SID) })
+    const overlay = b.runtime.slots.entries('shell.overlay').find(entry => entry.options.id === 'context-menu')!
+    const menuNotice = (): { readonly text: string } | null => {
+      const instance = (overlay.store as { create(): { getSnapshot(): { notice: { text: string } | null } } }).create()
+      return instance.getSnapshot().notice
+    }
+    expect(menuNotice()).toBeNull()
+    chooseSessionDirectory.mockRejectedValueOnce(new Error('not a directory'))
+    face?.chooseDirectory?.()
+    await vi.waitFor(() => { expect(menuNotice()?.text).toBe('not a directory') })
+    chooseSessionDirectory.mockRejectedValueOnce('chooser unavailable')
+    face?.chooseDirectory?.()
+    await vi.waitFor(() => { expect(menuNotice()?.text).toBe('chooser unavailable') })
+  })
+
   it('opens Settings › Models from the turn-error row only while the settings shell provides navigation', async () => {
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())

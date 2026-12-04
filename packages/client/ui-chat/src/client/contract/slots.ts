@@ -250,6 +250,11 @@ export interface ChatNodeOwnerProps {
   replaceTurn: (turn: number, action: TurnReplacement) => void
   /** Session-authorized image loader supplied by the Chat view. */
   loadImage: MessageImageLoader
+  /**
+   * Offer the Session a folder through the Host's own chooser; a Turn that failed because its working
+   * directory does not exist recovers this way, never by resending. Absent where no chooser is reachable.
+   */
+  chooseDirectory?: (() => void) | undefined
   /** Turn-process state when this Node belongs to a projected Turn. */
   turnProcess?: TurnProcessOwnerProps | undefined
 }
@@ -374,6 +379,11 @@ export interface ChatViewInjected {
    * @param version - earlier version Turn to show, or undefined for the current version.
    */
   selectTurnVersion: (turn: number, version: number | undefined) => void
+  /**
+   * Offer the Session a folder through the Host's own chooser; a Turn that failed because its
+   * working directory does not exist recovers this way, never by resending.
+   */
+  chooseDirectory: () => void
 }
 
 /** Session-owned node sources shared with the view, plus the flow's connection state. */
@@ -386,7 +396,7 @@ export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
 
 /** Ordered rows and reconciled local echoes rendered inside one Chat viewport. */
 export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
-  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'replaceTurn' | 'loadImage'>,
+  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'replaceTurn' | 'chooseDirectory' | 'loadImage'>,
   Pick<ChatViewInjected, 'selectTurnVersion'> {
   readonly entries: readonly RenderEntry[]
   readonly pendingInputs: readonly (PendingSubmission | InboxState['next-step'][number])[]

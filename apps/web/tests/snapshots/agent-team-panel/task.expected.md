@@ -2,6 +2,7 @@
   - region "Environment":
     - heading "Environment" [level=2]
     - text: workspace {{cwd}}
+    - button "Working folder actions"
   - region "Subagents":
     - heading "Subagents" [level=2]
     - text: 1 external

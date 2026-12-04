@@ -1,6 +1,7 @@
 /** Register interactive terminal tabs and explicit process cleanup with the sidebar. */
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { WebTerminalId, WebTerminalInfo } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type { SidebarRightTabParamsMap, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -10,7 +11,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
-import { PluginArtworkTerminal } from '@deepseek-ai/dsh-client-ui-primitives'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import { IconFolderOpenOutlineRegular, PluginArtworkTerminal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { TerminalGuide, type TerminalGuideInjected } from './TerminalGuide.tsx'
 import { LazyTerminalBody } from './LazyTerminalBody.tsx'
 import { TerminalTitle } from './TerminalTitle.tsx'
@@ -19,9 +21,11 @@ import { AgentTerminalOpener, type AgentTerminalOpenerInjected } from './AgentTe
 // import { TerminalCleanup, type TerminalCleanupInjected } from './TerminalCleanup.tsx'
 import type { TerminalBodyInjected, TerminalInjected } from './face.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
+import { createFolderFailureStore } from './folder-failure-store.ts'
+import { FolderFailureNotice, type FolderFailureNoticeInjected } from './FolderFailureNotice.tsx'
 
-/** Services needed by the terminal's two sidebar seats. */
-export const inject = ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'webTerminals', 'theme', 'shortcuts']
+/** Services needed by the terminal's sidebar seats, its folder recovery, and the Session folder menu. */
+export const inject = ['slots', 'locale', 'contextMenus', 'sidebarRight', 'sidebarRightTabs', 'webTerminals', 'theme', 'shortcuts', 'uiWorkspace']
 
 /**
  * Register the terminal type, observable views and background process cleanup.
@@ -49,6 +53,8 @@ export function apply(ctx: Context): void {
     return ctx.webTerminals.view(sessionId, key, contentId, terminalId(sessionId, key),
       params !== undefined && 'shellPath' in params ? params.shellPath : undefined)
   }
+  // One store instance shared by the folder choice and the overlay that reports its refusal.
+  const folderFailure = createFolderFailureStore()
   const namespace = 'sidebarTerminal'
   const id = '@deepseek-ai/dsh-client-ui-sidebar-terminal'
   const t = ctx.locale.bind(namespace)
@@ -80,6 +86,25 @@ export function apply(ctx: Context): void {
     view: key => view(sessionId, key),
     keyedHooks: { terminal: key => view(sessionId, key).state },
   })
+  // The overlay reports a refused choice through this same channel; the workspace service replaces tabs left in
+  // the missing-folder failure once the change commits.
+  const chooseFolder = async (sessionId: SessionId): Promise<void> => {
+    try {
+      await ctx.uiWorkspace.chooseSessionDirectory(sessionId)
+    } catch (error) {
+      folderFailure.report(error instanceof Error ? error.message : String(error))
+    }
+  }
+  // Replacement touches only tabs whose view reports the missing folder, so running shells keep their directories.
+  ctx.effect(() => {
+    ctx.uiWorkspace.useTerminalTabReplacement({
+      tabsIn: sessionId => ctx.sidebarRight.tabsIn(sessionId),
+      failed: (sessionId, tabId) => view(sessionId, tabId).state.getSnapshot().issue === 'missingDirectory',
+      closeIn: (sessionId, tabId) => { ctx.sidebarRight.closeIn(sessionId, tabId as TabId) },
+      openIn: (sessionId) => { ctx.sidebarRight.openTabIn(sessionId, 'terminal') },
+    })
+    return () => { ctx.uiWorkspace.useTerminalTabReplacement(undefined) }
+  }, 'ui-sidebar-terminal.tab-replacement')
   const theme: TerminalBodyInjected['hooks']['theme'] = {
     getSnapshot: () => ctx.theme.getTheme(),
     subscribe: listener => ctx.on('theme/change', listener),
@@ -94,7 +119,9 @@ export function apply(ctx: Context): void {
   }, TerminalGuide)), 'ui-sidebar-terminal.guide')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
     { name: 'sidebar.right.pane.tab', key: id, locale: namespace,
-      inject: (sessionId): TerminalBodyInjected => ({ ...inject(sessionId), hooks: { theme } }),
+      inject: (sessionId): TerminalBodyInjected => ({
+        ...inject(sessionId), hooks: { theme }, chooseFolder: () => chooseFolder(sessionId),
+      }),
     }, LazyTerminalBody,
   )), 'ui-sidebar-terminal.body')
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
@@ -141,6 +168,28 @@ export function apply(ctx: Context): void {
       return watch
     },
   }, AgentTerminalOpener)), 'ui-sidebar-terminal.agent-terminals')
+  // The Session panel's project row opens the same directory menu as files; it gains the folder change there.
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'terminal-folder.choose', target: 'directory', order: 150,
+    resolve: ({ sessionId }) => [{
+      id: 'choose', label: t('panel.chooseFolder'), icon: { key: 'terminal.folder' },
+      failureLabel: t('panel.folderFailed'),
+      run: async () => {
+        try {
+          await ctx.uiWorkspace.chooseSessionDirectory(sessionId)
+        } catch (error) {
+          ctx.contextMenus.notify(error instanceof Error ? error.message : String(error))
+        }
+      },
+    }],
+  }), 'ui-sidebar-terminal.folder-menu')
+  ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
+    name: 'contextMenu.icon', key: 'terminal.folder', locale: namespace,
+  }, IconFolderOpenOutlineRegular)), 'ui-sidebar-terminal.folder-icon')
+  ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'terminal-folder-failure', locale: namespace,
+    inject: (): FolderFailureNoticeInjected => ({ hooks: { failure: folderFailure.source }, dismiss: () => { folderFailure.clear() } }),
+  }, FolderFailureNotice)), 'ui-sidebar-terminal.folder-failure')
   // ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
   //   name: 'conversation.session.header.actions', id, locale: namespace,
   //   inject: (sessionId): TerminalRecoveryInjected => ({

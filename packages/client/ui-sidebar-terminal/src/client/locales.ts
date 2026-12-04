@@ -10,6 +10,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 /** Simplified Chinese terminal copy. */
 export const zh = {
   'shortcut.noSession': '请先选择会话',
+  'missingFolder': '会话文件夹已不存在，请重新选择一个文件夹。', 'chooseFolder': '选择文件夹…', 'folderFailed': '无法使用该文件夹：{message}',
+  'panel.chooseFolder': '选择文件夹…',
+  'panel.folderFailed': '文件夹没有更改，请重试。',
   recoveryFailed: '恢复终端失败：{message}', retryRecovery: '重试恢复终端',
   shell: '选择 Shell', shellLoading: '正在读取 Shell…', shellEmpty: '没有可用的 Shell', description: '在会话工作区运行命令',
   title: '终端', new: '新建终端', loading: '正在读取终端环境…', creating: '正在启动…',
@@ -32,6 +35,9 @@ export const zh = {
 /** English terminal copy. */
 export const en = {
   'shortcut.noSession': 'Select a session first',
+  'missingFolder': 'The folder for this session no longer exists. Choose a folder to continue.', 'chooseFolder': 'Choose folder…', 'folderFailed': 'That folder could not be used: {message}',
+  'panel.chooseFolder': 'Choose folder…',
+  'panel.folderFailed': 'The folder was not changed. Try again.',
   recoveryFailed: 'Terminal recovery failed: {message}', retryRecovery: 'Retry terminal recovery',
   shell: 'Choose shell', shellLoading: 'Loading shells…', shellEmpty: 'No shells available', description: 'Run commands in the Session workspace',
   title: 'Terminal', new: 'New terminal', loading: 'Reading terminal environment…', creating: 'Starting…',
@@ -54,6 +60,11 @@ export const en = {
 /** Japanese copy, checked against the English keys. */
 export const ja = {
   'shortcut.noSession': '先にセッションを選択してください',
+  'missingFolder': 'セッションのフォルダーが存在しません。続行するにはフォルダーを選択してください。',
+  'chooseFolder': 'フォルダーを選択…',
+  'folderFailed': 'そのフォルダーは使用できません: {message}',
+  'panel.chooseFolder': 'フォルダーを選択…',
+  'panel.folderFailed': 'フォルダーは変更されませんでした。もう一度お試しください。',
   'recoveryFailed': 'ターミナルの復元に失敗しました: {message}',
   'retryRecovery': 'ターミナルの復元を再試行',
   'shell': 'シェルを選択',
@@ -91,6 +102,11 @@ export const ja = {
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
   'shortcut.noSession': 'Seleccione una sesión primero',
+  'missingFolder': 'La carpeta de esta sesión ya no existe. Elija una carpeta para continuar.',
+  'chooseFolder': 'Elegir carpeta…',
+  'folderFailed': 'No se pudo usar esa carpeta: {message}',
+  'panel.chooseFolder': 'Elegir carpeta…',
+  'panel.folderFailed': 'No se cambió la carpeta. Inténtalo de nuevo.',
   recoveryFailed: 'Falló la recuperación del terminal: {message}', retryRecovery: 'Reintentar la recuperación del terminal',
   shell: 'Elige concha', shellLoading: 'Cargando proyectiles…', shellEmpty: 'No hay conchas disponibles', description: 'Ejecutar comandos en el espacio de trabajo de sesión',
   title: 'terminales', new: 'Nueva terminal', loading: 'Entorno de terminal de lectura...', creating: 'Empezando…',
@@ -113,6 +129,11 @@ export const es = {
 /** French dictionary, checked against the English keys. */
 export const fr = {
   'shortcut.noSession': "Sélectionnez d'abord une session",
+  'missingFolder': "Le dossier de cette session n'existe plus. Choisissez un dossier pour continuer.",
+  'chooseFolder': 'Choisir un dossier…',
+  'folderFailed': "Ce dossier n'a pas pu être utilisé : {message}",
+  'panel.chooseFolder': 'Choisir un dossier…',
+  'panel.folderFailed': "Le dossier n'a pas été changé. Réessayez.",
   recoveryFailed: 'Échec de la récupération du terminal : {message}', retryRecovery: 'Réessayez la récupération du terminal',
   shell: 'Choisissez la coque', shellLoading: 'Chargement des obus…', shellEmpty: 'Aucune coquille disponible', description: 'Exécuter des commandes dans l’espace de travail de la session',
   title: 'Borne', new: 'Nouvelle borne', loading: 'Environnement du terminal de lecture…', creating: 'Commencer…',
@@ -135,6 +156,11 @@ export const fr = {
 /** German dictionary, checked against the English keys. */
 export const de = {
   'shortcut.noSession': 'Wählen Sie zunächst eine Sitzung aus',
+  'missingFolder': 'Der Ordner dieser Sitzung existiert nicht mehr. Wählen Sie einen Ordner, um fortzufahren.',
+  'chooseFolder': 'Ordner wählen…',
+  'folderFailed': 'Dieser Ordner konnte nicht verwendet werden: {message}',
+  'panel.chooseFolder': 'Ordner wählen…',
+  'panel.folderFailed': 'Der Ordner wurde nicht geändert. Versuchen Sie es erneut.',
   recoveryFailed: 'Terminalwiederherstellung fehlgeschlagen: {message}', retryRecovery: 'Versuchen Sie die Terminalwiederherstellung erneut',
   shell: 'Wählen Sie Shell', shellLoading: 'Granaten werden geladen…', shellEmpty: 'Keine Muscheln verfügbar', description: 'Führen Sie Befehle im Sitzungsarbeitsbereich aus',
   title: 'Terminal', new: 'Neues Terminal', loading: 'Terminalumgebung lesen…', creating: 'Beginnend mit …',
@@ -157,6 +183,11 @@ export const de = {
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   'shortcut.noSession': 'Сначала выберите сеанс',
+  'missingFolder': 'Папка этого сеанса больше не существует. Выберите папку, чтобы продолжить.',
+  'chooseFolder': 'Выбрать папку…',
+  'folderFailed': 'Не удалось использовать эту папку: {message}',
+  'panel.chooseFolder': 'Выбрать папку…',
+  'panel.folderFailed': 'Папка не изменена. Повторите попытку.',
   recoveryFailed: 'Восстановление терминала не удалось: {message}', retryRecovery: 'Повторить попытку восстановления терминала',
   shell: 'Выбрать оболочку', shellLoading: 'Загрузка снарядов…', shellEmpty: 'Нет доступных ракушек', description: 'Запуск команд в рабочей области сеанса',
   title: 'Терминал', new: 'Новый терминал', loading: 'Чтение среды терминала…', creating: 'Начало…',
@@ -179,6 +210,11 @@ export const ru = {
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
   'shortcut.noSession': 'Selecione uma sessão primeiro',
+  'missingFolder': 'A pasta desta sessão não existe mais. Escolha uma pasta para continuar.',
+  'chooseFolder': 'Escolher pasta…',
+  'folderFailed': 'Não foi possível usar essa pasta: {message}',
+  'panel.chooseFolder': 'Escolher pasta…',
+  'panel.folderFailed': 'A pasta não foi alterada. Tente novamente.',
   recoveryFailed: 'Falha na recuperação do terminal: {message}', retryRecovery: 'Tentar novamente a recuperação do terminal',
   shell: 'Escolha a concha', shellLoading: 'Carregando conchas…', shellEmpty: 'Não há conchas disponíveis', description: 'Execute comandos no espaço de trabalho Sessão',
   title: 'Terminais', new: 'Novo terminal', loading: 'Lendo o ambiente do terminal…', creating: 'Começando…',

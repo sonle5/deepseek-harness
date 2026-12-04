@@ -201,7 +201,8 @@ describe.each(['MacIntel', 'Win32', 'Linux x86_64'])('web context menus on %s', 
     const folder = page.locator('[data-files-entry="directory"]').filter({ hasText: 'folder' }).getByRole('button').first()
     await folder.click({ button: 'right' })
     await menu.getByRole('menuitem', { name: 'Copy folder path', exact: true }).waitFor()
-    expect(await menuLabels(menu)).toEqual(['Show in folder', 'Copy folder path'])
+    // The directory menu also offers the Session's folder change beside the two path actions.
+    expect(await menuLabels(menu)).toEqual(['Show in folder', 'Copy folder path', 'Choose folder…'])
     expect(await folder.getAttribute('aria-expanded')).toBe('false')
     await menu.getByRole('menuitem', { name: 'Copy folder path', exact: true }).click()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(join(scaffold.workspaceCwd, 'folder'))

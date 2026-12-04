@@ -599,20 +599,26 @@ describe.skipIf(MODE === 'record')('web e2e: Session panel layout', () => {
     expect(tripwire.pageErrors).toEqual([])
   })
 
-  it('lays the working folder row out by its marks, with no room or highlight for a menu that renders nothing', async () => {
+  it('lays the working folder row out by its marks, keeping the folder menu attached but hidden at rest', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-session-panel-row'))
     await openSession()
     await setGutter(DOCK_GUTTER + 100)
     await shows(page, 'docked')
     const row = page.locator('[data-session-panel] [data-session-panel-project]')
-    await row.waitFor()
+    await row.locator('[data-row-part="menu"] button').waitFor({ state: 'attached' })
     await page.mouse.move(5, 5)
-    // This composition registers no directory menu entries, so the shared More button renders nothing:
-    // the text runs to the row's 6px padding, and the row has nothing to highlight for.
-    const resting = { height: 28, iconCenter: 14, iconSize: [16, 16], clipped: 'ellipsis', afterText: 6, menu: null, highlighted: false }
-    expect(await rowLayout(page)).toEqual({ ...resting, hovered: false })
+    // The Terminal plugin contributes the folder change to every directory menu, so this composition
+    // always renders the More button: the 16px column and its 8px gap follow the text, the 24px target
+    // reaches past the column, and the button stays invisible until the row is hovered.
+    const resting = { height: 28, iconCenter: 14, iconSize: [16, 16], clipped: 'ellipsis', afterText: 30 }
+    expect(await rowLayout(page)).toEqual({
+      ...resting, menu: { center: 14, target: [24, 24], opacity: '0' }, hovered: false, highlighted: false,
+    })
     await row.hover()
-    expect(await rowLayout(page)).toEqual({ ...resting, hovered: true })
+    await expect.poll(async () => (await rowLayout(page)).menu?.opacity).toBe('1')
+    expect(await rowLayout(page)).toEqual({
+      ...resting, menu: { center: 14, target: [24, 24], opacity: '1' }, hovered: true, highlighted: true,
+    })
     expect(tripwire.pageErrors).toEqual([])
   })
 

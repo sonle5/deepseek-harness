@@ -206,6 +206,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
      * receiving Workspace's directory does not exist (`missing-directory`). Nothing was written.
      */
     'session/move-unavailable': { readonly sessionId: SessionId; readonly reason: 'running' | 'missing-directory' }
+    /**
+     * The Session cannot change directory: it has running work (`running`), or the path is not an existing
+     * directory (`missing-directory`). Nothing was written.
+     */
+    'session/directory-unavailable': { readonly sessionId: SessionId; readonly reason: 'running' | 'missing-directory' }
     'agent-preset/conflict': {
       readonly sessionId: SessionId
       readonly requestedPreset: string
@@ -325,6 +330,18 @@ export interface SessionMoveToWorkspaceRequest {
 /** The Workspace that now accounts the Session and the Session's resulting working directory. */
 export interface SessionMoveToWorkspaceValue {
   readonly workspaceId: WorkspaceId
+  readonly cwd: string
+}
+
+/** Set one Session's working directory to an existing folder, such as after its own folder disappeared. */
+export interface SessionSetDirectoryRequest {
+  readonly sessionId: SessionId
+  /** Existing directory the Session works in from the change on. */
+  readonly path: string
+}
+
+/** The Session's resulting working directory after the Host committed the change. */
+export interface SessionSetDirectoryValue {
   readonly cwd: string
 }
 

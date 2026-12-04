@@ -318,10 +318,16 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 }
 
 function HarnessChatNode({
-  standard, owner, hookContext, compaction, turnError, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
+  standard, owner, chooseDirectory, hookContext, compaction, turnError, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot,
+  renderUserChain,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
+  /**
+   * The folder action the Chat view forwarded through the flow to this seat; the standard props
+   * carry their own copy, so the node gets it only when the flow really passes it on.
+   */
+  readonly chooseDirectory: (() => void) | undefined
   readonly hookContext: ChatNodeHookContext
   readonly usePerformanceUsage: React.ComponentProps<typeof TurnTailNodeView>['usePerformanceUsage']
   readonly compaction: Pick<React.ComponentProps<typeof CompactionNodeView>, 'openCompaction' | 'useCompactionPreview'>
@@ -337,7 +343,7 @@ function HarnessChatNode({
     useGroupAction: CHAT_NODE_INJECT.hooks.groupAction(standard, hookContext),
   }), [standard, hookContext])
   const { renderSlot: _rootRenderSlot, __renders: _rootRenders, ...shared } = standard
-  const nodeProps = { ...shared, ...owner, ...hooks }
+  const nodeProps = { ...shared, ...owner, ...hooks, chooseDirectory }
   switch (owner.node.kind) {
     case 'user':
       return <UserMessageNodeView {...nodeProps} node={owner.node} renderSlotChain={renderUserChain} />
@@ -461,6 +467,7 @@ function makeHarness(
   const forkAt = vi.fn()
   const replaceTurn = vi.fn()
   const selectTurnVersion = vi.fn<(turn: number, version: number | undefined) => void>()
+  const chooseDirectory = vi.fn()
   const openCompaction = vi.fn<(seq: number, signal: AbortSignal) => Promise<string | null>>(async () => null)
   const compactionPreview = createSnapshotStore(true)
   const compaction = { openCompaction, useCompactionPreview: bindSnapshotSelector(compactionPreview) }
@@ -491,7 +498,7 @@ function makeHarness(
   const renderNodeSlot: NodeRenderer = (key, owner, opts) => {
     if (nodeSlotOverride !== undefined) return nodeSlotOverride(key, owner, opts)
     return <HarnessChatNode compaction={compaction} turnError={turnError} standard={props} owner={owner}
-      hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
+      chooseDirectory={flowChooseDirectory} hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
       renderUserChain={renderUserChain} />
   }
@@ -513,6 +520,7 @@ function makeHarness(
     return renderUserContent(owner as UserContentInput, renderImages, props.t)
   }
   const fenceCalls: { owner: MarkdownDelegateFenceInfo; entryKey: string | undefined }[] = []
+  let flowChooseDirectory: (() => void) | undefined
   const asideRenders = { count: 0 }
   const renderSlot = (
     key: string,
@@ -532,6 +540,8 @@ function makeHarness(
     if ('renderSlot' in owner || 'useStore' in owner || 'actions' in owner) {
       throw new Error('Flow owner data must not replace its rendering or store authority')
     }
+    // Only what the Chat view forwarded reaches the nodes, never the standard props' own copy.
+    flowChooseDirectory = owner.chooseDirectory
     return <HarnessChatFlow standard={props} owner={owner} hookContext={opts.hookContext} renderSlot={renderFlowSlot}
       connectionSource={connection} />
   }
@@ -601,6 +611,7 @@ function makeHarness(
     forkAt,
     replaceTurn,
     selectTurnVersion,
+    chooseDirectory,
     // Absent-service default; mention tests override with a real resolver.
     fileMentions: () => undefined,
     t,
@@ -630,7 +641,8 @@ function makeHarness(
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
     setLatestTurn: (turn: number | null) => { latestTurnValue = turn },
-    chatScroll, forkAt, replaceTurn, selectTurnVersion, openCompaction, openModelSettings, toolOwners, fenceCalls, asideRenders,
+    chatScroll, forkAt, replaceTurn, selectTurnVersion, chooseDirectory, openCompaction, openModelSettings, toolOwners, fenceCalls,
+    asideRenders,
     setSettingsNavigation: (available: boolean) => { settingsNavigation.set(available) },
     setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
@@ -2758,6 +2770,31 @@ describe('ChatView', () => {
     act(() => { h.setSettingsNavigation(false) })
     expect(within(row).queryByRole('button', { name: '打开模型设置' })).toBeNull()
     expect(within(row).getByRole('button', { name: '详细信息' })).toBeTruthy()
+  })
+
+  it.each(['UNKNOWN', 'WORKING_DIRECTORY_UNAVAILABLE'])(
+    'offers a folder choice on a turn that could not start because the Session folder is missing (%s)',
+    (code) => {
+      // The Agent loop records a missing folder under UNKNOWN, so the recorded diagnostic identifies it.
+      const h = makeHarness({
+        nodes: [user(1, 'try'), {
+          ...turnError(2, code),
+          message: 'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
+        }],
+      })
+      const view = render(<h.ChatView {...h.props} />)
+      const row = view.getByRole('status')
+      fireEvent.click(within(row).getByRole('button', { name: '选择文件夹…' }))
+      expect(h.chooseDirectory).toHaveBeenCalledOnce()
+      // The row keeps the failure's own explanation instead of a generic retry.
+      expect(within(row).queryByRole('button', { name: '重试' })).toBeNull()
+    },
+  )
+
+  it('keeps other turn failures without a folder action', () => {
+    const h = makeHarness({ nodes: [user(1, 'try'), turnError(2, 'QUOTA')] })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(within(view.getByRole('status')).queryByRole('button', { name: '选择文件夹…' })).toBeNull()
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {

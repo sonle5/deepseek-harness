@@ -4878,6 +4878,9 @@ importers:
       '@deepseek-ai/dsh-client-config':
         specifier: workspace:*
         version: link:../config
+      '@deepseek-ai/dsh-client-connection':
+        specifier: workspace:*
+        version: link:../connection
       '@deepseek-ai/dsh-client-file-upload':
         specifier: workspace:*
         version: link:../file-upload

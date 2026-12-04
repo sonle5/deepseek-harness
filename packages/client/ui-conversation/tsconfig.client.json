@@ -85,6 +85,9 @@
       "path": "../../todo/tool-todo"
     },
     {
+      "path": "../connection/tsconfig.client.json"
+    },
+    {
       "path": "../locale/tsconfig.client.json"
     },
     {

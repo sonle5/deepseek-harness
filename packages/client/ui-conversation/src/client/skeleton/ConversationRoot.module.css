@@ -4,9 +4,10 @@
   flex-direction: column;
   height: 100%;
   min-width: 0;
-  /* The conversation is the elevated surface over the page-colour columns: it
-     carries cards, and both separators that meet the hairlines drawn by the
-     sidebar and right columns are the elevation stroke. */
+  /* The conversation column is the content plane: one step above the sidebar's
+     page fill, shared with the right column, so the sidebar boundary reads as a
+     fill step and the boundary inside the plane stays a hairline. Cards and the
+     composer lift off this plane. */
   background: var(--dsw-alias-bg-layer-1);
   --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
   /* The header's layout modes key off the width of the column this root fills,

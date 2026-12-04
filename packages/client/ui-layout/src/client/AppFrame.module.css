@@ -5,9 +5,11 @@
   height: 100%;
   box-sizing: border-box;
   overflow: hidden;
-  /* One page colour under every column: the sidebar and right column take the
-     fill unmodified, the conversation column lifts off it
-     (ConversationRoot .root), and 0.5px hairlines draw the column boundaries. */
+  /* The page colour sits under every column: the sidebar takes the page fill
+     unmodified, and the centre and right columns share the one content plane
+     lifted above it, with 0.5px hairlines drawing the column boundaries. The
+     plane is painted on the columns themselves, not here, so it holds on every
+     platform rather than only where the conversation owns its own fill. */
   background: var(--dsw-alias-bg-base);
 }
 
@@ -35,7 +37,6 @@
 }
 
 :global([data-windows-titlebar]) .centerCol {
-  background: var(--dsw-alias-bg-base);
   border-radius: var(--dsh-windows-content-radius) 0 0 0;
   corner-shape: round;
 }
@@ -75,6 +76,12 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* The centre is the content plane on every platform: the frame paints the
+     page colour, and this column and the right column paint the one tone above
+     it. On the web shell and Windows the frame's ground would otherwise show
+     through the centre, so it would read as a fill step against a right column
+     that is already on the plane. */
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .mainPanel {
@@ -126,17 +133,18 @@
 }
 
 :global([data-platform='darwin']) .centerCol {
-  background: var(--dsw-alias-bg-layer-1);
   border-left: 0.5px solid var(--dsw-alias-border-l1);
 }
 
-/* The right track paints the page colour on the transparent frame: while the
-   track and the occupant's translateX slide ride the same curve, the grid
-   eases in layout and the transform on the compositor, so frames where they
-   diverge would otherwise show vibrancy glass between the centre's right edge
-   and the incoming panel. The occupant's panel covers this at rest. */
+/* The right track shares the content plane with the centre, so the two read as
+   one surface split by a hairline and the sidebar stays the page-colour step
+   outside them. While the track and the occupant's translateX slide ride the
+   same curve, the grid eases in layout and the transform on the compositor, so
+   frames where they diverge would otherwise show vibrancy glass between the
+   centre's right edge and the incoming panel. The occupant's panel covers this
+   at rest. */
 :global([data-platform='darwin']) .rightbarCol {
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 /* The darwin closed sidebar has no rail: the centre reaches the window edge,

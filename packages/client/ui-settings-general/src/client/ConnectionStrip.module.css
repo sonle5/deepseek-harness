@@ -1,0 +1,9 @@
+/* Bottom-centred over the frame; the strip takes no layout space and only
+   its control accepts the pointer (the overlay layer stays click-through). */
+.strip {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: flex;
+  transform: translateX(-50%);
+}

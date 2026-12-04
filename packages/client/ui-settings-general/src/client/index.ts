@@ -36,6 +36,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import { createSettingsShellStore } from './shell-store.ts'
 import { SettingsRoot } from './SettingsRoot.tsx'
 import { DesktopUpdateBadge } from './DesktopUpdateIndicator.tsx'
+import { ConnectionStrip } from './ConnectionStrip.tsx'
 import type { DesktopBuild, DesktopUpdateBridge } from '../types.ts'
 import { DesktopChannelSource } from './desktop-channel-source.ts'
 import { DesktopChannelRow, DesktopChannelToast } from './DesktopChannelRow.tsx'
@@ -142,6 +143,15 @@ export function apply(ctx: ClientContext): void {
     name: 'sidebar.toggle.badge', locale: NS,
     inject: () => ({ hooks: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } }),
   }, DesktopUpdateBadge))
+
+
+
+  // The frame overlay is list-kind, so an app-wide strip co-exists with any
+  // composition that stacks transient chrome there.
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'connection-strip', locale: NS,
+    inject: () => ({ hooks: { connectionState: connection.state }, reconnect: () => { connection.reconnect() } }),
+  }, ConnectionStrip))
 
   // Copy freshness is framework-owned: components read the standard `t`
   // seat, and the nav label is a thunk the owner resolves per render — no

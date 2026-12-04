@@ -12,8 +12,8 @@ const t = makeTranslate(zh, commonZh)
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(5_000) })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-function statusHarness(startTime?: number) {
-  const view = render(<RunningStatus startTime={startTime} paused={false} t={t} />)
+function statusHarness(startTime?: number, paused = false) {
+  const view = render(<RunningStatus startTime={startTime} paused={paused} t={t} />)
   return {
     ...view,
     content: () => view.container.querySelector('[data-chat-running] > :last-child'),
@@ -68,15 +68,19 @@ describe('RunningStatus', () => {
     expect(view.content()?.textContent).not.toContain('-')
   })
 
-  it('freezes the duration while paused and resumes from the Turn start', () => {
+  it('freezes the duration while paused, names the pause, and resumes from the Turn start', () => {
     const view = statusHarness(1_000)
     expect(view.content()?.textContent).toBe('深度求索中，用时 4秒 ···')
     view.set(1_000, true)
     expect(vi.getTimerCount()).toBe(0)
+    expect(view.content()?.textContent).toBe('连接中断，恢复后继续。')
+    // The live region announces the reason the clock stopped, not the run label.
+    expect(view.getByRole('status').textContent).toBe('连接中断，恢复后继续。')
     act(() => { vi.advanceTimersByTime(5_000) })
-    expect(view.content()?.textContent).toBe('深度求索中，用时 4秒 ···')
+    expect(view.content()?.textContent).toBe('连接中断，恢复后继续。')
     view.set(1_000)
     expect(view.content()?.textContent).toBe('深度求索中，用时 9秒 ···')
+    expect(view.getByRole('status').textContent).toBe('深度求索中')
     expect(vi.getTimerCount()).toBe(1)
   })
 })

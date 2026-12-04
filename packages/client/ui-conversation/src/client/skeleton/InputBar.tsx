@@ -28,7 +28,9 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // wire types: apiproxy's sessions contract declares it, and client-runtime's
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import { isSendOffline } from '../contract/slots.ts'
 import type { ComposerBarProps, inputBarChildren } from '../contract/slots.ts'
+import { namesTransportFailure } from '../transport-failure.ts'
 import { DraftEditor } from '../input/editor/DraftEditor.tsx'
 import {
   focusDraftEditor, installDraftFilePicker, installDraftKeyboardDismissal, installDraftKeymap, installDraftWheel,
@@ -49,7 +51,7 @@ export const InputBar = memo(function InputBar({
   retryFileUpload, registerFileIntake,
   toggleCommandMenu, stop, retry, t,
   renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
-  useAccess,
+  useAccess, useConnectionState,
   useProjection, sessionId, variant, occurrence, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
   placeholder, accessory,
@@ -70,6 +72,7 @@ export const InputBar = memo(function InputBar({
   const [activity, setActivity] = useState(false)
   useEffect(() => { setActivity(false) }, [sessionId])
   const promptError = useSession(s => s.promptError) ?? null
+  const offline = isSendOffline(useConnectionState(state => state))
   const running = useSession(s => s.running) ?? false
   const retryableFailure = useProjection('conversationContinuation') ?? undefined
   const pendingHumanInput = useProjection('inbox', inbox =>
@@ -132,8 +135,11 @@ export const InputBar = memo(function InputBar({
   // an unresolved promptError deliberately re-announces it once — the failure
   // is still pending, and a transient banner is its only surface. Attachment
   // rejections show product copy keyed by the wire reason — whichever domain
-  // refused them. Writer contention has localized recovery guidance; other
-  // failures retain the diagnostic message and code.
+  // refused them. Writer contention has localized recovery guidance. A
+  // `gateway/internal` refusal names the outage instead of the carrier
+  // diagnostic when the composer cannot reach the Host or when the refusal
+  // itself reports a transport failure (the state may not have flipped yet);
+  // other failures retain the diagnostic message and code.
   useEffect(() => {
     if (promptError === null) return
     const { error } = promptError
@@ -141,10 +147,14 @@ export const InputBar = memo(function InputBar({
       showToast(t('error.sessionInUse'))
       return
     }
-    showToast(error.code === 'session/attachment-invalid' || error.code === 'subagent/attachment-invalid'
-      ? attachmentErrorText(t, error.details.reason, imageLimits)
+    if (error.code === 'session/attachment-invalid' || error.code === 'subagent/attachment-invalid') {
+      showToast(attachmentErrorText(t, error.details.reason, imageLimits))
+      return
+    }
+    showToast(error.code === 'gateway/internal' && (offline || namesTransportFailure(error.message))
+      ? t('error.connectionLost')
       : `${error.message} (${error.code})`)
-  }, [promptError, showToast, t, imageLimits])
+  }, [promptError, showToast, t, imageLimits, offline])
   useEffect(() => {
     if (notice?.level === 'error') showToast(notice.text)
   }, [notice, showToast])
@@ -393,9 +403,11 @@ export const InputBar = memo(function InputBar({
   const primaryRetries = !running && subagent === null && empty && retryableFailure !== undefined
     && !pendingHumanInput && historyOpen && !submissionPending && !disabled && input.queue.length === 0
     && input.phase === 'plain' && retry !== undefined
-  // Disabled native buttons may omit mouseleave; their tooltip must close from state.
+  // Disabled native buttons may omit mouseleave; their tooltip must close from
+  // state. Both outage states block Send (the offline predicate reads for either):
+  // the outage strip names recovery, and the draft and Stop stay available.
   const primaryDisabled = primaryStops ? stopAction === undefined
-    : (!primaryRetries && empty) || disabled || machineBusy || uploadsPending
+    : (!primaryRetries && empty) || disabled || machineBusy || uploadsPending || offline
   const interruptible = running && (continuable || (sending && subagent === null))
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')

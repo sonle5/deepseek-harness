@@ -21,6 +21,7 @@ import { CloseLabel, HeaderContent, TriggerContent } from '../src/client/chrome.
 import type { DesktopChannelRowInjected, DesktopChannelToastInjected } from '../src/client/DesktopChannelRow.tsx'
 import type { DesktopChannelBridge } from '../src/types.ts'
 import { GeneralSection } from '../src/client/GeneralSection.tsx'
+import { ConnectionStrip } from '../src/client/ConnectionStrip.tsx'
 import { SettingsDocumentAction } from '../src/client/SettingsDocumentAction.tsx'
 import type { SettingsDocumentActionInjected } from '../src/client/SettingsDocumentAction.tsx'
 
@@ -98,6 +99,20 @@ function setPageUrl(url: string): void {
 }
 
 describe('ui-settings-general apply', () => {
+  it('seats the frame outage strip on the overlay layer, bound to the connection lifecycle', async ({ mock, start }) => {
+    const { c } = await client(mock, start)
+    const entry = c.ctx.slots.entries('shell.overlay').find(row => row.component === ConnectionStrip)!
+    expect(entry).toBeDefined()
+    expect(entry.locale).toBe(NS)
+    // The overlay is list-kind, so the strip never displaces other chrome there.
+    expect(c.ctx.slots.spec('shell.overlay')).toEqual({ kind: 'list', scope: 'root' })
+    const injected = (entry.inject as () => { readonly reconnect: () => void; readonly hooks: { readonly connectionState: unknown } })()
+    const reconnect = vi.spyOn(c.connection, 'reconnect')
+    expect(injected.hooks.connectionState).toBe(c.connection.state)
+    injected.reconnect()
+    expect(reconnect).toHaveBeenCalledOnce()
+  }, COLD_BOOT_TIMEOUT_MS)
+
   it('declares the services it uses', () => {
     expect(inject).toEqual(['slots', 'locale', 'connection', 'remote', 'remote.settings', 'configForms', 'shortcuts', 'modules', 'remoteAccess'])
   })

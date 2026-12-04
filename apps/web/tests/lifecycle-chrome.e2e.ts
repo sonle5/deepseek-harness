@@ -528,18 +528,20 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       rejectConnections = true
       await recoveryPage.context().setOffline(true)
       await expect.poll(() => recoveryPage.evaluate(() => navigator.onLine)).toBe(false)
-      const offline = recoveryPage.getByRole('button', {
-        name: 'Disconnected, reconnect now', exact: true,
-      })
+      // The frame's outage strip carries the same control, so this names the
+      // launcher pill beside Settings that the scenario is about.
+      const offline = recoveryPage.locator(
+        '[class*="triggerRow"] button[aria-label="Disconnected, reconnect now"]',
+      )
       await offline.waitFor({ timeout: 2_000 })
       await recoveryPage.clock.fastForward(60_000)
       expect(sockets).toHaveLength(1)
 
       await recoveryPage.context().setOffline(false)
       await expect.poll(() => recoveryPage.evaluate(() => navigator.onLine)).toBe(true)
-      const connecting = recoveryPage.getByRole('button', {
-        name: 'Reconnecting, reconnect now', exact: true,
-      })
+      const connecting = recoveryPage.locator(
+        '[class*="triggerRow"] button[aria-label="Reconnecting, reconnect now"]',
+      )
       await connecting.waitFor({ timeout: 10_000 })
       expect(await connecting.innerText()).toMatch(/^Reconnecting\.{1,3}$/)
       const connectingGeometry = await connectionIndicatorGeometry(connecting)
@@ -589,7 +591,11 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       rejectConnections = false
       await recoveryPage.clock.fastForward(10_000)
       await expect.poll(() => sockets.length).toBe(10)
-      const automaticRecovery = recoveryPage.getByRole('status')
+      // The frame's outage strip shows the same recovered confirmation, so this
+      // asserts the launcher pill the scenario is about.
+      const automaticRecovery = recoveryPage.locator(
+        '[class*="triggerRow"] [role="status"][aria-label="Connected"]',
+      )
       await automaticRecovery.waitFor({ timeout: 10_000 })
       expect(await automaticRecovery.innerText()).toBe('Connected')
       await recoveryPage.clock.fastForward(2_000)
@@ -610,7 +616,9 @@ describe('web e2e: lifecycle & chrome (workspace flow / reload / dark mode)', ()
       await recoveryPage.mouse.up()
 
       await expect.poll(() => sockets.length).toBe(12)
-      const recovered = recoveryPage.getByRole('status')
+      const recovered = recoveryPage.locator(
+        '[class*="triggerRow"] [role="status"][aria-label="Connected"]',
+      )
       await recovered.waitFor({ timeout: 10_000 })
       expect(await recovered.innerText()).toBe('Connected')
       // The pill sizes to its current label; chrome height and icon box stay fixed.

@@ -14,6 +14,7 @@ import type { WebTerminalId, WebTerminalInfo } from '@deepseek-ai/dsh-api-termin
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import type { SidebarRightCloseHandler } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { SidebarRightOpenTab } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { UiWorkspace } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as hostApply } from '../src/index.ts'
 import { TerminalGuide, type TerminalGuideInjected } from '../src/client/TerminalGuide.tsx'
@@ -31,6 +32,9 @@ const renderedTerminal = vi.hoisted(() => vi.fn(() => null))
 vi.mock('../src/client/terminal.tsx', () => ({ TerminalBody: renderedTerminal }))
 
 afterEach(() => { cleanup(); renderedTerminal.mockClear() })
+
+/** The UiWorkspace operations this spec drives. */
+type DisplayedTabs = Pick<UiWorkspace, 'useTerminalTabReplacement'>
 
 async function mountPlugin() {
   const ctx = new Context()
@@ -102,7 +106,7 @@ async function mountPlugin() {
     pickDirectory: vi.fn(async (): Promise<string | null> => '/chosen'),
     setSessionDirectory: vi.fn(async (): Promise<undefined | RemoteError> => undefined),
     chooseSessionDirectory: vi.fn(async (): Promise<void> => {}),
-    useTerminalTabReplacement: vi.fn(),
+    useTerminalTabReplacement: vi.fn<DisplayedTabs['useTerminalTabReplacement']>(),
   }
   ctx.provide('uiWorkspace', uiWorkspace as never)
   const menus: { id: string; target: string; resolve: (target: { sessionId: SessionId; path: string }) => unknown }[] = []
@@ -202,7 +206,8 @@ it('offers the folder picker for a Session whose folder is gone and reports a re
     await face.chooseFolder()
     expect(h.uiWorkspace.chooseSessionDirectory).toHaveBeenCalledExactlyOnceWith(sessionId)
     // The plugin hands the service only the tabs whose view waits on the missing folder.
-    const replacement = h.uiWorkspace.useTerminalTabReplacement.mock.calls[0]![0]!
+    const replacement = h.uiWorkspace.useTerminalTabReplacement.mock.calls[0]?.[0]
+    if (replacement === undefined) throw new Error('The plugin did not offer its tab replacement')
     h.sidebarTabs.push({ id: 'failed', kind: 'terminal', contentId: 'sidebar://terminal/failed' })
     h.sidebarTabs.push({ id: 'healthy', kind: 'terminal', contentId: 'sidebar://terminal/healthy' })
     expect(replacement.tabsIn(sessionId).map((tab: { readonly id: string }) => tab.id)).toEqual(['failed', 'healthy'])

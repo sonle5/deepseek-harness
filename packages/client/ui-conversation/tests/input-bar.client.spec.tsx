@@ -1382,7 +1382,7 @@ describe('running and lock semantics', () => {
     expect(enterWith({ status: 'error', message: 'too wide', reason: 'IMAGE_DIMENSION_TOO_LARGE' })).toContain(refusal)
     // The attachments slot receives the same localized explanation for its thumbnail.
     const owner = attachmentOwner(bench({ attachments: [image], imageLimits: limits }).slotCalls)
-    expect(owner.uploadFailureText('IMAGE_DIMENSION_TOO_LARGE')).toBe(refusal)
+    expect(owner.uploadFailureText('IMAGE_DIMENSION_TOO_LARGE', 'image')).toBe(refusal)
   })
 
   it('idle Send keeps the plain label regardless of the busy-state preference', () => {

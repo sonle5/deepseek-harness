@@ -1,4 +1,6 @@
-import { fileExtension, FileTypeIcon, fileSizeText, IconCloseFillRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  fileExtension, FileTypeIcon, fileSizeText, IconCloseFillRegular, IconWarningOutlineRegular, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './FileCard.module.css'
 
 /** Localized strings consumed by one pending-file card. */
@@ -9,7 +11,10 @@ export interface FileCardLabels {
   readonly remove: string
   /** Status line while the upload is in flight. */
   readonly uploading: string
-  /** Status line and retry affordance after a failed upload. */
+  /**
+   * Failure line and retry affordance after a failed upload; a card carrying
+   * a `refusal` shows that text instead and renders no retry.
+   */
   readonly failed: string
   /** Retry-button label. */
   readonly retry: string
@@ -18,15 +23,20 @@ export interface FileCardLabels {
 /** Upload display state resolved by the owner. */
 export type FileCardState = 'uploading' | 'ready' | 'error'
 
-/** One pending file card: type glyph, name, size or upload status, remove, retry. */
+/**
+ * One pending file card: type glyph, name, size or upload status, remove, retry.
+ * An error carries an optional `refusal` explaining a Host refusal; it replaces
+ * the status line and withholds retry, which could only resend the refused bytes.
+ */
 export function FileCard({
-  name, bytes, state, progress, labels, onRemove, onRetry,
+  name, bytes, state, progress, labels, refusal, onRemove, onRetry,
 }: {
   name: string
   bytes: number
   state: FileCardState
   progress?: number
   labels: FileCardLabels
+  refusal?: string | undefined
   onRemove: () => void
   onRetry: () => void
 }) {
@@ -34,12 +44,18 @@ export function FileCard({
   const meta = state === 'uploading'
     ? labels.uploading
     : state === 'error'
-      ? labels.failed
+      ? refusal ?? labels.failed
       : [extension, fileSizeText(bytes)].filter(part => part !== '').join(' ')
-  const retryable = state === 'error'
+  const retryable = state === 'error' && refusal === undefined
+  const body = (
+    <span className={css.body} aria-label={retryable ? undefined : labels.label}>
+      <span className={css.name}>{name}</span>
+      <span className={state === 'error' ? `${css.meta} ${css.metaFailed}` : css.meta}>{meta}</span>
+    </span>
+  )
   return (
     <div
-      className={`${css.card}${retryable ? ` ${css.failed}` : ''}`}
+      className={`${css.card}${state === 'error' ? ` ${css.failed}` : ''}`}
       title={name}
     >
       <span className={css.icon} aria-hidden>
@@ -50,16 +66,13 @@ export function FileCard({
       {retryable
         ? (
           <button type="button" className={`${css.body} ${css.retry}`} aria-label={labels.retry} onClick={onRetry}>
-            <span className={css.name}>{name}</span>
-            <span className={`${css.meta} ${css.metaFailed}`}>{meta}</span>
+            {body}
           </button>
         )
-        : (
-          <span className={css.body} aria-label={labels.label}>
-            <span className={css.name}>{name}</span>
-            <span className={css.meta}>{meta}</span>
-          </span>
-        )}
+        : refusal === undefined
+          ? body
+          : <Tooltip label={refusal} side="top" delayMs={300} portal openOnClick>{body}</Tooltip>}
+      {refusal !== undefined && <span className={css.refusedGlyph} aria-hidden><IconWarningOutlineRegular size={14} /></span>}
       <button
         type="button"
         className={retryable ? `${css.remove} ${css.removeFailed}` : css.remove}

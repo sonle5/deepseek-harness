@@ -248,13 +248,13 @@ export interface ChatNodeOwnerProps {
    * its attachments. Failures surface on the Session's prompt error.
    */
   replaceTurn: (turn: number, action: TurnReplacement) => void
-  /**
-   * Offer the Session a folder through the Host's own chooser, for a Turn that failed because its
-   * working directory does not exist.
-   */
-  chooseDirectory: () => void
   /** Session-authorized image loader supplied by the Chat view. */
   loadImage: MessageImageLoader
+  /**
+   * Offer the Session a folder through the Host's own chooser; a Turn that failed because its working
+   * directory does not exist recovers this way, never by resending. Absent where no chooser is reachable.
+   */
+  chooseDirectory?: (() => void) | undefined
   /** Turn-process state when this Node belongs to a projected Turn. */
   turnProcess?: TurnProcessOwnerProps | undefined
 }
@@ -394,7 +394,7 @@ export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
 
 /** Ordered rows and reconciled local echoes rendered inside one Chat viewport. */
 export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
-  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'replaceTurn' | 'chooseDirectory' | 'loadImage'>,
+  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'replaceTurn' | 'loadImage'>,
   Pick<ChatViewInjected, 'selectTurnVersion'> {
   readonly entries: readonly RenderEntry[]
   readonly pendingInputs: readonly (PendingSubmission | InboxState['next-step'][number])[]

@@ -205,7 +205,7 @@ it('offers the folder picker for a Session whose folder is gone and reports a re
     const replacement = h.uiWorkspace.useTerminalTabReplacement.mock.calls[0]![0]!
     h.sidebarTabs.push({ id: 'failed', kind: 'terminal', contentId: 'sidebar://terminal/failed' })
     h.sidebarTabs.push({ id: 'healthy', kind: 'terminal', contentId: 'sidebar://terminal/healthy' })
-    expect(replacement.tabsIn(sessionId).map(tab => tab.id)).toEqual(['failed', 'healthy'])
+    expect(replacement.tabsIn(sessionId).map((tab: { readonly id: string }) => tab.id)).toEqual(['failed', 'healthy'])
     // The probe reads the tab's own view: the fixture reports the missing folder, so the tab is replaced.
     expect(replacement.failed(sessionId, 'failed')).toBe(true)
     replacement.closeIn(sessionId, 'failed')

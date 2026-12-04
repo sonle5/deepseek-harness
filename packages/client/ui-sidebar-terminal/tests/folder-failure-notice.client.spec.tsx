@@ -22,7 +22,9 @@ function mount(failure: FolderFailure | null) {
     dismiss: dismissing,
   }
   const useFailure = <S,>(selector: (value: FolderFailure | null) => S): S => selector(failure)
-  const view = render(<FolderFailureNotice {...injected} useFailure={useFailure} t={makeTranslate(en)} /> as never)
+  // The framework supplies the remaining owner and scope props at the real seat.
+  const props = { ...injected, useFailure, t: makeTranslate(en) } as Parameters<typeof FolderFailureNotice>[0]
+  const view = render(<FolderFailureNotice {...props} />)
   return { view, dismissing }
 }
 

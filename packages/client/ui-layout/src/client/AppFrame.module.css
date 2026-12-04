@@ -6,9 +6,10 @@
   box-sizing: border-box;
   overflow: hidden;
   /* The page colour sits under every column: the sidebar takes the page fill
-     unmodified, and the conversation and right columns share the one content
-     plane lifted above it (ConversationRoot .root), with 0.5px hairlines
-     drawing the column boundaries. */
+     unmodified, and the centre and right columns share the one content plane
+     lifted above it, with 0.5px hairlines drawing the column boundaries. The
+     plane is painted on the columns themselves, not here, so it holds on every
+     platform rather than only where the conversation owns its own fill. */
   background: var(--dsw-alias-bg-base);
 }
 
@@ -36,7 +37,6 @@
 }
 
 :global([data-windows-titlebar]) .centerCol {
-  background: var(--dsw-alias-bg-base);
   border-radius: var(--dsh-windows-content-radius) 0 0 0;
   corner-shape: round;
 }
@@ -76,6 +76,12 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* The centre is the content plane on every platform: the frame paints the
+     page colour, and this column and the right column paint the one tone above
+     it. On the web shell and Windows the frame's ground would otherwise show
+     through the centre, so it would read as a fill step against a right column
+     that is already on the plane. */
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .mainPanel {
@@ -127,7 +133,6 @@
 }
 
 :global([data-platform='darwin']) .centerCol {
-  background: var(--dsw-alias-bg-layer-1);
   border-left: 0.5px solid var(--dsw-alias-border-l1);
 }
 

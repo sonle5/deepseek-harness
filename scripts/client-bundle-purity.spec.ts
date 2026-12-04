@@ -2,11 +2,12 @@
  * Pins shared client-bundle preset rules: build modes, module-edge purity,
  * source-map chaining, and physical watch dependencies hidden behind virtual CSS Modules.
  */
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
+import { transform } from 'lightningcss'
 import { build, type Rolldown, type TsdownBundle, type UserConfig } from 'tsdown'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { clientBundle, requestedExternals, staticLinked } from '../packages/client/tsdown.client.ts'
@@ -341,9 +342,8 @@ describe('static Client dependency delivery', () => {
     expect(unescapedRules('.jUobzW_panel{display:flex}')).toEqual(['.jUobzW_panel{display:flex}'])
   })
 
-  it('compares a selector whose hash a digit-leading path pins to an escape', async () => {
-    const root = join(realpathSync(tmpdir()), 'dsh-static-delivery-0000cb')
-    rmSync(root, { recursive: true, force: true })
+  it('compares the escaped selector of a fixture path whose hash starts with a digit', async () => {
+    const root = createEscapingRoot()
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
     writePackage(root, 'import classes from "./Panel.module.css"\nexport { classes }\n')
     mkdirSync(join(root, 'src'), { recursive: true })
@@ -356,12 +356,66 @@ describe('static Client dependency delivery', () => {
     const exports = manifest.factory(unusedRequire) as { classes: { panel: string } }
     const emitted = meta().stylesheets!['src/Panel.module.css']!.text(unusedRequire)
 
-    // lightningcss hashes the stylesheet path, so this root always exports the escaped "-4QRPa_panel".
-    expect(exports.classes.panel).toBe('-4QRPa_panel')
-    expect(emitted).toContain('.-\\34 QRPa_panel{display:flex}')
+    expect(exports.classes.panel).toMatch(/^-\d/u)
+    expect(emitted).not.toContain(`.${exports.classes.panel}`)
     expect(unescapedRules(emitted)).toContain(`.${exports.classes.panel}{display:flex}`)
   })
 })
+
+/** Probe names tried before the fixture moves to a fresh temp base. */
+const PROBE_NAMES = 300
+
+/** Temp bases tried before the fixture gives up; about two fifths of bases yield an escaped probe. */
+const PROBE_BASES = 16
+
+/** Probe name characters; the first one decides most of the hash. */
+const PROBE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~+'
+
+/** Probe results reported on failure. */
+const REASON_PROBES = 4
+
+/**
+ * The emitted text of a stylesheet at a path whose hash covers the filename, using the build's options.
+ * @param filename - Absolute path of the stylesheet.
+ * @returns The minified stylesheet.
+ */
+function hashOf(filename: string): string {
+  return transform({
+    filename,
+    code: Buffer.from('.panel { display: flex; }\n'),
+    cssModules: { pattern: '[hash]_[local]' },
+    minify: true,
+  }).code.toString()
+}
+
+/** Whether emitted stylesheet text escapes a hash that starts with a digit, as in `.-\\34 QRPa_panel`. */
+function isEscapedSelector(css: string): boolean {
+  const escape = css.charCodeAt(2)
+  return css.startsWith('.-') && escape === 0x5c
+}
+
+/**
+ * A fresh private fixture root whose `src/Panel.module.css` path emits an escaped selector, because its
+ * hash starts with a digit. The hash covers the absolute path and the platform, and a temp base decides
+ * most of its children's hashes, so probes are drawn under fresh bases and measured until one escapes.
+ * @returns The empty fixture root.
+ */
+function createEscapingRoot(): string {
+  const seen: string[] = []
+  for (let baseIndex = 0; baseIndex < PROBE_BASES; baseIndex += 1) {
+    const base = mkdtempSync(join(tmpdir(), 'dsh-static-delivery-'))
+    for (let index = 0; index < PROBE_NAMES; index += 1) {
+      const name = Array.from({ length: 8 }, () =>
+        PROBE_ALPHABET[Math.floor(Math.random() * PROBE_ALPHABET.length)]).join('')
+      const probe = join(base, name)
+      const css = hashOf(join(probe, 'src/Panel.module.css'))
+      if (seen.length < REASON_PROBES) seen.push(`${css.slice(1, 5)} at ${name.slice(0, 2)}`)
+      if (isEscapedSelector(css)) return probe
+    }
+    rmSync(base, { recursive: true, force: true })
+  }
+  throw new Error(`no CSS Module hash escaped in ${PROBE_BASES} temp bases; probes: ${seen.join(', ')}`)
+}
 
 function dynamicImportFixture(prefix: string): string {
   const root = mkdtempSync(join(tmpdir(), prefix))

@@ -69,7 +69,9 @@ function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): Sel
     rows.push({
       id: `failure/${failure.id}`,
       label: failure.id === 'deepseek-account' ? t('provider.account') : failure.name,
-      detail: t('option.loadError', { message: failure.message }),
+      detail: failure.reason === 'missing-api-key'
+        ? t('status.missingKey', { name: failure.name })
+        : t('option.loadError', { message: failure.message }),
     })
   }
   return rows

@@ -495,7 +495,8 @@ describe('Web session model selection', () => {
         // Catalog tests never enter provider streaming.
       }
     }()))
-    const describe = vi.fn(async (_ref: string) => ({ configured: false, writable: true }))
+    // Only the keyed route holds its key; the others name one that is not stored.
+    const describe = vi.fn(async (ref: string) => ({ configured: ref === 'KEYED_KEY', writable: true }))
     ctx.provide('credentials', { describe } as never)
     ctx.provide('settings', { describe: () => [{ ns: 'routes', value: {
       providers: {
@@ -520,6 +521,86 @@ describe('Web session model selection', () => {
       // Only the unkeyed route is inspected: a listed group or a load failure already explains its route.
       expect(describe).toHaveBeenCalledExactlyOnceWith('KEYLESS_KEY')
     } finally { await ctx.fiber.dispose() }
+  })
+
+  it('leaves profiles that are not objects, or name no usable reference, out of the unkeyed routes', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.effect(() => ctx.llm.registerAdapter(['flat', 'nested', 'untyped', 'invalid'], new class extends LlmAdapter {
+      override providerInfo(provider: string): LlmProviderInfo {
+        return { id: provider, name: provider.toUpperCase() }
+      }
+
+      override listModels(): Promise<readonly LlmModelInfo[]> {
+        return Promise.resolve([])
+      }
+
+      override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+        // Catalog tests never enter provider streaming.
+      }
+    }()))
+    const describe = vi.fn(async (_ref: string) => ({ configured: false, writable: true }))
+    ctx.provide('credentials', { describe } as never)
+    ctx.provide('settings', { describe: () => [{ ns: 'routes', value: {
+      flat: 'not a profile',
+      providers: {
+        nested: { apiKeyEnv: 'NESTED_KEY' },
+        untyped: { apiKeyEnv: '' },
+        invalid: { apiKeyEnv: 7 },
+      },
+    } }] } as never)
+    ctx.effect(() => ctx.llm.registerConfigurableProviders([
+      { provider: 'flat', displayName: 'FLAT', settingsNs: 'routes', settingsPath: [] },
+      { provider: 'nested', displayName: 'NESTED', settingsNs: 'routes', settingsPath: ['providers', 'nested'] },
+      // A path through a scalar resolves no profile object.
+      { provider: 'untyped', displayName: 'UNTYPED', settingsNs: 'routes', settingsPath: ['flat', 'apiKeyEnv'] },
+      { provider: 'invalid', displayName: 'INVALID', settingsNs: 'routes', settingsPath: ['providers', 'invalid'] },
+    ]))
+    try {
+      const catalog = await buildModelCatalog(ctx, { provider: 'flat', model: 'ghost' })
+      // Only `nested` names a reference at all; the other profiles end before one is read.
+      expect(catalog.failures).toEqual([{ id: 'nested', name: 'NESTED', reason: 'missing-api-key' }])
+      expect(describe.mock.calls).toEqual([['NESTED_KEY']])
+    } finally { await ctx.fiber.dispose() }
+  })
+
+  it('leaves out a route whose named key is stored, and reports the catalog without credentials inspection when a service is absent', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.effect(() => ctx.llm.registerAdapter(['stored'], new class extends LlmAdapter {
+      override listModels(): Promise<readonly LlmModelInfo[]> { return Promise.resolve([]) }
+
+      override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+        // Catalog tests never enter provider streaming.
+      }
+    }()))
+    const describe = vi.fn(async (_ref: string) => ({ configured: true, writable: true }))
+    ctx.provide('credentials', { describe } as never)
+    ctx.provide('settings', { describe: () => [{ ns: 'routes', value: { providers: { stored: { apiKeyEnv: 'STORED_KEY' } } } }] } as never)
+    ctx.effect(() => ctx.llm.registerConfigurableProviders([
+      { provider: 'stored', displayName: 'STORED', settingsNs: 'routes', settingsPath: ['providers', 'stored'] },
+    ]))
+    const bare = new Context()
+    await bare.plugin(LlmRuntime)
+    bare.effect(() => bare.llm.registerAdapter(['stored'], new class extends LlmAdapter {
+      override listModels(): Promise<readonly LlmModelInfo[]> { return Promise.resolve([]) }
+
+      override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+        // Catalog tests never enter provider streaming.
+      }
+    }()))
+    bare.effect(() => bare.llm.registerConfigurableProviders([
+      { provider: 'stored', displayName: 'STORED', settingsNs: 'routes', settingsPath: ['providers', 'stored'] },
+    ]))
+    try {
+      // A composition without settings or credentials has no key facts to report; the catalog stays as it was.
+      expect((await buildModelCatalog(bare, { provider: 'stored', model: 'ghost' })).failures).toEqual([])
+      expect((await buildModelCatalog(ctx, { provider: 'stored', model: 'ghost' })).failures).toEqual([])
+      expect(describe.mock.calls).toEqual([['STORED_KEY']])
+    } finally {
+      await bare.fiber.dispose()
+      await ctx.fiber.dispose()
+    }
   })
 
   it('rejects unlisted models and records validated selections for the next step', async () => {

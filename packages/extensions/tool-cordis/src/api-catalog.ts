@@ -8834,7 +8834,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelCatalogFailure',
-    declaration: 'export interface ModelCatalogFailure {\n    readonly id: string;\n    readonly name: string;\n    readonly message: string;\n}',
+    declaration: 'export type ModelCatalogFailure = {\n    readonly id: string;\n    readonly name: string;\n} & ({\n    readonly message: string;\n    readonly reason?: undefined;\n} | {\n    readonly reason: \'missing-api-key\';\n    readonly message?: undefined;\n});',
   },
   {
     name: 'ModelCatalogModel',

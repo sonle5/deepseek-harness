@@ -441,11 +441,15 @@ export function ModelSelect(
   }
 
   const waiting = currentChoice === undefined && state.status === 'loading'
+  const loadFailures = useMemo(() => state.failures.filter(failure => failure.reason === undefined), [state])
+  // A route that names an absent key is not a load failure: no reload can supply it, so it takes its own row.
   const missingKeys = useMemo(() => state.status === 'ready'
-    ? state.failures.flatMap(failure => failure.reason === 'missing-api-key' ? [failure] : [])
+    ? state.failures.filter(failure => failure.reason === 'missing-api-key')
     : [], [state])
-  // A settled catalog with nothing to choose: the trigger names the reason rather than an unset selection.
-  const keyless = currentChoice === undefined && !waiting && missingKeys.length > 0
+  // Nothing advertised at all and no route failed to load: the trigger names the key rather than an unset selection.
+  // With another provider serving models the catalog is usable, and the keyless route waits in its own row.
+  const keyless = currentChoice === undefined && !waiting && choices.length === 0
+    && loadFailures.length === 0 && missingKeys.length > 0
   const modelLabel = waiting
     ? t('trigger.loading')
     : currentChoice?.model.name
@@ -614,7 +618,7 @@ export function ModelSelect(
                   <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
                 </div>
               )}
-              {state.failures.map(failure => (
+              {loadFailures.map(failure => (
                 <div className={css.warning} key={failure.id}>
                   <span>{t('warning.groupLoad', { name: failure.id === 'deepseek-account' ? t('provider.account') : failure.name, message: failure.message })}</span>
                   <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>

@@ -99,7 +99,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => {
     ctx.uiWorkspace.useTerminalTabReplacement({
       tabsIn: sessionId => ctx.sidebarRight.tabsIn(sessionId),
-      failed: (sessionId, tabId) => view(sessionId, tabId as TabId).state.getSnapshot().issue === 'missingDirectory',
+      failed: (sessionId, tabId) => view(sessionId, tabId).state.getSnapshot().issue === 'missingDirectory',
       closeIn: (sessionId, tabId) => { ctx.sidebarRight.closeIn(sessionId, tabId as TabId) },
       openIn: (sessionId) => { ctx.sidebarRight.openTabIn(sessionId, 'terminal') },
     })

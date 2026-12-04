@@ -19,7 +19,7 @@ function harness(script: Array<'ready' | 'fail' | 'incompatible' | 'missing'>, r
   const created: Array<{ options: ComposerSidecarOptions; stop: ReturnType<typeof vi.fn>; restore: ReturnType<typeof vi.fn> }> = []
   const statuses: Status[] = []
   const bridge: Array<string | undefined> = []
-  const errors: Error[] = []
+  const errors: Array<{ error: Error; origin: string }> = []
   const delays: number[] = []
   const sockets: Array<{ url: string; close: ReturnType<typeof vi.fn> }> = []
   const clipboard = { writeText: vi.fn(() => Promise.resolve()) }
@@ -30,7 +30,7 @@ function harness(script: Array<'ready' | 'fail' | 'incompatible' | 'missing'>, r
   const surface = new DesktopComposerSurface({
     resources: { dist: '/dist', binary: '/bin/composer' }, preload: '/preload.js', home: '/tmp/isolated', ipc: false,
     environment: () => Promise.resolve({ PATH: '/login/bin', NEXUS_COMPOSER_TELEMETRY_CONSENT: 'granted' }),
-    onError: (error) => { errors.push(error) },
+    onError: (error, origin) => { errors.push({ error, origin }) },
     onStatus: (status) => { statuses.push(status) },
     onBridgeUrl: (url) => { bridge.push(url) },
     delay: (ms) => { delays.push(ms); return Promise.resolve() },
@@ -125,7 +125,7 @@ describe('composer surface supervision', () => {
     await h.surface.start().catch(() => undefined)
     await settle()
     expect(h.surface.status).toMatchObject({ state: 'failed', restoreError: new Error('restore-failed') })
-    expect(h.errors.map(error => error.message)).toContain('restore-failed')
+    expect(h.errors.map(({ error }) => error.message)).toContain('restore-failed')
   })
 
   it('refreshes the restart budget after a healthy run', async () => {
@@ -174,6 +174,17 @@ describe('composer surface supervision', () => {
     h.created[0]?.options.onOwnership?.('owner', 'recovered')
     expect(h.surface.ready?.externalOwner).toBeUndefined()
     await h.surface.close()
+  })
+
+  it('names the origin of every reported failure, so only give-up reports for a sidecar', async () => {
+    // The caller persists a report for every origin except the sidecar: a sidecar
+    // failure may still restart, and the give-up report is the one the screen shows.
+    const h = harness(['ready', 'fail', 'fail', 'fail', 'ready'], 'fail')
+    await h.surface.start()
+    h.created[0]?.options.onFailure?.(new Error('crashed'))
+    await settle()
+    expect(h.errors.map(({ origin }) => origin)).toEqual(['sidecar', 'sidecar', 'sidecar', 'sidecar', 'restore'])
+    expect(h.errors.at(-1)?.error.message).toBe('restore-failed')
   })
 
   it('writes the report of the failure it gives up on, publishes it, and reveals it', async () => {

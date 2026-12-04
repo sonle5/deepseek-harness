@@ -34,6 +34,13 @@ export const COMPOSER_SWITCHER_IPC = {
   revealReport: 'dsh-composer-switcher:reveal-report',
 } as const
 
+/**
+ * Why a Composer failure was reported: the sidecar supervisor handles `sidecar`
+ * failures itself (retrying and reporting the give-up), so only the other kinds
+ * persist a report when they are reported.
+ */
+export type ComposerFailureOrigin = 'sidecar' | 'view' | 'shell' | 'events' | 'restore'
+
 /** Product tabs Composer's own views are grouped under. */
 export type ComposerApp = 'codex' | 'vscode' | 'claude'
 

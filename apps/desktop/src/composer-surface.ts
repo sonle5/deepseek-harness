@@ -5,7 +5,7 @@ import {
   ComposerIncompatibleError, ComposerSidecar, ComposerSpawnError, type ComposerInvokeResult, type ComposerReady,
   type ComposerSidecarOptions,
 } from './composer-sidecar.ts'
-import { COMPOSER_IPC, type ComposerNavigateRequest, type ComposerNavigationState } from './composer-ipc.ts'
+import { COMPOSER_IPC, type ComposerFailureOrigin, type ComposerNavigateRequest, type ComposerNavigationState } from './composer-ipc.ts'
 import { ComposerEventForwarder, type ComposerEventForwarderOptions } from './composer-events.ts'
 import { ComposerShell, isComposerShellCommand, type ComposerShellOptions } from './composer-shell.ts'
 import type { ComposerReleaseTarget } from './composer-quit.ts'
@@ -78,8 +78,8 @@ export interface ComposerSurfaceOptions {
   readonly environment?: () => Promise<NodeJS.ProcessEnv>
   /** Whether the user allowed product usage telemetry; the sidecar sends none otherwise. */
   readonly telemetryConsent?: boolean
-  /** Composer-scoped failure: never a reason to stop Superharness. */
-  readonly onError: (error: Error) => void
+  /** Composer-scoped failure: never a reason to stop Superharness. Sidecar failures it reports may still recover. */
+  readonly onError: (error: Error, origin: ComposerFailureOrigin) => void
   /** Status changes for the switcher and the Composer surface. */
   readonly onStatus?: (status: ComposerSurfaceStatus) => void
   /** Localized crash-loop copy; the view falls back to English when a host supplies none. */
@@ -121,14 +121,14 @@ export class DesktopComposerSurface {
 
   constructor(private readonly options: ComposerSurfaceOptions) {
     this.view = new DesktopComposerView(options.preload, options.resources.dist, ({ title, message }) => {
-      options.onError(new Error(`${title}: ${message}`))
+      options.onError(new Error(`${title}: ${message}`), 'view')
     }, () => options.viewMessages?.() ?? CRASH_LOOP_FALLBACK)
     this.#shell = new ComposerShell({
       ...options.shell,
       window: options.window ?? (() => undefined),
       bridge: (command, args) => this.callSidecar(command, args),
       restart: () => this.restart(),
-      onError: options.onError,
+      onError: (error) => { options.onError(error, 'shell') },
       onNavigation: (state) => {
         this.#navigation = state
         this.options.onNavigation?.(state)
@@ -137,7 +137,7 @@ export class DesktopComposerSurface {
     this.#events = new ComposerEventForwarder({
       ...options.events,
       target: () => this.view.contents,
-      onError: options.onError,
+      onError: (error) => { options.onError(error, 'events') },
     })
     if (options.ipc === false) return
     ipcMain.handle(COMPOSER_IPC.invoke, (event, command: unknown, args: unknown) => this.invoke(event, command, args))
@@ -270,7 +270,7 @@ export class DesktopComposerSurface {
     } catch (error) {
       const failure = asError(error)
       if (!this.#closed && this.#sidecar === sidecar) {
-        this.options.onError(failure)
+        this.options.onError(failure, 'sidecar')
         this.recover(sidecar, failure)
       }
       throw failure
@@ -288,7 +288,7 @@ export class DesktopComposerSurface {
       environment,
       onFailure: (error) => {
         if (this.#closed || instance === undefined || this.#sidecar !== instance) return
-        this.options.onError(error)
+        this.options.onError(error, 'sidecar')
         this.recover(instance, error)
       },
       onOwnership: (ownership, _reason, externalOwner) => {
@@ -337,7 +337,7 @@ export class DesktopComposerSurface {
       codexRestartRequired = restored.codexRestartRequired
     } catch (failure) {
       restoreError = asError(failure)
-      this.options.onError(restoreError)
+      this.options.onError(restoreError, 'restore')
     }
     if (this.#closed) return
     this.setStatus({

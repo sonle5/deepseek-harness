@@ -624,9 +624,11 @@ async function main(): Promise<void> {
     // Superharness has no usage-telemetry consent yet, so the embedded Composer sends none.
     telemetryConsent: false,
     // Composer failures stay inside the Composer surface; Superharness keeps running.
-    onError: (error) => {
+    // A sidecar failure may still restart and end in give-up, whose report is the one
+    // the failure screen shows, so only the other origins persist a report here.
+    onError: (error, origin) => {
       console.error('nexus composer:', error.message)
-      void reportComposerFailure(error)
+      if (origin !== 'sidecar') void reportComposerFailure(error)
     },
     // The failure screen offers its crash report, so only the report of the failure
     // the surface gave up on is kept, not one per restart attempt.

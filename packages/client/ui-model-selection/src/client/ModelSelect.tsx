@@ -25,7 +25,10 @@
  * Retry remains the catalog-load surface. While the directory's pending
  * selection is unsettled, the trigger shows a spinner in place of its
  * chevron, and each row whose value that selection carries shows one in place
- * of its check mark.
+ * of its check mark. When a route offers no model because its API key is not
+ * stored, the trigger asks for the key and the pane names that provider with
+ * one action that opens Settings › Models; a route whose load failed keeps its
+ * own warning row and Retry.
  */
 import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
@@ -73,7 +76,7 @@ interface EffortChoice {
  * @returns the trigger and, while open, the two-level menu.
  */
 export function ModelSelect(
-  { locked, available, directory, load, select, resolveText, t, renderSlot }:
+  { locked, available, directory, load, openModelSettings, select, resolveText, t, renderSlot }:
   ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked'> & PropsLocale<'model'>
     & Omit<PropsRenderSlots<'conversation.input.model.label' | 'conversation.input.model.options' | 'conversation.input.model.pane'>, 'SessionProvider'>,
 ) {
@@ -438,18 +441,29 @@ export function ModelSelect(
   }
 
   const waiting = currentChoice === undefined && state.status === 'loading'
+  const loadFailures = useMemo(() => state.failures.filter(failure => failure.reason === undefined), [state])
+  // A route that names an absent key is not a load failure: no reload can supply it, so it takes its own row.
+  const missingKeys = useMemo(() => state.status === 'ready'
+    ? state.failures.filter(failure => failure.reason === 'missing-api-key')
+    : [], [state])
+  // Nothing advertised at all and no route failed to load: the trigger names the key rather than an unset selection.
+  // With another provider serving models the catalog is usable, and the keyless route waits in its own row.
+  const keyless = currentChoice === undefined && !waiting && choices.length === 0
+    && loadFailures.length === 0 && missingKeys.length > 0
   const modelLabel = waiting
     ? t('trigger.loading')
     : currentChoice?.model.name
-      ?? t('trigger.fallback')
+      ?? (keyless ? t('trigger.addKey') : t('trigger.fallback'))
   const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
   const triggerAria = waiting
     ? t('trigger.loading')
-    : currentChoice === undefined
-      ? t('trigger.selectAria')
-      : effortLabel === undefined
-        ? t('trigger.aria', { model: modelLabel })
-        : t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
+    : keyless
+      ? t('trigger.addKey')
+      : currentChoice === undefined
+        ? t('trigger.selectAria')
+        : effortLabel === undefined
+          ? t('trigger.aria', { model: modelLabel })
+          : t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
   const renderModelLabel = (
     provider: ModelLabelOwner['provider'], model: ModelLabelOwner['model'],
     placement: ModelLabelOwner['placement'], selected: boolean,
@@ -604,7 +618,7 @@ export function ModelSelect(
                   <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
                 </div>
               )}
-              {state.failures.map(failure => (
+              {loadFailures.map(failure => (
                 <div className={css.warning} key={failure.id}>
                   <span>{t('warning.groupLoad', { name: failure.id === 'deepseek-account' ? t('provider.account') : failure.name, message: failure.message })}</span>
                   <button type="button" className={css.retry} onClick={reload}>{t('retry')}</button>
@@ -661,7 +675,15 @@ export function ModelSelect(
                   )
                 })}
               </div>
-              {state.status === 'ready' && filteredGroups.length === 0 && (
+              {missingKeys.map(failure => (
+                <div className={css.warning} key={`keyless-${failure.id}`} role="status">
+                  <span>{t('status.missingKey', { name: failure.name })}</span>
+                  <button type="button" className={css.retry} onClick={() => { openModelSettings() }}>
+                    {t('action.openModelSettings')}
+                  </button>
+                </div>
+              ))}
+              {state.status === 'ready' && filteredGroups.length === 0 && missingKeys.length === 0 && (
                 <div className={css.empty} role="status">{t(choices.length === 0 ? 'empty.models' : 'search.empty')}</div>
               )}
             </>

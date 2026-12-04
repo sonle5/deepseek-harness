@@ -88,14 +88,27 @@ export function createTurnVersionSelectionStore(
         ? Object.entries(stored).filter(([name]) => name !== sessionId && readSelection(stored, name) !== undefined)
         : []
       if (turn !== undefined) entries.push([sessionId, turn])
+      const value = entries.length === 0 ? undefined : JSON.stringify(Object.fromEntries(entries))
       try {
-        if (entries.length === 0) storage.removeItem(TURN_VERSION_SELECTION_KEY)
-        else storage.setItem(TURN_VERSION_SELECTION_KEY, JSON.stringify(Object.fromEntries(entries)))
-      } catch {
+        replaceStoredValue(storage, value)
+      } catch (_writeFailed) {
         // Quota and private mode only cost the memory of the choice, never the Session.
       }
     },
   }
+}
+
+/**
+ * Replace the stored choices with one value, or remove the key when there is none.
+ * @param storage - the storage that keeps the choices.
+ * @param value - the serialized choices, or undefined to keep no key at all.
+ */
+function replaceStoredValue(
+  storage: Pick<Storage, 'setItem' | 'removeItem'>,
+  value: string | undefined,
+): void {
+  if (value === undefined) storage.removeItem(TURN_VERSION_SELECTION_KEY)
+  else storage.setItem(TURN_VERSION_SELECTION_KEY, value)
 }
 
 /**

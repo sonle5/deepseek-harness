@@ -8,7 +8,12 @@ import {
   type ConversationNodeDefinition,
   type ConversationViewDefinition,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
+import type {
+  SessionEvent, SessionEventMap, SessionEventType, SurfaceEventType,
+} from '@deepseek-ai/dsh-session/types'
+import { SessionSeq } from '@deepseek-ai/dsh-session/types'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import { inspectSystemPrompt } from '../../ui-conversation/src/client/contract/system-prompt.ts'
 import { inspectRequestPrompt } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { assistantDefinition } from '../src/client/conversation-nodes/assistant.ts'
@@ -68,19 +73,45 @@ class TestViewDefinitions {
   }
 }
 
-function at(seq: number, type: string, data: unknown, extra: Record<string, unknown> = {}): SessionLiveEventEntry {
-  const payload = type === 'assistant/message' && typeof data === 'object' && data !== null
-    ? { ...(data as Record<string, unknown>), stream: (data as { stream?: unknown }).stream ?? [] }
-    : data
-  return { type: 'event', event: { seq, time: 1_700_000_000_000 + seq, type, data: payload, ...extra } as unknown as SessionEvent }
+/** The shared fields of one recorded event. */
+function envelope<T extends SessionEventType>(seq: number, type: T, data: SessionEventMap[T]) {
+  return { seq: SessionSeq(seq), type, time: 1_700_000_000_000 + seq, data }
 }
 
-function textMessage(id: string, text: string) {
-  return { id, role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } }
+/** One recorded non-surface event. */
+function boundary<T extends Exclude<SessionEventType, SurfaceEventType>>(
+  seq: number,
+  type: T,
+  data: SessionEventMap[T],
+): SessionLiveEventEntry {
+  return { type: 'event', event: envelope(seq, type, data) as SessionEvent }
 }
 
-function assistantMessage(id: string, text: string) {
-  return { id, role: 'assistant', content: [{ type: 'text', text }], source: { kind: 'model', provider: 'fake', model: 'fake' } }
+/** One recorded surface event that joins the surface at its tail. */
+function appended<T extends SurfaceEventType>(
+  seq: number,
+  type: T,
+  data: SessionEventMap[T],
+): SessionLiveEventEntry {
+  return { type: 'event', event: { ...envelope(seq, type, data), surfaceOp: 'append' } as SessionEvent }
+}
+
+/** One recorded ``turn/rollback``, which every reader may skip. */
+function ignored(seq: number, data: SessionEventMap['turn/rollback']): SessionLiveEventEntry {
+  return { type: 'event', event: { ...envelope(seq, 'turn/rollback', data), ignorable: true } }
+}
+
+function textMessage(id: string, text: string): SessionEventMap['user/message'] {
+  return {
+    id: brandString<MessageId>(id), role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' },
+  }
+}
+
+function assistantMessage(id: string, text: string): SessionEventMap['assistant/message']['message'] {
+  return {
+    id: brandString<MessageId>(id), role: 'assistant', content: [{ type: 'text', text }],
+    source: { kind: 'model', provider: 'fake', model: 'fake' },
+  }
 }
 
 /**
@@ -93,12 +124,14 @@ function assistantMessage(id: string, text: string) {
  */
 function closedTurn(turn: number, seq: number, prompt: string, reply: string): SessionLiveEventEntry[] {
   return [
-    at(seq, 'turn/start', { turn }),
-    at(seq + 1, 'user/message', textMessage(`user-${String(turn)}`, prompt), { surfaceOp: 'append' }),
-    at(seq + 2, 'step/start', { turn, step: 1 }),
-    at(seq + 3, 'assistant/message', { turn, step: 1, message: assistantMessage(`assistant-${String(turn)}`, reply) }, { surfaceOp: 'append' }),
-    at(seq + 4, 'step/end', { turn, step: 1, finishReason: 'stop' }),
-    at(seq + 5, 'turn/end', { turn, reason: 'completed' }),
+    boundary(seq, 'turn/start', { turn }),
+    appended(seq + 1, 'user/message', textMessage(`user-${String(turn)}`, prompt)),
+    boundary(seq + 2, 'step/start', { turn, step: 1 }),
+    appended(seq + 3, 'assistant/message', {
+      turn, step: 1, message: assistantMessage(`assistant-${String(turn)}`, reply), stream: [],
+    }),
+    boundary(seq + 4, 'step/end', { turn, step: 1 }),
+    boundary(seq + 5, 'turn/end', { turn, reason: { kind: 'completed' } }),
   ]
 }
 
@@ -106,9 +139,13 @@ function closedTurn(turn: number, seq: number, prompt: string, reply: string): S
 function replacement(seq: number, turn: number, reason: 'edit' | 'retry', prompt: string, reply: string): SessionLiveEventEntry[] {
   const start = seq - 11
   return [
-    at(seq, 'turn/rollback', {
-      turn, reason, shadowedRange: { start, end: seq - 1 }, shadowedSeqs: [start + 1, start + 3], shadowedTokenCount: 9,
-    }, { ignorable: true }),
+    ignored(seq, {
+      turn,
+      reason,
+      shadowedRange: { start: SessionSeq(start), end: SessionSeq(seq - 1) },
+      shadowedSeqs: [SessionSeq(start + 1), SessionSeq(start + 3)],
+      shadowedTokenCount: 9,
+    }),
     ...closedTurn(turn + 1, seq + 1, prompt, reply),
   ]
 }
@@ -117,7 +154,7 @@ function replacement(seq: number, turn: number, reason: 'edit' | 'retry', prompt
 function promptRows(state: ChatSnapshot, versions: ReturnType<typeof turnVersions>, selected: number | undefined) {
   return [...state.order]
     .map(key => state.nodes.get(key))
-    .filter(node => node?.kind === 'user')
+    .filter((node): node is ChatConversationViewNode => node?.kind === 'user')
     .map(node => ({
       text: (node.data as { content: { text: string }[] }).content.map(block => block.text).join(''),
       turn: node.location.kind === 'turn' || node.location.kind === 'step' ? node.location.turn.turn : undefined,

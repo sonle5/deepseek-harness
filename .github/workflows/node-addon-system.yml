@@ -56,7 +56,19 @@ jobs:
   native:
     name: ${{ matrix.platform }}
     needs: matrix
-    runs-on: ${{ matrix.runner }}
+    # The matrix leaves darwin-arm64's runner null so DSH_CI_MACOS=selfhosted
+    # can route it to the self-hosted Mac, under the same guards as ci.yml: a
+    # same-repository, non-Dependabot pull request only. A push names no
+    # pull_request, so it keeps macos-latest, and no other platform changes.
+    runs-on: >-
+      ${{ matrix.runner
+          || (vars.DSH_CI_MACOS == 'selfhosted'
+            && github.event_name == 'pull_request'
+            && github.event.pull_request.head.repo.full_name == github.repository
+            && github.event.pull_request.user.login != 'dependabot[bot]'
+            && github.actor != 'dependabot[bot]'
+            && fromJSON('["self-hosted", "macOS", "ARM64"]')
+            || 'macos-latest') }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.matrix.outputs.ci) }}

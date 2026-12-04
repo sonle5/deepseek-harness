@@ -11,17 +11,21 @@
 import path from 'node:path';
 import { platformDirs, readJson, root } from './repo.mjs';
 
-/** GitHub runner per prebuilds.json `platform` value — native builders only, no cross toolchain. */
+/**
+ * GitHub runner per prebuilds.json `platform` value — native builders only, no cross toolchain.
+ * A `null` runner is the macOS ARM64 slot, which each workflow resolves so the
+ * CI leg can reach the self-hosted Mac; a platform with no entry is an error.
+ */
 const RUNNERS = {
   'linux-x64': 'ubuntu-24.04',
   'linux-arm64': 'ubuntu-24.04-arm',
   'darwin-x64': 'macos-15-intel',
-  'darwin-arm64': 'macos-latest',
+  'darwin-arm64': null,
 };
 
 function runnerFor(platform) {
   const runner = RUNNERS[platform];
-  if (!runner) {
+  if (runner === undefined) {
     throw new Error(`missing GitHub runner for platform: ${platform}`);
   }
   return runner;

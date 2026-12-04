@@ -1007,7 +1007,8 @@ describe('CI workflow', () => {
     const pullRequest = (login: string, head: string) => ({ user: { login }, head: { repo: { full_name: head, fork: true } } })
     // Each selector is evaluated against the matrix keys it reads: the
     // publisher leg switches on matrix.os, the sandbox-e2e legs on matrix.runner.
-    const route = (selector: unknown, value: string, github: Record<string, unknown>, matrix: Record<string, string> = { os: 'macos' }) => evaluateRunsOn(selector, {
+    // A null value is the native matrix's macOS ARM64 slot.
+    const route = (selector: unknown, value: string, github: Record<string, unknown>, matrix: Record<string, string | null> = { os: 'macos' }) => evaluateRunsOn(selector, {
       fromJSON: JSON.parse, matrix, vars: { DSH_CI_MACOS: value, DSH_CI_FAILOVER_LINUX: '' },
       github: { repository, actor: 'maintainer', ...github },
     })
@@ -1099,6 +1100,51 @@ describe('CI workflow', () => {
       expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github, inputs: { ci: true, release: true } }))
         .toBe('macos-15-xlarge')
       expect(builderRoute({ target: 'node24-macos-arm64', value: 'selfhosted', github, inputs: {} })).toBe('macos-latest')
+    }
+
+    // The native matrix owns three runners and leaves darwin-arm64 null for
+    // the workflow to resolve.
+    const nativeMatrix = (target: string) => {
+      const result = spawnSync(process.execPath, ['./scripts/github-matrix.mjs', target], {
+        cwd: join(root, 'native/system'), encoding: 'utf8', timeout: 120_000,
+      })
+      expect(result.stderr).toBe('')
+      expect(result.status).toBe(0)
+      return (JSON.parse(result.stdout) as { include: Array<Record<string, unknown>> }).include
+    }
+    const platformRunners = { 'linux-x64': 'ubuntu-24.04', 'linux-arm64': 'ubuntu-24.04-arm', 'darwin-x64': 'macos-15-intel' }
+    expect(nativeMatrix('ci')).toEqual([
+      { platform: 'darwin-arm64', runner: null },
+      ...Object.entries(platformRunners).map(([platform, runner]) => ({ platform, runner })),
+    ].sort((a, b) => a.platform.localeCompare(b.platform)))
+    for (const platform of ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64']) {
+      const expected = platformRunners[platform as keyof typeof platformRunners] ?? null
+      expect(nativeMatrix('release-prebuild').filter(row => row.platform === platform).map(row => row.runner)).toEqual([expected])
+    }
+
+    const native = workflowJob(loadWorkflow('.github/workflows/node-addon-system.yml'), 'native')['runs-on']
+    const nativeArm = (value: string, github: Record<string, unknown>) => route(native, value, github, { platform: 'darwin-arm64', runner: null })
+    expect(nativeArm('selfhosted', trustedPr)).toEqual(mac)
+    for (const value of ['', 'hosted', 'true']) expect(nativeArm(value, trustedPr)).toBe('macos-latest')
+    for (const github of [
+      { event_name: 'pull_request', event: { pull_request: pullRequest('outsider', 'outsider/repo') } },
+      { event_name: 'pull_request', event: { pull_request: pullRequest('dependabot[bot]', repository) } },
+      { ...trustedPr, actor: 'dependabot[bot]' },
+      { event_name: 'push', event: {} },
+      { event_name: 'workflow_dispatch', event: {} },
+    ]) expect(nativeArm('selfhosted', github)).toBe('macos-latest')
+    for (const [platform, runner] of Object.entries(platformRunners)) {
+      expect(route(native, 'selfhosted', trustedPr, { platform, runner })).toBe(runner)
+    }
+
+    // A release binary never comes from the persistent Mac.
+    const release = workflowJob(loadWorkflow('.github/workflows/node-addon-system-release.yml'), 'build-prebuilds')['runs-on']
+    for (const value of ['', 'selfhosted']) {
+      expect(route(release, value, { event_name: 'workflow_dispatch', event: {} }, { platform: 'darwin-arm64', runner: null }))
+        .toBe('macos-latest')
+      for (const [platform, runner] of Object.entries(platformRunners)) {
+        expect(route(release, value, { event_name: 'workflow_dispatch', event: {} }, { platform, runner })).toBe(runner)
+      }
     }
   })
 

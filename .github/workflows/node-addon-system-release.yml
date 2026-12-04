@@ -40,7 +40,11 @@ jobs:
   build-prebuilds:
     name: ${{ matrix.package }}
     needs: matrix
-    runs-on: ${{ matrix.runner }}
+    # Release binaries come from GitHub-hosted images whatever DSH_CI_MACOS
+    # says: darwin-arm64 leaves its matrix runner null for the CI workflow's
+    # self-hosted route, and a published payload never comes from a persistent
+    # host. No other platform changes.
+    runs-on: ${{ matrix.runner || 'macos-latest' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.matrix.outputs.prebuilds) }}

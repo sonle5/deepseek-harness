@@ -55,6 +55,7 @@ export function apply(ctx: Context): void {
     resolveText: text => ctx.locale.resolveText(text),
     follow: (key, id) => { browser.follow(key, id) },
     failed: () => { browser.failed() },
+    reconnect: () => { browser.reconnect() },
     dismissNotice: () => { browser.dismissNotice() },
   }
   ctx.effect(function* () {

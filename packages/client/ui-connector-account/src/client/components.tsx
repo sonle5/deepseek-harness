@@ -1,10 +1,13 @@
 /**
  * The account surfaces the Plugins page shows for registered connector accounts: a bundle's section with the
  * confirmation a button asks for, the title tag, the activation prompt, and the notice. Each is the slot entry that reads
- * this browser's state and calls the Host through the injected callbacks.
+ * this browser's state and calls the Host through the injected callbacks. A section whose stream is down shows the
+ * outage in place of its last status, with the action that opens the stream again.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconWarningOutlineRegular, Modal, StateDot, Tag, Toast, type StateDotState, type TagTone } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button, IconRefreshOutlineRegular, IconWarningOutlineRegular, Modal, StateDot, Tag, Toast, type StateDotState, type TagTone,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { InjectFace, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
@@ -105,10 +108,11 @@ function Confirm(props: {
  * The `plugins.bundle.config` entry: the account section on its bundle's page.
  * @param props - the bundle's face and the translator.
  * @returns the title, status line, buttons, detail, notes, failure, hint, and the confirmation a button asked for, or
- *   null before the Host lists the account.
+ *   null before the Host lists the account. While the Host stream is down it shows the outage and Reconnect instead of
+ *   the last status and the disabled buttons.
  */
 export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode {
-  const { useConnectorAccounts, account, resolveText, t } = props
+  const { useConnectorAccounts, account, resolveText, reconnect, t } = props
   const entry = useConnectorAccounts(state => state.accounts.get(account))
   const { busy, linked, run } = useAccountCommand(props)
   const disabled = busy || !linked
@@ -123,28 +127,57 @@ export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode 
   const details = display.failure?.details ?? []
   const confirm = confirming?.confirm
   return (
-    <div className={css.section} data-connector-account={display.phase} data-connector-account-key={entry.key}>
+    <div className={css.section} data-connector-account={linked ? display.phase : 'outage'} data-connector-account-key={entry.key}>
       <h4 className={css.title}>{resolveText(entry.copy.title)}</h4>
-      <div className={css.status}>
-        <StateDot state={TONE[display.phase]} />
-        <span className={css.label}>{resolveText(display.status)}</span>
-        <div className={css.actions}>{display.buttons.map(button)}</div>
-      </div>
-      {display.detail === undefined ? null : <p className={css.detail}>{resolveText(display.detail)}</p>}
-      {display.notes.map((note) => {
-        const text = resolveText(note.text)
-        return (
-          <div key={text} className={css.status}>
-            <span className={css.detail}>{text}</span>
-            {note.button === undefined ? null : <div className={css.actions}>{button(note.button)}</div>}
+      {linked
+        ? (
+          <div className={css.status}>
+            <StateDot state={TONE[display.phase]} />
+            <span className={css.label}>{resolveText(display.status)}</span>
+            <div className={css.actions}>{display.buttons.map(button)}</div>
           </div>
         )
-      })}
-      {display.failure === undefined ? null : (
-        <p className={css.failure} role="alert">
-          {resolveText(display.failure.text)}
-          {details.length === 0 ? null : <> {t('failure.details', { details: details.join(' · ') })}</>}
-        </p>
+        : (
+          <>
+            <div className={css.status} role="status">
+              <StateDot state="warning" />
+              <span className={css.label}>{t('outage.status')}</span>
+              <div className={css.actions}>
+                <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={13} />} onClick={reconnect}>
+                  {t('outage.reconnect')}
+                </Button>
+              </div>
+            </div>
+            <p className={css.detail}>{t('outage.hint')}</p>
+            {/* An operation it started here may still run on the Host while this browser waits to follow it again. */}
+            {entry.operation === undefined ? null : (
+              <p className={css.detail}>
+                {t('outage.operation')}
+                {' '}
+                <Button variant="ghost" size="sm" onClick={() => { run(entry, { kind: 'open' }) }}>{t('outage.open')}</Button>
+              </p>
+            )}
+          </>
+        )}
+      {!linked || display.detail === undefined ? null : <p className={css.detail}>{resolveText(display.detail)}</p>}
+      {!linked ? null : (
+        <>
+          {display.notes.map((note) => {
+            const text = resolveText(note.text)
+            return (
+              <div key={text} className={css.status}>
+                <span className={css.detail}>{text}</span>
+                {note.button === undefined ? null : <div className={css.actions}>{button(note.button)}</div>}
+              </div>
+            )
+          })}
+          {display.failure === undefined ? null : (
+            <p className={css.failure} role="alert">
+              {resolveText(display.failure.text)}
+              {details.length === 0 ? null : <> {t('failure.details', { details: details.join(' · ') })}</>}
+            </p>
+          )}
+        </>
       )}
       <p className={css.hint}>{resolveText(entry.copy.hint)}</p>
       {confirming === undefined || confirm === undefined ? null : (

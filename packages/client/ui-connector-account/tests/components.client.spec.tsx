@@ -46,7 +46,7 @@ function face(change: Partial<ConnectorAccountsState> = {}, accounts: readonly C
     useConnectorAccounts: <R,>(selector: (value: ConnectorAccountsState) => R): R => selector(current),
     start: vi.fn<ConnectorAccountFace['start']>(async () => STARTED),
     cancel: vi.fn<ConnectorAccountFace['cancel']>(async () => ({ ok: true, value: undefined })),
-    account: KEY, resolveText, follow: vi.fn(), failed: vi.fn(), dismissNotice: vi.fn(), t,
+    account: KEY, resolveText, follow: vi.fn(), failed: vi.fn(), reconnect: vi.fn(), dismissNotice: vi.fn(), t,
   }
 }
 
@@ -68,7 +68,7 @@ it('shows the registrant title, status, detail, notes, and hint, and starts each
   expect(props.follow.mock.calls).toEqual([[KEY, OP], [KEY, OP]])
 })
 
-it('disables the buttons while a call is pending or the Host stream is down', async () => {
+it('disables the buttons while a call is pending', async () => {
   const props = face()
   const answer = Promise.withResolvers<RemoteResult<ConnectorOperationId>>()
   props.start.mockReturnValueOnce(answer.promise)
@@ -78,9 +78,40 @@ it('disables the buttons while a call is pending or the Host stream is down', as
   await act(async () => { answer.resolve(STARTED) })
   expect(disabled()).toEqual([false])
   expect(props.failed).not.toHaveBeenCalled()
-  cleanup()
-  render(<ConnectorAccountSectionEntry {...face({ linked: false })} />)
-  expect(disabled()).toEqual([true])
+})
+
+it('shows the outage in place of the last status and reconnects instead of disabling the buttons', () => {
+  const display: ConnectorAccountDisplay = {
+    ...DISCONNECTED,
+    phase: 'connected', status: '已连接', detail: '旧的详情',
+    notes: [{ text: '旧的说明' }], failure: { text: '旧的失败。' },
+    buttons: [{ label: '断开', command: { kind: 'start', operation: 'disconnect' } }, { label: '检查', command: { kind: 'start', operation: 'check' } }],
+  }
+  const props = sectionOf(display, { linked: false })
+  const { container } = render(<ConnectorAccountSectionEntry {...props} />)
+  expect(container.querySelector('[data-connector-account="outage"]')).toBeTruthy()
+  expect(screen.getByText(zh['outage.status'])).toBeTruthy()
+  expect(screen.getByText(zh['outage.hint'])).toBeTruthy()
+  // The last status, detail, notes, failure, and their buttons no longer read as current.
+  for (const text of ['已连接', '旧的详情', '旧的说明', '旧的失败。', '断开', '检查']) expect(screen.queryByText(text)).toBeNull()
+  expect(disabled()).toEqual([false])
+  fireEvent.click(button(zh['outage.reconnect']))
+  expect(props.reconnect).toHaveBeenCalledOnce()
+  expect(props.start).not.toHaveBeenCalled()
+})
+
+it('keeps the authorization page of an operation it started reachable during the outage', () => {
+  const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null)
+  onTestFinished(() => { windowOpen.mockRestore() })
+  const display: ConnectorAccountDisplay = {
+    phase: 'connecting', status: '等待浏览器', notes: [],
+    buttons: [{ label: '打开授权页', command: { kind: 'open' } }],
+  }
+  const props = face({ linked: false }, [entry(display, { operation: { id: OP, authorizationUrl: 'https://example.com/a' } })])
+  render(<ConnectorAccountSectionEntry {...props} />)
+  expect(screen.getByText(zh['outage.operation'])).toBeTruthy()
+  fireEvent.click(button(zh['outage.open']))
+  expect(windowOpen).toHaveBeenCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer')
 })
 
 it('asks before a button that changes the account outside DSH and starts it only after the user accepts', async () => {

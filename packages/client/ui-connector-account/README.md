@@ -61,18 +61,18 @@ The registrant imports the registry's types with `import type` from the package 
 
 | Surface | Behavior |
 |---|---|
-| Section | Title, status, buttons, detail, notes, failure, and hint. Buttons, including a confirmation's, are disabled while a call the section made is pending or the Host stream is down. A failure shows the registrant's text, then its diagnostic items |
+| Section | Title, status, buttons, detail, notes, failure, and hint. Buttons, including a confirmation's, are disabled while a call the section made is pending. While the Host stream is down, the section shows the outage and Reconnect in place of the last status, detail, notes, failure, and buttons, and keeps an operation it started reachable through Open authorization page. A failure shows the registrant's text, then its diagnostic items |
 | Title tag | The display's `badge`, shown only on the enabled bundle's page or one of its row pages, and only while the display has one |
-| Activation prompt | Open while the phase is `disconnected` after the bundle is switched on; Connect opens the bundle page and starts the display's `connect` operation, if it names one, and is disabled while the Host stream is down. It waits while the account is checking or connecting and dismisses itself once the account is connected or unavailable |
+| Activation prompt | Open while the phase is `disconnected` after the bundle is switched on; Connect opens the bundle page and starts the display's `connect` operation, if it names one, and is disabled while the Host stream is down. Reconnecting from any bundle's section enables it again. It waits while the account is checking or connecting and dismisses itself once the account is connected or unavailable |
 | Notice | The latest outcome in this browser, outside the Plugins panel's lifetime: the operation's success text, or the shared failure copy with a warning icon |
 
 ### Following operations
 
-Each browser opens one stream when the Web app loads, and the Host checks every account that runs no operation for each new stream; an account registered while a stream is open is checked at once. A browser follows the operation its latest start returned, from that answer until the stream delivers the operation's result. Each page the followed operation offers opens once in a new tab, over HTTPS or over HTTP on a loopback address; other browsers show the same section but open no page and report no notice. A second click before the first call answers starts nothing. The stream reconnects after a lost connection; when it fails for good, the sections keep the last accounts with their buttons disabled until the page reloads. Unloading the browser half closes the stream; Host-owned operations keep running.
+Each browser opens one stream when the Web app loads, and the Host checks every account that runs no operation for each new stream; an account registered while a stream is open is checked at once. A browser follows the operation its latest start returned, from that answer until the stream delivers the operation's result. Each page the followed operation offers opens once in a new tab, over HTTPS or over HTTP on a loopback address; other browsers show the same section but open no page and report no notice. A second click before the first call answers starts nothing. The Remote stream retries a lost connection and resumes on the next delivered view; when it fails for good, the shared state marks the page unlinked, and every section shows the outage with Reconnect, which opens a new stream. A second reconnect before the new stream delivers opens nothing. The sections keep the last accounts until the new stream delivers its own. Unloading the browser half closes every stream it opened; Host-owned operations keep running.
 
 ### Shared copy
 
-The `connectorAccount` dictionary holds the copy every account shares: Close, Cancel, Later, the diagnostic label, and the failure notice. Every other string comes from the registrant.
+The `connectorAccount` dictionary holds the copy every account shares: Close, Cancel, Later, the diagnostic label, the failure notice, and the outage line, hint, Reconnect, and Open authorization page labels. Every other string comes from the registrant.
 
 -----
 
@@ -84,14 +84,14 @@ The `connectorAccount` dictionary holds the copy every account shares: Close, Ca
 
 The Host half, `ConnectorAccounts`, is a Remote service. `register()` observes the account's source, and each `watch` stream reads every account's entry after each change, coalescing changes that arrive before the next read: the key and package, the copy, `present(view)`, the operation in progress, and the latest result with its success text. `start` and `cancel` route by key to the account's source.
 
-[`dsh-api-remotes`](../../api/remotes/README.md) mounts the generated `connectorAccounts` Remote. The browser half opens one `watch` stream through `BrowserAccounts`, whose one store holds the Host's accounts by key, whether the stream is delivering, and the latest notice; it also remembers the operations this browser started. It registers one `plugins.detail.badge` entry and one `shell.overlay` notice for the page, and for each account with a package, `plugins.bundle.config` and `plugins.bundle.activation` keyed by the package name, all under the `connectorAccount` namespace. The surfaces receive `start` and `cancel` callbacks that call the Remote and return its result; the buttons report the operation of a successful start to `BrowserAccounts`, and a failed result or a rejected call as the failure notice. An account the Host drops loses its bundle entries, and unloading withdraws every entry and the stream.
+[`dsh-api-remotes`](../../api/remotes/README.md) mounts the generated `connectorAccounts` Remote. The browser half opens one `watch` stream through `BrowserAccounts`, whose one store holds the Host's accounts by key, whether the stream is delivering, and the latest notice; it also remembers the operations this browser started. It registers one `plugins.detail.badge` entry and one `shell.overlay` notice for the page, and for each account with a package, `plugins.bundle.config` and `plugins.bundle.activation` keyed by the package name, all under the `connectorAccount` namespace. The surfaces receive `start` and `cancel` callbacks that call the Remote and return its result; the buttons report the operation of a successful start to `BrowserAccounts`, and a failed result or a rejected call as the failure notice. A failed stream marks the page unlinked in the same store, and the surfaces reach `BrowserAccounts.reconnect` through the face. An account the Host drops loses its bundle entries, and unloading withdraws every entry and the stream.
 
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | The `ctx.connectorAccounts` registry and its Remote |
 | [`src/types.ts`](src/types.ts) | Registration, source, view, display, and entry types |
 | [`src/client/index.ts`](src/client/index.ts) | The browser entry: the dictionary and the slot registrations |
-| [`src/client/state.ts`](src/client/state.ts) | The stream store, the operations this browser started, and their pages and notices |
+| [`src/client/state.ts`](src/client/state.ts) | The stream store and its reconnect, the operations this browser started, and their pages and notices |
 | [`src/client/components.tsx`](src/client/components.tsx) | The slot entries of each surface and the buttons' Remote calls |
 | [`src/client/locales.ts`](src/client/locales.ts) | The shared dictionary |
 | [`src/client/types.ts`](src/client/types.ts) | Browser state, notice, and face types |

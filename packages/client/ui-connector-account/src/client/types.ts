@@ -34,6 +34,8 @@ export interface ConnectorAccountFace {
   readonly follow: (key: string, id: ConnectorOperationId) => void
   /** Report that a Remote call this browser made did not finish. */
   readonly failed: () => void
+  /** Open the account stream again after a failure. */
+  readonly reconnect: () => void
   readonly dismissNotice: () => void
 }
 

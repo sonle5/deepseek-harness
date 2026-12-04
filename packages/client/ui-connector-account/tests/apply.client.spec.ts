@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { RemoteStream, type RemoteStreamOptions } from '@deepseek-ai/dsh-api-gateway/client'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import {
@@ -52,28 +53,61 @@ async function bench() {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   const queue: ConnectorAccountsView[] = []
-  let wake: (() => void) | undefined, closed = false, accepted = 0
-  const closeStream = vi.fn(async () => { closed = true; wake?.() })
+  let wake: (() => void) | undefined, failure: Error | undefined
+  // Openers the page's streams have called; a reconnect opens another stream and calls the opener again.
+  let opens = 0
+  const opened = () => opens
+  const stopped = vi.fn()
+  const tick = () => new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+  const fail = (error: Error) => { failure = error; wake?.() }
+  // The Remote's stream method is the opener the page's stream calls; the stream feeds it the accepted view.
+  const watch = vi.fn((signal: AbortSignal, resetting: () => void) => ({
+    [Symbol.asyncIterator]: () => open(signal, resetting),
+  }))
+
+  /**
+   * One generation of the page's stream: it yields the published views, then throws the failure the test set, or stops
+   * when its signal aborts as a Dispose does.
+   * @param signal - the generation lifetime.
+   * @param resetting - clear the failure the generation threw, so later readers do not repeat it.
+   * @returns the generation's iterator.
+   */
+  function open(signal: AbortSignal, resetting: () => void): AsyncGenerator<ConnectorAccountsView> {
+    return (async function * generation() {
+      for (;;) {
+        resetting()
+        if (failure !== undefined) throw failure
+        const next = queue.shift()
+        if (next !== undefined) { yield next; continue }
+        await new Promise<void>((resolve) => {
+          const done = (): void => { stopped(signal); resolve() }
+          signal.addEventListener('abort', done, { once: true })
+          wake = () => { signal.removeEventListener('abort', done); resolve() }
+        })
+        if (signal.aborted) return
+      }
+    })()
+  }
   const start = vi.fn(async (_key: string, _operation: string): Promise<RemoteResult<ConnectorOperationId>> => ({ ok: true, value: OP }))
   const cancel = vi.fn(async (_key: string, _id: ConnectorOperationId): Promise<RemoteResult<void>> => ({ ok: true, value: undefined }))
   class Remote extends Service {
     constructor() { super(ctx, 'remote') }
-    $stream() {
-      return {
-        async *[Symbol.asyncIterator]() {
-          for (;;) {
-            const next = queue.shift()
-            if (next !== undefined) { yield { value: next, accept: () => { accepted++ } }; continue }
-            if (closed) return
-            await new Promise<void>((resolve) => { wake = resolve })
-          }
-        },
-        dispose: closeStream,
-      }
+    $stream(options: RemoteStreamOptions<ConnectorAccountsView>) {
+      const stream = new RemoteStream({ generation: { getSnapshot: () => undefined, subscribe: () => () => {} } } as never, options)
+      return stream
     }
   }
   new Remote()
-  ctx.provide('remote.connectorAccounts', { watch: vi.fn(), start, cancel })
+  ctx.provide('remote.connectorAccounts', {
+    watch: (signal: AbortSignal) => {
+      opens++
+      const generation = failure
+      const resetting = () => { if (failure === generation) failure = undefined }
+      return watch(signal, resetting)
+    },
+    start,
+    cancel,
+  } as never)
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
   await ctx.plugin(SlotRegistry)
@@ -85,15 +119,21 @@ async function bench() {
   } } as never, () => null)
   const bundles = (slot: 'plugins.bundle.config' | 'plugins.bundle.activation') =>
     ctx.slots.entries(slot).map(item => [item.options.key, bundleFaceOf(item).account])
+  const publish = async (...entries: ConnectorAccountEntry[]): Promise<void> => {
+    queue.push({ accounts: entries })
+    wake?.()
+    // A stream yields a queued view on the microtask after its opener resumes.
+    await vi.waitFor(() => { expect(queue).toEqual([]); return tick() })
+  }
   return {
-    ctx, locale, start, cancel, closeStream, bundles,
-    mount: () => ctx.plugin({ inject: [...inject], apply }),
-    async publish(...entries: ConnectorAccountEntry[]) {
-      const target = accepted + 1
-      queue.push({ accounts: entries })
-      wake?.()
-      await vi.waitFor(() => { expect(accepted).toBe(target) })
+    ctx, locale, start, cancel, watch, stopped, fail, opened, publish, bundles,
+    /** Follow the page's stream to the generation a reconnect opens, which delivers the next published view. */
+    async reconnect(face: Pick<ConnectorAccountFace, 'reconnect'>): Promise<void> {
+      const before = opens
+      face.reconnect()
+      await vi.waitFor(() => { expect(opens).toBe(before + 1) })
     },
+    mount: () => ctx.plugin({ inject: [...inject], apply }),
   }
 }
 
@@ -159,5 +199,25 @@ it('withdraws every surface, the dictionaries, and the stream when the plugin un
     expect(b.ctx.slots.entries(slot)).toEqual([])
   }
   expect(b.locale.bind(NS)('action.cancel')).toBe('action.cancel')
-  expect(b.closeStream).toHaveBeenCalledOnce()
+  // Disposal stops the stream the surfaces read from, so its generation aborts.
+  expect(b.opened()).toBe(1)
+  await vi.waitFor(() => { expect(b.stopped).toHaveBeenCalledOnce() })
+})
+
+it('opens the account stream again from the face after it failed, so the sections leave the outage', async () => {
+  const b = await bench()
+  await b.mount()
+  await b.publish(entry(FIXTURE))
+  const [section] = b.ctx.slots.entries('plugins.bundle.config')
+  assert(section !== undefined)
+  const face = bundleFaceOf(section)
+  // The stream fails for good; the page reports the outage until the face reconnects it.
+  vi.spyOn(b.ctx.logger, 'warn').mockImplementation(() => {})
+  b.fail(new Error('Host restarted'))
+  await vi.waitFor(() => { expect(face.hooks.connectorAccounts.getSnapshot().linked).toBe(false) })
+  await b.reconnect(face)
+  expect(b.watch).toHaveBeenCalledTimes(2)
+  await b.publish(entry(OTHER))
+  expect(face.hooks.connectorAccounts.getSnapshot().linked).toBe(true)
+  expect([...face.hooks.connectorAccounts.getSnapshot().accounts.keys()]).toEqual([OTHER])
 })

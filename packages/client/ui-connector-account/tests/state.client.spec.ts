@@ -20,6 +20,8 @@ const waiting = (url?: string, id = OP): Partial<ConnectorAccountEntry> =>
   ({ operation: { id, ...url === undefined ? {} : { authorizationUrl: url } } })
 
 function fixture() {
+  // Each opened stream has its own stop flag, since a reconnect opens another after the last one failed. The queue and
+  // failure belong to the test, which publishes to and fails the stream that is current.
   const queue: ConnectorAccountsView[] = []
   let wake: (() => void) | undefined, closed = false, failure: Error | undefined, accepted = 0
   let options!: RemoteStreamOptions<ConnectorAccountsView>
@@ -132,7 +134,7 @@ it('reports a call that did not finish with a fresh notice each time', () => {
   expect(b.state().notice).toEqual({ seq: 2, kind: 'action-failed' })
 })
 
-it('keeps the buttons disabled and logs a terminal stream failure, opening no second stream', async () => {
+it('marks the page unlinked and logs a terminal stream failure, keeping the last accounts', async () => {
   const b = fixture()
   const warn = vi.spyOn(b.ctx.logger, 'warn').mockImplementation(() => {})
   await b.publish(entry(FIXTURE))
@@ -141,6 +143,46 @@ it('keeps the buttons disabled and logs a terminal stream failure, opening no se
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('connector accounts stream failed'), expect.any(Error))
   expect(b.streams).toHaveLength(1)
   expect([...b.state().accounts.keys()]).toEqual([FIXTURE])
+})
+
+it('opens a new stream on reconnect and clears the outage once it delivers', async () => {
+  const b = fixture()
+  vi.spyOn(b.ctx.logger, 'warn').mockImplementation(() => {})
+  await b.publish(entry(FIXTURE))
+  b.fail(new Error('Host restarted'))
+  await vi.waitFor(() => { expect(b.state().linked).toBe(false) })
+  b.browser.reconnect()
+  await vi.waitFor(() => { expect(b.streams).toHaveLength(2) })
+  // The last accounts stay while the outage is shown, and the new stream replaces them once it delivers.
+  expect([...b.state().accounts.keys()]).toEqual([FIXTURE])
+  expect(b.state().linked).toBe(false)
+  await b.publish(entry(OTHER))
+  expect(b.state().linked).toBe(true)
+  expect([...b.state().accounts.keys()]).toEqual([OTHER])
+})
+
+it('opens nothing more for a second reconnect before the new stream delivers', async () => {
+  const b = fixture()
+  vi.spyOn(b.ctx.logger, 'warn').mockImplementation(() => {})
+  await b.publish(entry(FIXTURE))
+  b.fail(new Error('Host restarted'))
+  await vi.waitFor(() => { expect(b.state().linked).toBe(false) })
+  b.browser.reconnect()
+  b.browser.reconnect()
+  expect(b.streams).toHaveLength(2)
+  await b.publish(entry(OTHER))
+  expect(b.state().linked).toBe(true)
+  expect(b.streams).toHaveLength(2)
+})
+
+it('opens no stream for a reconnect asked for after disposal', async () => {
+  const b = fixture()
+  vi.spyOn(b.ctx.logger, 'warn').mockImplementation(() => {})
+  b.fail(new Error('Host restarted'))
+  await vi.waitFor(() => { expect(b.state().linked).toBe(false) })
+  await b.browser.dispose()
+  b.browser.reconnect()
+  expect(b.streams).toHaveLength(1)
 })
 
 it('opens nothing and reports nothing after disposal', async () => {

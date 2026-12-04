@@ -39,20 +39,27 @@ export class BrowserAccounts {
   private readonly followed = new Map<string, { readonly id: ConnectorOperationId; readonly opened: Set<string> }>()
   private seq = 0
   private disposed = false
-  private readonly stream: RemoteStream<ConnectorAccountsView>
-  private readonly observing: Promise<void>
+  /** Every stream this page opened; disposal stops them all, including one a reconnect opened. */
+  private readonly streams: RemoteStream<ConnectorAccountsView>[] = []
+  private observing: Promise<void> | undefined
+  /** Whether the latest stream failed for good; another reconnect before the next one delivers opens nothing. */
+  private idle = false
 
   /**
    * @param ctx - the browser context carrying the Remote client.
    * @param remote - the `connectorAccounts` Remote.
    */
-  constructor(private readonly ctx: Context, remote: Pick<ClientRemote['connectorAccounts'], 'watch'>) {
-    this.stream = ctx.remote.$stream<ConnectorAccountsView>({
-      name: 'Connector accounts', open: signal => remote.watch(signal),
-      ended: () => new Error('Connector accounts stream ended'),
-      carrierFailed: () => { this.patch({ linked: false }) },
-    })
-    this.observing = this.observe()
+  constructor(private readonly ctx: Context, private readonly remote: Pick<ClientRemote['connectorAccounts'], 'watch'>) {
+    this.open()
+  }
+
+  /**
+   * Open the account stream again after it failed for good. The page keeps its last accounts until the new stream
+   * delivers.
+   */
+  reconnect(): void {
+    if (this.disposed || !this.idle) return
+    this.open()
   }
 
   /**
@@ -85,24 +92,40 @@ export class BrowserAccounts {
    */
   async dispose(): Promise<void> {
     this.disposed = true
-    await this.stream.dispose()
+    for (const stream of this.streams) await stream.dispose()
     await this.observing
   }
 
-  private async observe(): Promise<void> {
+  private open(): void {
+    const stream = this.ctx.remote.$stream<ConnectorAccountsView>({
+      name: 'Connector accounts', open: signal => this.remote.watch(signal),
+      ended: () => new Error('Connector accounts stream ended'),
+      carrierFailed: () => { this.patch({ linked: false }) },
+    })
+    this.streams.push(stream)
+    this.observing = this.observe(stream)
+  }
+
+  private async observe(stream: RemoteStream<ConnectorAccountsView>): Promise<void> {
+    // The stream is open: it either stops for good or is disposed.
+    this.idle = false
+    let failed = true
     try {
-      for await (const item of this.stream) {
+      for await (const item of stream) {
         // An item the stream yielded just before disposal must not reach the disposed page.
         if (this.disposed) return
         this.show(item.value.accounts)
         item.accept()
       }
+      // A stream that returns was stopped rather than failed.
+      failed = false
     } catch (error) {
-      // A terminal failure, such as a Host without the registry, leaves the buttons disabled until the page reloads.
+      // A terminal failure, such as a Host without the registry, leaves the buttons disabled until the page reconnects.
       if (this.disposed) return
       this.patch({ linked: false })
-      this.ctx.logger.warn('connector accounts stream failed; reload the page to reconnect: %s', error)
+      this.ctx.logger.warn('connector accounts stream failed; reconnect from the Plugins page: %s', error)
     }
+    if (failed) this.idle = true
   }
 
   private show(entries: readonly ConnectorAccountEntry[]): void {

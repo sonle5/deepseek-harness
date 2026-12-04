@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentProps, ReactNode } from 'react'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -34,6 +34,7 @@ function setup(autoFocus = true, extraOption?: ReactNode) {
     return options?.fallback ?? null
   }
   render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={select}
+    openModelSettings={vi.fn()}
     resolveText={text => typeof text === 'string' ? text : text.en} t={makeTranslate(en)} renderSlot={renderSlot} />)
   const trigger = screen.getByRole('button', { name: /^Select model/ })
   fireEvent.click(trigger)
@@ -113,4 +114,64 @@ it('keeps the baseline model-save lock on both summary and detail controls', () 
   fireEvent.click(screen.getByRole('menuitem', { name: 'Fixture settings' }))
   act(() => { directory.update((state) => { state.pending = { provider: 'fixture', model: 'fixture' } }) })
   expect(screen.getByRole('switch').hasAttribute('disabled')).toBe(true)
+})
+
+describe('keyless catalog', () => {
+  function keyless(extra: Partial<ModelDirectoryState> = {}) {
+    const directory = createSnapshotStore<ModelDirectoryState>({
+      current: { provider: 'deepseek-official', model: 'deepseek-flash' }, routable: false,
+      groups: [],
+      failures: [{ id: 'deepseek-official', name: 'DeepSeek API', reason: 'missing-api-key' }],
+      status: 'ready', pending: null, error: null,
+      ...extra,
+    })
+    const openModelSettings = vi.fn()
+    const select = vi.fn()
+    const view = () => render(<ModelSelect locked={false} available directory={directory}
+      load={vi.fn()} select={select} openModelSettings={openModelSettings}
+      resolveText={text => typeof text === 'string' ? text : text.en} t={makeTranslate(en)} renderSlot={() => null} />)
+    return { directory, openModelSettings, select, view }
+  }
+
+  it('asks for the key on the trigger and names the provider once, with one Settings action', () => {
+    const { view, openModelSettings } = keyless()
+    view()
+    const trigger = screen.getByRole('button', { name: 'Add an API key' })
+    expect(trigger.textContent).toBe('Add an API key')
+    fireEvent.click(trigger)
+    expect(screen.getByText('DeepSeek API needs an API key.')).toBeTruthy()
+    // No inert "No models available" sentence beside the cause.
+    expect(screen.queryByText(en['empty.models'])).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open model settings' }))
+    expect(openModelSettings).toHaveBeenCalledExactlyOnceWith()
+  })
+
+  it('keeps a failed load on its own warning row and the loading label never becomes the key prompt', () => {
+    const { view, directory } = keyless({
+      failures: [
+        { id: 'broken', name: 'Broken Provider', message: 'catalog offline' },
+        { id: 'deepseek-official', name: 'DeepSeek API', reason: 'missing-api-key' },
+      ],
+    })
+    view()
+    fireEvent.click(screen.getByRole('button', { name: 'Add an API key' }))
+    expect(screen.getByText('Broken Provider failed to load: catalog offline')).toBeTruthy()
+    expect(screen.getByText('DeepSeek API needs an API key.')).toBeTruthy()
+    // The load warning keeps its own retry; the keyless row offers Settings instead.
+    const loadWarning = screen.getByText('Broken Provider failed to load: catalog offline').parentElement!
+    expect(within(loadWarning).getByRole('button', { name: 'retry' })).toBeTruthy()
+    const keylessRow = screen.getByText('DeepSeek API needs an API key.').parentElement!
+    expect(within(keylessRow).getByRole('button', { name: 'Open model settings' })).toBeTruthy()
+    expect(within(keylessRow).queryByRole('button', { name: 'retry' })).toBeNull()
+    act(() => { directory.update((state) => { state.status = 'loading' }) })
+    expect(screen.queryByText('DeepSeek API needs an API key.')).toBeNull()
+    expect(screen.getByText(en['status.loading'])).toBeTruthy()
+  })
+
+  it('keeps the plain empty state when no failure explains the empty catalog', () => {
+    const { view } = keyless({ failures: [] })
+    view()
+    fireEvent.click(screen.getByRole('button', { name: 'Select model' }))
+    expect(screen.getByText(en['empty.models'])).toBeTruthy()
+  })
 })

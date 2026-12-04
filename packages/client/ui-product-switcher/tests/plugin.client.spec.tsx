@@ -254,6 +254,23 @@ it('shows the failure cause and reveals its report from the failed panel', async
   expect(fake.bridge.revealReport).toHaveBeenCalledTimes(1)
 })
 
+it('reports a log it cannot show when the preload predates the report action', async () => {
+  stubResizeObserver()
+  const reportPath = '/logs/crash-2026-11-01T00-00-00-000Z-composer.log'
+  const fake = fakeBridge()
+  // An older Desktop preload still pushes a report path but exposes no
+  // `revealReport`; the surface must say the log was not shown, not stay silent.
+  const outdated: Record<string, unknown> = { ...fake.bridge }
+  delete outdated.revealReport
+  const { runtime } = await bench(outdated as unknown as DshComposerBridge)
+  const panel = runtime.renderSlot('main', {}, { entryKey: 'composer' })
+  fake.selectFromMain('composer')
+  fake.push(ready({ status: 'failed', error: 'boom', reportPath }))
+  fireEvent.click(panel.view.getByRole('button', { name: 'Show log' }))
+  await act(async () => {})
+  expect(panel.view.getByText('The log file could not be shown. It may have been removed.')).toBeTruthy()
+})
+
 it('mirrors Composer navigation in the sidebar only while Composer is the product', async () => {
   const navigation = {
     views: [

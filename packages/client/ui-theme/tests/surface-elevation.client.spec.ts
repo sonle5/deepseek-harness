@@ -5,8 +5,9 @@
  * in both themes. A column boundary therefore reads as a fill step between
  * sidebar and content, and as a hairline within the content plane. Cards and the
  * composer lift again off the content plane. No resting column surface goes
- * darker than #151517, and the separators are the l1 hairline. Ratios compare relative luminance as WCAG defines it, so a border and
- * a fill are measured the same way.
+ * darker than #151517, and the separators are the l1 hairline. Ratios compare
+ * relative luminance as WCAG defines it, so a border and a fill are measured
+ * the same way.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'

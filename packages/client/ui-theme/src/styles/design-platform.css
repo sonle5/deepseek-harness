@@ -39,9 +39,9 @@ body {
   --dsw-static-green-500-a12: rgb(34 197 94 / 12%);
   --dsw-static-green-900: rgb(35, 60, 44);
   /* The sidebar takes the page colour; the conversation column and the right
-     column share one lifted tone above it, and cards and the composer lift
-     again. Column boundaries are hairlines, never a fill step under the
-     sidebar alone. */
+     column share one content plane, and cards and the composer lift again.
+     Column boundaries are hairlines, never a fill step under the sidebar
+     alone. */
   --dsw-static-composer-ground: rgb(250 250 250);
   --dsw-static-composer-plane: rgb(255 255 255);
   --dsw-static-composer-panel: rgb(255 255 255);

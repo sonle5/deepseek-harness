@@ -2,7 +2,8 @@
  * Fetch-once cache of Host-served records keyed by their authenticated URL:
  * one read per URL while a state stands, cleared on connection replacement,
  * cancelled on disposal. Each store decides what a response means and which
- * states a later request reads again.
+ * states a later request reads again; {@link hostRecordPolicy} supplies that
+ * decision for a record the Host serves or no longer serves.
  */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 
@@ -77,5 +78,26 @@ export class HostReadStore<T> {
       next = this.policy.failed
     }
     if (!signal.aborted) this.state.update((state) => { state[url] = next })
+  }
+}
+
+/**
+ * The policy of a record the Host serves or no longer serves: a transport failure
+ * and a non-404 answer publish the retryable `'error'`, a 404 the permanent
+ * `'missing'`, and an undecodable body `'error'`.
+ * @param isRecord - the record's validator for a decoded body.
+ * @returns the read policy for one record kind, including its `'loading'` state.
+ */
+export function hostRecordPolicy<T>(isRecord: (value: unknown) => value is T): HostReadPolicy<T | 'missing' | 'error' | 'loading'> {
+  return {
+    loading: 'loading',
+    failed: 'error',
+    retryable: state => state === 'error',
+    decode: async (response) => {
+      if (response.status === 404) return 'missing'
+      if (!response.ok) return 'error'
+      const value: unknown = await response.json()
+      return isRecord(value) ? value : 'error'
+    },
   }
 }

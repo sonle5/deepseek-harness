@@ -7,7 +7,7 @@
  * it stays read-only and says so.
  */
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
@@ -117,8 +117,13 @@ export function ReviewTab({
     signal.addEventListener('abort', forget, { once: true })
     return () => { signal.removeEventListener('abort', forget) }
   }, [signal, actions, tab.id])
+  // A summary that stands settles the read; only a cleared one (a replaced connection) reads again here.
+  const summaryRead = useRef<string | null>(null)
   useEffect(() => {
-    if (summary === undefined) void loadChangesSummary(sessionId, seq)
+    const url = changesSummaryUrl(sessionId, seq)
+    if (summary !== undefined && summaryRead.current === url) return
+    summaryRead.current = url
+    void loadChangesSummary(sessionId, seq)
   }, [summary, sessionId, seq, loadChangesSummary])
   useEffect(() => {
     if (host === null) void reloadPresentedHost()
@@ -158,7 +163,7 @@ export function ReviewTab({
   const split = state?.split === true
   const wrap = state?.wrap === true
   const native = host !== null && host !== 'error' && host.available && phase !== 'nativeUnavailable'
-  const summaryState = summary === undefined || summary === 'loading' ? 'loading' : summary === 'missing' ? 'missing' : 'ready'
+  const summaryState = summary === undefined || summary === 'loading' ? 'loading' : summary === 'missing' ? 'missing' : summary === 'error' ? 'error' : 'ready'
   return (
     <div className={`${diffCss.root} ${css.root}`} data-changes-review data-review-state={summaryState}>
       <div className={diffCss.header}>
@@ -222,6 +227,10 @@ export function ReviewTab({
         data-review-notice={action?.kind}>{feedback}</p>}
       {summaryState === 'loading' && <p className={diffCss.status} role="status">{t('diff.loading')}</p>}
       {summaryState === 'missing' && <p className={diffCss.status}>{t('diff.missing')}</p>}
+      {summaryState === 'error' && <div className={diffCss.status}>
+        <span>{t('diff.error')}</span>
+        <Button size="sm" onClick={() => { void loadChangesSummary(sessionId, seq) }}>{t('presented.retry')}</Button>
+      </div>}
       {file !== undefined && <FileDiff state={diffState} split={split} wrap={wrap} t={t}
         retry={() => { void loadChangesDiff(sessionId, seq, index) }}
         hunkActions={git === undefined ? undefined : {

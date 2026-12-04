@@ -40,13 +40,13 @@ function entry(display: ConnectorAccountDisplay = DISCONNECTED, extra: Partial<C
 
 function face(change: Partial<ConnectorAccountsState> = {}, accounts: readonly ConnectorAccountEntry[] = [entry()]) {
   const current: ConnectorAccountsState = {
-    accounts: new Map(accounts.map(item => [item.key, item])), linked: true, notice: undefined, ...change,
+    accounts: new Map(accounts.map(item => [item.key, item])), linked: true, openPages: new Set(), notice: undefined, ...change,
   }
   return {
     useConnectorAccounts: <R,>(selector: (value: ConnectorAccountsState) => R): R => selector(current),
     start: vi.fn<ConnectorAccountFace['start']>(async () => STARTED),
     cancel: vi.fn<ConnectorAccountFace['cancel']>(async () => ({ ok: true, value: undefined })),
-    account: KEY, resolveText, follow: vi.fn(), failed: vi.fn(), dismissNotice: vi.fn(), t,
+    account: KEY, resolveText, follow: vi.fn(), openPage: vi.fn(), failed: vi.fn(), reconnect: vi.fn(), dismissNotice: vi.fn(), t,
   }
 }
 
@@ -68,7 +68,7 @@ it('shows the registrant title, status, detail, notes, and hint, and starts each
   expect(props.follow.mock.calls).toEqual([[KEY, OP], [KEY, OP]])
 })
 
-it('disables the buttons while a call is pending or the Host stream is down', async () => {
+it('disables the buttons while a call is pending', async () => {
   const props = face()
   const answer = Promise.withResolvers<RemoteResult<ConnectorOperationId>>()
   props.start.mockReturnValueOnce(answer.promise)
@@ -78,9 +78,55 @@ it('disables the buttons while a call is pending or the Host stream is down', as
   await act(async () => { answer.resolve(STARTED) })
   expect(disabled()).toEqual([false])
   expect(props.failed).not.toHaveBeenCalled()
-  cleanup()
-  render(<ConnectorAccountSectionEntry {...face({ linked: false })} />)
-  expect(disabled()).toEqual([true])
+})
+
+it('shows the outage in place of the last status and reconnects instead of disabling the buttons', () => {
+  const display: ConnectorAccountDisplay = {
+    ...DISCONNECTED,
+    phase: 'connected', status: '已连接', detail: '旧的详情',
+    notes: [{ text: '旧的说明' }], failure: { text: '旧的失败。' },
+    buttons: [{ label: '断开', command: { kind: 'start', operation: 'disconnect' } }, { label: '检查', command: { kind: 'start', operation: 'check' } }],
+  }
+  const props = sectionOf(display, { linked: false })
+  const { container } = render(<ConnectorAccountSectionEntry {...props} />)
+  expect(container.querySelector('[data-connector-account="outage"]')).toBeTruthy()
+  expect(screen.getByText(zh['outage.status'])).toBeTruthy()
+  expect(screen.getByText(zh['outage.hint'])).toBeTruthy()
+  // The last status, detail, notes, failure, and their buttons no longer read as current.
+  for (const text of ['已连接', '旧的详情', '旧的说明', '旧的失败。', '断开', '检查']) expect(screen.queryByText(text)).toBeNull()
+  // No operation was started here, so there is no page action to offer.
+  expect(screen.queryByText(zh['outage.operation'])).toBeNull()
+  expect(screen.queryByRole('button', { name: zh['outage.open'] })).toBeNull()
+  fireEvent.click(button(zh['outage.reconnect']))
+  expect(props.reconnect).toHaveBeenCalledOnce()
+  expect(props.start).not.toHaveBeenCalled()
+})
+
+it('hides the outage page action for an operation this browser did not follow', () => {
+  const display: ConnectorAccountDisplay = {
+    phase: 'connecting', status: '等待浏览器', notes: [],
+    buttons: [{ label: '打开授权页', command: { kind: 'open' } }],
+  }
+  const props = face({ linked: false }, [
+    entry(display, { operation: { id: OP, authorizationUrl: 'https://example.com/a' } }),
+  ])
+  render(<ConnectorAccountSectionEntry {...props} />)
+  expect(screen.queryByText(zh['outage.operation'])).toBeNull()
+  expect(screen.queryByRole('button', { name: zh['outage.open'] })).toBeNull()
+})
+
+it('opens the authorization page again during the outage through the face, which opens nothing else', () => {
+  const display: ConnectorAccountDisplay = {
+    phase: 'connecting', status: '等待浏览器', notes: [],
+    buttons: [{ label: '打开授权页', command: { kind: 'open' } }],
+  }
+  const props = face({ linked: false, openPages: new Set([KEY]) }, [
+    entry(display, { operation: { id: OP, authorizationUrl: 'https://example.com/a' } }),
+  ])
+  render(<ConnectorAccountSectionEntry {...props} />)
+  expect(screen.getByText(zh['outage.operation'])).toBeTruthy()
+  fireEvent.click(button(zh['outage.open']))
+  expect(props.openPage).toHaveBeenCalledWith(KEY)
 })
 
 it('asks before a button that changes the account outside DSH and starts it only after the user accepts', async () => {
@@ -142,6 +188,19 @@ it('reports a start whose result is a failure or whose call rejected, without fo
   expect(props.follow).not.toHaveBeenCalled()
 })
 
+it.each(['javascript:alert(1)', 'http://example.com/a'])('opens no authorization page for %s', (url) => {
+  const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null)
+  onTestFinished(() => { windowOpen.mockRestore() })
+  const display: ConnectorAccountDisplay = {
+    phase: 'connecting', status: '等待浏览器', notes: [],
+    buttons: [{ label: '打开授权页', command: { kind: 'open' } }],
+  }
+  const props = face({}, [entry(display, { operation: { id: OP, authorizationUrl: url } })])
+  render(<ConnectorAccountSectionEntry {...props} />)
+  fireEvent.click(button('打开授权页'))
+  expect(windowOpen).not.toHaveBeenCalled()
+})
+
 it('cancels the operation in progress and opens its authorization page again on request', async () => {
   const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null)
   onTestFinished(() => { windowOpen.mockRestore() })
@@ -159,6 +218,14 @@ it('cancels the operation in progress and opens its authorization page again on 
   props.cancel.mockResolvedValueOnce(REFUSED)
   await click('取消')
   expect(props.failed).toHaveBeenCalledOnce()
+  // An open button whose operation has no page opens nothing.
+  cleanup()
+  const bare = sectionOf({ ...display, buttons: [{ label: '打开授权页', command: { kind: 'open' } }] })
+  windowOpen.mockClear()
+  render(<ConnectorAccountSectionEntry {...bare} />)
+  fireEvent.click(button('打开授权页'))
+  expect(windowOpen).not.toHaveBeenCalled()
+  cleanup()
   // A cancel button with no operation in progress calls nothing.
   cleanup()
   const idle = sectionOf(display)
@@ -235,7 +302,7 @@ it('starts once for a second click before the first call answers', async () => {
   expect(props.follow).toHaveBeenCalledOnce()
 })
 
-it('shows the latest notice with the registrant text or the shared failure copy', () => {
+it('shows the latest notice, including a lost stream, with the registrant text or the shared failure copy', () => {
   const toast = (notice: ConnectorAccountsState['notice']) => <ConnectorAccountToastEntry {...face({ notice })} />
   const { rerender } = render(toast(undefined))
   expect(document.body.textContent).toBe('')
@@ -243,4 +310,6 @@ it('shows the latest notice with the registrant text or the shared failure copy'
   expect(screen.getByText('演示已连接')).toBeTruthy()
   rerender(toast({ seq: 2, kind: 'action-failed' }))
   expect(screen.getByText(zh['notice.action-failed'])).toBeTruthy()
+  rerender(toast({ seq: 3, kind: 'stream-failed' }))
+  expect(screen.getByText(zh['notice.stream-failed'])).toBeTruthy()
 })

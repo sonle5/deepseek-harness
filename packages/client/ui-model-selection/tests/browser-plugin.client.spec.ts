@@ -78,6 +78,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
   let routable = true
   let catalogFailure = false
   let groups = GROUPS
+  let failures: { id: string; name: string }[] = []
   let selectionFailure: RemoteError<'session/writer-held'> | undefined
   const sessionRemote = {
     modelCatalog: () => {
@@ -89,7 +90,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
           default: defaultSelection,
           routableProviders: routable ? ['deepseek-official'] : [],
           groups: routable ? groups : [],
-          failures: [],
+          failures,
         },
       })
     },
@@ -200,6 +201,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     setGroups: (next: typeof GROUPS) => { groups = next },
     setCatalogFailure: (next: boolean) => { catalogFailure = next },
     setRoutable: (next: boolean) => { routable = next },
+    setFailures: (next: { id: string; name: string }[]) => { failures = next },
     blockOf: (key: string) => blocks.get(sid(key)),
   }
 }
@@ -535,6 +537,22 @@ describe('ui-model-selection dual entry', () => {
     expect(face.directory.getSnapshot().current).toEqual(intended)
     expect(b.blockOf('s1')).toBeUndefined()
     expect(b.calls.select).toBe(0)
+  })
+
+  it('describes a keyless route in the /model popup as a missing key, not a load failure', async () => {
+    const b = await bench()
+    b.mint('keyless')
+    b.setRoutable(false)
+    b.setGroups([])
+    b.setFailures([{ id: 'deepseek-official', name: 'DeepSeek API', reason: 'missing-api-key' } as never])
+    // Invalidate the shared catalog, then load once under the keyless answer; the popup reads that directory.
+    b.remote.emit('credentials/record-updated', ['DEEPSEEK_API_KEY'])
+    await vi.waitFor(() => { expect(b.ctx.modelDirectories.directoryFor(sid('keyless')).store.getSnapshot().status).not.toBe('ready') })
+    await b.ctx.modelDirectories.directoryFor(sid('keyless')).load()
+    const options = await b.popup().options(projection('keyless'), new AbortController().signal)
+    expect(options.map((option: SelectOption) => [option.label, option.detail])).toEqual([
+      ['DeepSeek API', zh['status.missingKey'].replace('{name}', 'DeepSeek API')],
+    ])
   })
 
   it('an unknown session fails loud at the seat inject', async () => {

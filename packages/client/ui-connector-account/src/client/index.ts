@@ -54,7 +54,9 @@ export function apply(ctx: Context): void {
     cancel: (key, id) => remote.cancel(key, id),
     resolveText: text => ctx.locale.resolveText(text),
     follow: (key, id) => { browser.follow(key, id) },
+    openPage: (key) => { browser.openPage(key) },
     failed: () => { browser.failed() },
+    reconnect: () => { browser.reconnect() },
     dismissNotice: () => { browser.dismissNotice() },
   }
   ctx.effect(function* () {

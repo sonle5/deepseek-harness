@@ -149,6 +149,7 @@ describe('ReviewTab', () => {
     revision?: number
     address?: string
     cwd?: string | undefined
+    overrides?: Partial<ReviewInjected>
   } = {}) {
     const summaries = options.summaries ?? new ChangesSummaryStore()
     const diffs = options.diffs ?? new ChangesDiffStore()
@@ -196,6 +197,7 @@ describe('ReviewTab', () => {
       useChangesAction: hookOf(review.actions),
       t: makeTranslate(options.locale ?? en),
       ...injected,
+      ...options.overrides,
     } as ReviewTabProps
     const view = render(<ReviewTab {...runtime} />)
     return {
@@ -418,6 +420,56 @@ describe('ReviewTab', () => {
     expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('unified')
     expect(view.container.querySelectorAll('[data-diff-line]')).toHaveLength(MAX_RENDERED_LINES)
     expect(view.container.querySelector('[data-diff-truncated]')?.textContent).toBe(`只显示前 ${MAX_RENDERED_LINES} 行`)
+  })
+
+  it('reads a persistently failing summary once per mount, and only Retry asks again', async () => {
+    const summaries = new ChangesSummaryStore()
+    const fetcher = vi.fn(async () => new Response('failed', { status: 500 }))
+    vi.stubGlobal('fetch', fetcher)
+    const loadChangesSummary = vi.fn<ReviewInjected['loadChangesSummary']>((sessionId, seq) => summaries.load(sessionId, seq))
+    const { view } = mount({ summaries, overrides: { loadChangesSummary } })
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[SUMMARY_URL]).toBe('error') })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(loadChangesSummary).toHaveBeenCalledTimes(1)
+    expect(view.getByText(en['diff.error'])).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: en['presented.retry'] }))
+    await vi.waitFor(() => { expect(fetcher).toHaveBeenCalledTimes(2) })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(summaries.state.getSnapshot()[SUMMARY_URL]).toBe('error')
+  })
+
+  it('reads the cleared summary again after a replaced connection, once', async () => {
+    const summaries = new ChangesSummaryStore()
+    const fetcher = vi.fn(async () => Response.json(summary))
+    vi.stubGlobal('fetch', fetcher)
+    const loadChangesSummary = vi.fn<ReviewInjected['loadChangesSummary']>((sessionId, seq) => summaries.load(sessionId, seq))
+    mount({ summaries, overrides: { loadChangesSummary } })
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[SUMMARY_URL]).toEqual(summary) })
+    const reads = loadChangesSummary.mock.calls.length
+    summaries.reset()
+    await vi.waitFor(() => { expect(fetcher).toHaveBeenCalledTimes(2) })
+    await vi.waitFor(() => { expect(summaries.state.getSnapshot()[SUMMARY_URL]).toEqual(summary) })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(loadChangesSummary).toHaveBeenCalledTimes(reads + 1)
+  })
+
+  it('reports a failed summary read as retryable instead of missing changes', () => {
+    const summaries = new ChangesSummaryStore()
+    summaries.state.set({ [SUMMARY_URL]: 'error' })
+    const { view, injected } = mount({ summaries, locale: zh })
+    expect(view.container.querySelector('[data-changes-review]')?.getAttribute('data-review-state')).toBe('error')
+    expect(view.getByText(zh['diff.error'])).toBeTruthy()
+    expect(view.queryByText(zh['diff.missing'])).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: zh['presented.retry'] }))
+    expect(injected.loadChangesSummary).toHaveBeenCalledTimes(2)
+    expect(injected.loadChangesSummary).toHaveBeenLastCalledWith('viewed', 5)
+    act(() => { summaries.state.set({ [SUMMARY_URL]: 'missing' }) })
+    expect(view.getByText(zh['diff.missing'])).toBeTruthy()
+    expect(view.queryByText(zh['diff.error'])).toBeNull()
+    expect(view.queryByRole('button', { name: zh['presented.retry'] })).toBeNull()
   })
 
   it('falls back to the first file for an index the summary does not list, and forgets its state with the tab', () => {

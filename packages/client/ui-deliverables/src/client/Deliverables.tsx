@@ -1,6 +1,9 @@
-/** The changed-files card, shown only while the Host serves the turn's summary, and explicitly declared files for a closing turn. */
+/**
+ * The changed-files card, shown while the Host serves the turn's summary or
+ * reports a failed read, and explicitly declared files for a closing turn.
+ */
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
@@ -62,7 +65,8 @@ export function DeliverablesTail(props: PropsRuntime<'conversation.chat.turnTail
 /**
  * Render the changed-files card, once the Host has served the announced
  * summary and it lists a file, and shared native opening controls for declared
- * files. A summary the Host no longer serves leaves no card.
+ * files. A summary the Host no longer serves leaves no card; a failed read
+ * offers Retry instead of reporting the changes as gone.
  * @param props - matched announcement and files, workspace opener, and localized copy.
  * @returns the closing turn's file rows.
  */
@@ -80,12 +84,19 @@ export function Deliverables({
   const host = usePresentedHost(value => value)
   const announced = showCodeDiff ? matched.changes : null
   const summary = useChangesSummary(value => announced === null ? undefined : value[changesSummaryUrl(sessionId, announced.seq)])
+  // A summary that stands settles the read; only a cleared one (a replaced connection) or a new announcement reads again here.
+  const mounted = useRef<string | null>(null)
   useEffect(() => {
-    if (announced !== null && summary === undefined) void loadChangesSummary(sessionId, announced.seq)
+    if (announced === null) return
+    const url = changesSummaryUrl(sessionId, announced.seq)
+    if (summary !== undefined && mounted.current === url) return
+    mounted.current = url
+    void loadChangesSummary(sessionId, announced.seq)
   }, [announced, summary, sessionId, loadChangesSummary])
   const changes = announced !== null && typeof summary === 'object' && summary.files.length > 0
     ? { seq: announced.seq, ...summary }
     : null
+  const summaryError = announced !== null && summary === 'error'
   const collapsible = matched.presented.length > COLLAPSED_PRESENTED_COUNT
   const presented = collapsible && !expanded
     ? matched.presented.slice(0, COLLAPSED_PRESENTED_COUNT)
@@ -97,9 +108,13 @@ export function Deliverables({
     {changes !== null && <ChangedFiles changes={changes} t={t}
       sessionId={sessionId} useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff}
       openReview={(index) => { openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index) }} />}
+    {summaryError && <div className={css.summaryStatus} data-changes-summary-error>
+      <span>{t('diff.error')}</span>
+      <Button size="sm" onClick={() => { void loadChangesSummary(sessionId, announced.seq) }}>{t('presented.retry')}</Button>
+    </div>}
     {matched.presented.length > 0 && <div
       className={css.root}
-      data-after-changes={changes !== null || undefined}
+      data-after-changes={changes !== null || summaryError || undefined}
     >
       {host === 'error' && <div className={css.hostStatus}>
         <span>{t('presented.hostError')}</span>

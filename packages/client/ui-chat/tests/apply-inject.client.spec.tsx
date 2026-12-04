@@ -284,6 +284,10 @@ describe('Chat inject API', () => {
     const forkCreated = vi.spyOn(b.runtime.sessions, 'fork').mockImplementation(async (input) => { input.onCreated?.(ROOT); return ROOT })
     injected.replaceTurn(1, { kind: 'retry' })
     expect(b.session.replaceTurn).toHaveBeenCalledWith(1, { kind: 'retry' })
+    const chooseTurnVersion = vi.spyOn(b.runtime.ctx.uiConversation, 'chooseTurnVersion')
+    injected.selectTurnVersion(1, 2)
+    expect(chooseTurnVersion).toHaveBeenCalledWith(ROOT, 2)
+    chooseTurnVersion.mockRestore()
     injected.forkAt(17)
     expect(track).toHaveBeenCalledWith('branch_session_click', { session_id: ROOT, parent_session_id: ROOT, click_position: 'footer' })
     await b.runtime.sessions.replaceEvents(ROOT, [

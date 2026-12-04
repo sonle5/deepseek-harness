@@ -43,17 +43,21 @@ export function locationCoordinates(location: ConversationLocation): { turn?: nu
 /**
  * Decide whether a Turn's Nodes belong in the visible flow.
  *
- * A Turn an edit or retry withdrew leaves the flow unless the reader chose to
- * see it: choosing an earlier version shows that Turn and hides the ones it
- * replaced. Without a choice every current Turn shows, as before.
+ * An edit or retry withdraws the Turn it replaced, so only current Turns show.
+ * Choosing an earlier version shows that Turn and its own topic's later Turns
+ * in its place. Without a choice every current Turn shows, as before.
  * @param location - the Node's Location.
  * @param view - facts about the view being built.
- * @returns whether the Turn is not withdrawn, or is the chosen version.
+ * @returns whether the Turn is shown in this view.
  */
 export function showsTurnVersion(location: ConversationLocation, view: ConversationNodeViewContext): boolean {
   const turn = location.kind === 'turn' || location.kind === 'step' ? location.turn : undefined
-  if (turn?.withdrawn !== true) return true
-  return view.selectedTurn !== undefined && view.selectedTurn === turn.turn
+  if (turn === undefined) return true
+  const selected = view.selectedTurn
+  if (selected === undefined) return turn.withdrawn !== true
+  // The chosen version's topic ends at the Turn that replaced it; later Turns are other topics.
+  if (turn.turn <= selected + 1) return turn.turn === selected
+  return turn.withdrawn !== true
 }
 
 /**

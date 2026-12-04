@@ -46,10 +46,7 @@ function closedTurn(turn: number, promptEvent: SessionEvent, firstSeq: number): 
   ]
 }
 
-/**
- * Turn 1 answered, then an edit replaced it with Turn 2, then a retry replaced
- * Turn 2 with Turn 3.
- */
+/** Turn 1 answered, then an edit replaced it with Turn 2, then a retry replaced Turn 2 with Turn 3. */
 const EDITED_THEN_RETRIED: SessionEventLikeEntry[] = input(
   ...closedTurn(1, prompt(2, 1, 'prompt-one', 'first wording'), 1),
   rollback(5, 1, 'edit', 1, 4, [2, 3]),
@@ -58,43 +55,30 @@ const EDITED_THEN_RETRIED: SessionEventLikeEntry[] = input(
   ...closedTurn(3, prompt(12, 3, 'prompt-three', 'second wording'), 11),
 )
 
-/** A retry of a retry: two versions of the same wording. */
-const RETRIED_TWICE: SessionEventLikeEntry[] = input(
-  ...closedTurn(1, prompt(2, 1, 'prompt-one', 'same wording'), 1),
-  rollback(5, 1, 'retry', 1, 4, [2, 3]),
-  ...closedTurn(2, prompt(7, 2, 'prompt-two', 'same wording'), 6),
-  rollback(10, 2, 'retry', 6, 9, [7, 8]),
-  ...closedTurn(3, prompt(12, 3, 'prompt-three', 'same wording'), 11),
-)
-
 function read(entries: readonly SessionEventLikeEntry[]) {
   const index = new ConversationLocationIndex()
   index.rebuild(entries)
   return {
     timeline: index.snapshot(),
-    topic: turnTopicVersions(entries, event => index.turnOf(event), turn => index.turnStart(turn)),
     latest: index.latestTurn(),
+    versions: () => turnVersions(
+      index.snapshot().turns,
+      turnTopicVersions(entries),
+      index.latestTurn(),
+    ),
   }
 }
 
 describe('turn versions read from turn/rollback', () => {
-  it('reads every replaced version with its Prompt, range, rollback, and reason, in version order', () => {
-    const { timeline, topic, latest } = read(EDITED_THEN_RETRIED)
-    const versions = turnVersions(timeline.turns, topic, latest)
-
-    expect(versions).toEqual([
-      {
-        turn: 1, start: 1, end: 4, prompt: 'prompt-one', rollback: 5, reason: 'edit',
-      },
-      {
-        turn: 2, start: 6, end: 9, prompt: 'prompt-two', rollback: 10, reason: 'retry',
-      },
+  it('lists the latest topic\'s replaced Turns with their rollback and reason, oldest first', () => {
+    expect(read(EDITED_THEN_RETRIED).versions()).toEqual([
+      { turn: 1, rollback: 5, reason: 'edit' },
+      { turn: 2, rollback: 10, reason: 'retry' },
     ])
   })
 
   it('reads the same versions from a rebuilt window, an incremental tail, and a reload', () => {
-    const state = read(EDITED_THEN_RETRIED)
-    const rebuilt = turnVersions(state.timeline.turns, state.topic, state.latest)
+    const rebuilt = read(EDITED_THEN_RETRIED).versions()
     const appended = new ConversationLocationIndex()
     for (const entry of EDITED_THEN_RETRIED) {
       const event = entry.event
@@ -106,48 +90,32 @@ describe('turn versions read from turn/rollback', () => {
     }
     const incremental = turnVersions(
       appended.snapshot().turns,
-      turnTopicVersions(EDITED_THEN_RETRIED, event => appended.turnOf(event), turn => appended.turnStart(turn)),
+      turnTopicVersions(EDITED_THEN_RETRIED),
       appended.latestTurn(),
     )
 
     expect(incremental).toEqual(rebuilt)
-    // A reload folds the same window again, so no choice depends on the earlier fold.
-    const reloaded = read([...EDITED_THEN_RETRIED])
-    expect(turnVersions(reloaded.timeline.turns, reloaded.topic, reloaded.latest)).toEqual(rebuilt)
+    // A reload folds the same window again, so a chosen version keeps its identity.
+    expect(read([...EDITED_THEN_RETRIED]).versions()).toEqual(rebuilt)
   })
 
-  it('reports an edited Prompt as an edit and a repeated Prompt as a retry', () => {
-    const edited = read(EDITED_THEN_RETRIED)
-    const twice = read(RETRIED_TWICE)
-    const types = turnVersions(edited.timeline.turns, edited.topic, edited.latest).map(version => version.reason)
-    const retried = turnVersions(twice.timeline.turns, twice.topic, twice.latest).map(version => version.reason)
-
-    expect(types).toEqual(['edit', 'retry'])
-    expect(retried).toEqual(['retry', 'retry'])
-  })
-
-  it('lists no version while the latest Turn was never replaced', () => {
-    const entries = input(...closedTurn(1, prompt(2, 1, 'prompt-one', 'only wording'), 1))
-
-    const { timeline, topic, latest } = read(entries)
-    expect(turnVersions(timeline.turns, topic, latest)).toEqual([])
-  })
-
-  it('reads a version whose Prompt is not loaded without naming a Prompt', () => {
-    // The window opens at the rollback, so the withdrawn Turn and its Prompt are both outside it.
-    const entries = input(
-      rollback(5, 1, 'edit', 1, 4, [2, 3]),
-      ...closedTurn(2, prompt(7, 2, 'prompt-two', 'second wording'), 6),
-      rollback(10, 2, 'retry', 6, 9, [7, 8]),
-      ...closedTurn(3, prompt(12, 3, 'prompt-three', 'second wording'), 11),
+  it('stops at the first Turn the topic did not replace, and lists nothing without a rollback', () => {
+    const stopped = input(
+      ...closedTurn(1, prompt(2, 1, 'prompt-one', 'first'), 1),
+      rollback(5, 1, 'retry', 1, 4, [2, 3]),
+      ...closedTurn(2, prompt(7, 2, 'prompt-two', 'first'), 6),
+      ...closedTurn(3, prompt(11, 3, 'third', 'third'), 10),
+      rollback(14, 3, 'edit', 10, 13, [11, 12]),
+      ...closedTurn(4, prompt(16, 4, 'prompt-four', 'fourth'), 15),
     )
-    const { timeline, topic, latest } = read(entries)
+    const unreplaced = input(...closedTurn(1, prompt(2, 1, 'prompt-one', 'only wording'), 1))
 
-    expect(topic.prompts.has(1)).toBe(false)
-    expect(turnVersions(timeline.turns, topic, latest)).toEqual([
-      {
-        turn: 2, start: 6, end: 9, prompt: 'prompt-two', rollback: 10, reason: 'retry',
-      },
-    ])
+    // The latest Turn replaced Turn 3 only, so Turn 1 and Turn 2 belong to an earlier topic.
+    expect(read(stopped).versions()).toEqual([{ turn: 3, rollback: 14, reason: 'edit' }])
+    expect(read(unreplaced).versions()).toEqual([])
+  })
+
+  it('lists nothing while no Turn is loaded', () => {
+    expect(turnVersions(new Map(), { reasons: new Map(), withdrawals: new Map() }, undefined)).toEqual([])
   })
 })

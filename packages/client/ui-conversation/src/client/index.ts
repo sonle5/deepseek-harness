@@ -49,7 +49,7 @@ export type {
   ConversationTurnVersion,
   ConversationViewSnapshotMap, ConversationViewSnapshotStore, StepLocation, TurnLocation,
 } from './contract/conversation.ts'
-export type { TurnTopicVersions, TurnVersionSelectionStore } from './conversation/turn-versions.ts'
+export type { TurnTopicVersions } from './conversation/turn-versions.ts'
 export { EMPTY_CONVERSATION_SNAPSHOT, conversationPhase } from './contract/snapshot.ts'
 export type {
   ConversationPhase, ConversationSnapshot,

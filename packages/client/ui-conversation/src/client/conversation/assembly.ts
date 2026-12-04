@@ -70,7 +70,7 @@ export interface ConversationBinding {
    * List the earlier versions an edit or retry withdrew from the loaded log.
    * @returns withdrawn versions in display order, empty while no Turn was replaced.
    */
-  versions(): ConversationTurnVersion[]
+  versions(): readonly ConversationTurnVersion[]
   /**
    * Show one earlier version of the latest edited or retried Turn in this
    * Session's views, or every current Turn with undefined. View state only:
@@ -94,6 +94,8 @@ class BoundConversation implements ConversationBinding {
   private disposeRetained: () => void = () => {}
   /** Chosen Turn version, mirrored so a snapshot publishes only when the choice moves. */
   private selectedTurn: number | undefined
+  /** Version fold of one window revision; immutable, so every reader shares it. */
+  private versionsAt: { readonly revision: number; readonly versions: readonly ConversationTurnVersion[] } | undefined
 
   /**
    * @param feed - the Session's contiguous event window.
@@ -119,17 +121,18 @@ class BoundConversation implements ConversationBinding {
     this.follow(this.retained.getSnapshot())
   }
 
-  versions(): ConversationTurnVersion[] {
+  versions(): readonly ConversationTurnVersion[] {
     if (!this.following) return []
-    return turnVersions(
+    // The fold reads the whole window, so it is reused until the window changes.
+    const revision = this.feed.getSnapshot().revision
+    if (this.versionsAt?.revision === revision) return this.versionsAt.versions
+    const versions = turnVersions(
       this.assembler.timeline().turns,
-      turnTopicVersions(
-        this.assembler.loadedInputs(),
-        event => this.assembler.turnOf(event),
-        turn => this.assembler.turnStart(turn),
-      ),
+      turnTopicVersions(this.assembler.loadedInputs()),
       this.assembler.latestTurn(),
     )
+    this.versionsAt = { revision, versions }
+    return versions
   }
 
   selectTurnVersion(version: number | undefined): void {

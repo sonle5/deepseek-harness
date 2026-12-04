@@ -1,5 +1,5 @@
 import type {
-  SessionAssistantSettlementEntry, SessionEventLike, SessionEventLikeEntry, SessionTransientEventEntry,
+  SessionAssistantSettlementEntry, SessionEventLikeEntry, SessionTransientEventEntry,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { LlmAttemptId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
@@ -277,15 +277,6 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
    */
   turnStart(turn: number): SessionEvent<'turn/start'> | undefined {
     return this.locationIndex.turnStart(turn)
-  }
-
-  /**
-   * Resolve the Turn one loaded event belongs to.
-   * @param event - loaded event.
-   * @returns its Turn number, or undefined outside a Turn.
-   */
-  turnOf(event: SessionEventLike): number | undefined {
-    return this.locationIndex.turnOf(event)
   }
 
   /**

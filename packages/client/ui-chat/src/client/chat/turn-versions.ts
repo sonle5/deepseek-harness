@@ -15,10 +15,10 @@ export interface PromptVersionPositions {
 /**
  * Read the versions one Prompt row compares.
  *
- * Every Prompt that carried one of the Turn's versions compares the same
- * versions, so the replaced and the replacing Prompt agree on which version
- * they show. A retry repeated its Prompt and the replacing Prompt follows the
- * last version; an edit started new text, so the replaced Prompt keeps none.
+ * The Prompt that opened the current version compares every version the run
+ * replaced. The Prompt a retry repeated compares them too, because it is the
+ * same text again; an edit started new text, so the Prompt it replaced keeps
+ * no switcher.
  * @param turn - Turn number of the Prompt row.
  * @param versions - versions of the latest edited or retried Turn, oldest first.
  * @param selected - version Turn the reader selected, or undefined for the current one.
@@ -30,14 +30,10 @@ export function promptVersionPositions(
   selected: number | undefined,
 ): PromptVersionPositions | undefined {
   if (versions === undefined || versions.length === 0) return undefined
-  ;(globalThis as unknown as { __pv?: unknown[] }).__pv = [...(globalThis as unknown as { __pv?: unknown[] }).__pv ?? [], turn]
-  const first = versions[0] as ConversationTurnVersion
   const latest = versions[versions.length - 1] as ConversationTurnVersion
   // A retry repeats the Prompt of the Turn before the one it withdrew.
   const repeated = versions.some(version => version.turn === turn - 1 && version.reason === 'retry')
-  if (!repeated && turn !== latest.turn + 1) return undefined
-  // Every Prompt of the run compares, so the replaced and the replacing Prompt agree.
-  if (turn < first.turn - 1 || turn > latest.turn + 1) return undefined
+  if (turn !== latest.turn + 1 && !repeated) return undefined
   const shown = versions.some(version => version.turn === selected)
   return { versions, selected: shown ? selected : undefined }
 }

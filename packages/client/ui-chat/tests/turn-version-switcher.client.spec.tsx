@@ -8,17 +8,25 @@ import type { ConversationTurnVersion } from '@deepseek-ai/dsh-client-ui-convers
 import { zh } from '../src/client/locale.ts'
 import { TurnVersionSwitcher } from '../src/client/chat/TurnVersionSwitcher.tsx'
 import { promptVersionPositions } from '../src/client/chat/turn-versions.ts'
+import { showsTurnVersion } from '../src/client/conversation-nodes/common.ts'
+import type { TurnLocation } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 
 const t = makeTranslate(zh, commonZh)
 
 function version(turn: number, reason: 'edit' | 'retry'): ConversationTurnVersion {
+  return { turn, rollback: turn * 5 + 4, reason }
+}
+
+function location(turn: number, withdrawn: boolean): TurnLocation {
   return {
     turn,
-    start: turn * 5,
-    end: turn * 5 + 3,
-    prompt: `prompt-${turn}` as ConversationTurnVersion['prompt'],
-    rollback: turn * 5 + 4,
-    reason,
+    start: { type: 'turn/start', seq: SessionSeq(turn * 5), time: turn, data: { turn } },
+    end: { type: 'turn/end', seq: SessionSeq(turn * 5 + 3), time: turn, data: { turn, reason: { kind: 'completed' } } },
+    status: 'closed',
+    ...withdrawn ? { withdrawn: true as const } : {},
+    steps: [],
+    data: { get: () => undefined, source: () => ({ getSnapshot: () => undefined, subscribe: () => () => {} }) },
   }
 }
 
@@ -65,6 +73,24 @@ describe('turn version positions', () => {
 
   it('opens no switcher on a Prompt that opened neither a version nor the current one', () => {
     expect(promptVersionPositions(1, RETRIED_TWICE, undefined)).toBeUndefined()
+  })
+})
+
+describe('which Turn versions the flow shows', () => {
+  it('shows every current Turn while no version is chosen', () => {
+    expect(showsTurnVersion({ kind: 'turn', turn: location(1, false) }, {})).toBe(true)
+    expect(showsTurnVersion({ kind: 'step', turn: location(1, true), step: location(1, true).steps[0] as never }, {})).toBe(false)
+    expect(showsTurnVersion({ kind: 'session' }, {})).toBe(true)
+  })
+
+  it('shows the chosen version in place of its topic and keeps later topics current', () => {
+    const view = { selectedTurn: 1 }
+    // Topic Turns up to the one that replaced the chosen Turn show only the chosen version.
+    expect(showsTurnVersion({ kind: 'turn', turn: location(1, true) }, view)).toBe(true)
+    expect(showsTurnVersion({ kind: 'turn', turn: location(2, false) }, view)).toBe(false)
+    // A later topic keeps its current Turns, and its own replaced Turns stay hidden.
+    expect(showsTurnVersion({ kind: 'turn', turn: location(3, false) }, view)).toBe(true)
+    expect(showsTurnVersion({ kind: 'turn', turn: location(4, true) }, view)).toBe(false)
   })
 })
 

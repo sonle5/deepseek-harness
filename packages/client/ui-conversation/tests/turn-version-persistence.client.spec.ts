@@ -20,7 +20,7 @@ import type {
   ConversationNodeDefinition, ConversationViewDefinition, ConversationViewNode,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import {
-  createTurnVersionSelectionStore, TURN_VERSION_SELECTION_KEY,
+  createTurnVersionSelectionStore, openTurnVersionSelections, TURN_VERSION_SELECTION_KEY,
 } from '../src/client/conversation/turn-version-selection.ts'
 
 const SESSION_ID = 'persisted' as SessionId
@@ -185,6 +185,8 @@ async function boot(
   uiConversation: UiConversation
   binding: SessionBinding
   conversation: ReturnType<UiConversation['binding']>
+  /** End this browser process, as a reload does. */
+  dispose: () => Promise<void>
 }> {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
@@ -201,7 +203,7 @@ async function boot(
   }
   const conversation = uiConversation.binding(binding)
   if (probe !== undefined) conversation.activate('chat')
-  return { uiConversation, binding, conversation }
+  return { uiConversation, binding, conversation, dispose: () => ctx.fiber.dispose() }
 }
 
 describe('the chosen Turn version survives a reload', () => {
@@ -213,7 +215,7 @@ describe('the chosen Turn version survives a reload', () => {
     expect(JSON.parse(localStorage.getItem(TURN_VERSION_SELECTION_KEY) ?? 'null')).toEqual({ [SESSION_ID]: 1 })
 
     // A reload drops the whole service; only browser storage is left.
-    await (first.binding.ctx.fiber as unknown as { dispose: () => Promise<void> }).dispose()
+    await first.dispose()
     const probe = probeTarget()
     const reloaded = await boot(probe)
     expect(reloaded.conversation.snapshot.getSnapshot().selectedTurnVersion).toBe(1)
@@ -288,8 +290,50 @@ describe('stored values are read, never trusted', () => {
     expect(offline.read(SESSION_ID)).toBeUndefined()
   })
 
+  it('persists through the browser store when one exists', () => {
+    openTurnVersionSelections().write(SESSION_ID, 5)
+    expect(JSON.parse(localStorage.getItem(TURN_VERSION_SELECTION_KEY) ?? 'null')).toEqual({ [SESSION_ID]: 5 })
+    expect(openTurnVersionSelections().read(SESSION_ID)).toBe(5)
+  })
+
   it('reads a stored value the profile already holds', () => {
     localStorage.setItem(TURN_VERSION_SELECTION_KEY, JSON.stringify({ [SESSION_ID]: 3 }))
     expect(createTurnVersionSelectionStore(localStorage).read(SESSION_ID)).toBe(3)
+  })
+
+  it('replaces a stored value that is not a table of Sessions', () => {
+    const selections = createTurnVersionSelectionStore(localStorage)
+    for (const stored of [[1, 2], 'choice', 7, null]) {
+      localStorage.setItem(TURN_VERSION_SELECTION_KEY, JSON.stringify(stored))
+      expect(selections.read(SESSION_ID)).toBeUndefined()
+      selections.write(SESSION_ID, 4)
+      expect(JSON.parse(localStorage.getItem(TURN_VERSION_SELECTION_KEY) ?? 'null')).toEqual({ [SESSION_ID]: 4 })
+    }
+  })
+
+  it('keeps the other Sessions\' choices when one is replaced or cleared', () => {
+    const selections = createTurnVersionSelectionStore(localStorage)
+    const other = 'other' as SessionId
+    selections.write(SESSION_ID, 1)
+    selections.write(other, 2)
+    expect(JSON.parse(localStorage.getItem(TURN_VERSION_SELECTION_KEY) ?? 'null')).toEqual({ [SESSION_ID]: 1, [other]: 2 })
+    selections.write(SESSION_ID, 3)
+    expect(JSON.parse(localStorage.getItem(TURN_VERSION_SELECTION_KEY) ?? 'null')).toEqual({ [SESSION_ID]: 3, [other]: 2 })
+    // An entry whose stored value stopped being a Turn number is dropped on the next write.
+    localStorage.setItem(TURN_VERSION_SELECTION_KEY, JSON.stringify({ [SESSION_ID]: 1, [other]: 'two' }))
+    selections.write(SESSION_ID, 3)
+    expect(JSON.parse(localStorage.getItem(TURN_VERSION_SELECTION_KEY) ?? 'null')).toEqual({ [SESSION_ID]: 3 })
+  })
+
+  it('survives storage that refuses to write', () => {
+    const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+      getItem: () => null,
+      setItem: () => { throw new Error('QuotaExceededError') },
+      removeItem: () => { throw new Error('SecurityError') },
+    }
+    const selections = createTurnVersionSelectionStore(storage)
+    // Quota and private mode only cost the memory of the choice, never the Session.
+    expect(() => { selections.write(SESSION_ID, 1) }).not.toThrow()
+    expect(selections.read(SESSION_ID)).toBeUndefined()
   })
 })

@@ -16,9 +16,9 @@ Versions are read from the append-only log and switched in the browser.
 
 | Rule | Behavior |
 |---|---|
-| Reading versions | The Conversation binding folds the loaded window into `ConversationTurnVersion[]` for the latest Turn's topic: for every Turn a `turn/rollback` withdrew, its opening Prompt message, its `turn/start`…`turn/end` range, the first rollback that withdrew it, and that rollback's `edit` or `retry` reason. Reading the reloaded log again yields the same versions from the same Turn numbers |
-| Switcher placement | Chat shows `< n/N >` on the Prompt the retry repeated and on the Prompt that replaced the last version. An edit started new text, so the Prompt it replaced keeps no switcher. The switcher is hidden while a Turn runs, marks the current version as the last position, and its arrows are native buttons with labels and `aria-disabled` ends |
-| Selection | Choosing an earlier version stores it on the Conversation binding for the browser process. `buildViewNode` receives it as `ConversationNodeViewContext.selectedTurn`, `chatNode` hides every Turn except that version, and the existing `isVisibleChatNode` predicate carries the result to grouping, navigation, search, and the snapshot builder. The choice is view state: it is never written to the log, and a relaunch opens every Turn on its current version |
+| Reading versions | The Conversation binding folds the loaded window into `ConversationTurnVersions` for the latest Turn's topic: the topic's first and latest Turns and, for every Turn a `turn/rollback` withdrew, that Turn and its rollback reason. Reading the reloaded log again yields the same versions from the same Turn numbers |
+| Switcher placement | Chat shows `< n/N >` on the Prompt of the version it shows: the current version's own Prompt, or the chosen version's Prompt while an earlier one is shown. A retry repeats its Prompt, so that Prompt carries one at the same position; an edit started new text, so the Prompt it replaced keeps none. The switcher is hidden while a Turn runs, marks the current version as the last position, and its arrows are native buttons with labels and `aria-disabled` ends |
+| Selection | Choosing an earlier version replaces only its own topic: `buildViewNode` receives the topic and the chosen Turn as `ConversationNodeViewContext.turnVersions`, `chatNode` shows the chosen version instead of that topic's current one, and the existing `isVisibleChatNode` predicate carries the result to grouping, navigation, search, and the snapshot builder. Earlier topics keep their current Turns. The choice is view state kept in browser storage per Session (`dsh.conversation.turn-version.v1`), so it survives a renderer reload and a relaunch; it is never written to the log, and the log, Session list, "Last updated" time, and SDK history always report the current version |
 | New input | The next message continues from the current Turn: the model history, the Session list, and the SDK always show the current version, so no separate switch-back rule is needed |
 
 ## Alternatives considered
@@ -27,10 +27,10 @@ Versions are read from the append-only log and switched in the browser.
 
 **Keep the withdrawn Turns visible in full.** The reader would scroll past every replaced reply, and the two Turns of one edit would read as two separate exchanges.
 
-**A projection for the selection.** The selection is per browser process and dies with it; persisting it in the Session would make it part of the record.
+**A projection for the selection.** A projection writes the choice into the Session record, so the list, the SDK history, and every other reader would have to agree on which version is current. Browser storage keeps the choice to the reader who made it.
 
 ## Consequences
 
 An earlier version shows the messages that remain in the loaded window. Selecting one hides every other Turn of its topic in the browser; the log keeps them, and the next prompt the model receives continues from the current Turn.
 
-The switcher compares versions by adjacent Turn numbers, so a reload that loads the current Turn before its rollback shows no switcher until the rollback loads with the older page.
+A stored choice is checked against the topic the loaded log names before it is used, and an entry that names no Turn of that topic is dropped, so a choice left over from an older log never hides a Turn.

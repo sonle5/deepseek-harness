@@ -71,7 +71,9 @@ export function createTurnVersionSelectionStore(
     if (storage === undefined) return undefined
     try {
       const raw = storage.getItem(TURN_VERSION_SELECTION_KEY)
-      return raw === null ? undefined : JSON.parse(raw) as unknown
+      if (raw === null) return undefined
+      const parsed: unknown = JSON.parse(raw)
+      return parsed
     } catch {
       // An unreadable value reads as no choice; the next write replaces it.
       return undefined

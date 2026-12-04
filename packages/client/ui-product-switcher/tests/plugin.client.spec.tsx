@@ -260,9 +260,9 @@ it('reports a log it cannot show when the preload predates the report action', a
   const fake = fakeBridge()
   // An older Desktop preload still pushes a report path but exposes no
   // `revealReport`; the surface must say the log was not shown, not stay silent.
-  const outdated: Record<string, unknown> = { ...fake.bridge }
+  const outdated: DshComposerBridge = { ...fake.bridge }
   delete outdated.revealReport
-  const { runtime } = await bench(outdated as unknown as DshComposerBridge)
+  const { runtime } = await bench(outdated)
   const panel = runtime.renderSlot('main', {}, { entryKey: 'composer' })
   fake.selectFromMain('composer')
   fake.push(ready({ status: 'failed', error: 'boom', reportPath }))

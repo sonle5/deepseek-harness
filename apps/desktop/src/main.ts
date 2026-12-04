@@ -591,11 +591,12 @@ async function main(): Promise<void> {
     },
     focus: () => { updateDialog.focus() },
   })
-  // One Composer report currently kept because no later failure superseded it. A
-  // fresh failure drops it, so report writing runs one at a time and a report
+  // One Composer report currently kept because no later give-up superseded it. A
+  // fresh give-up drops it, so report writing runs one at a time and a report
   // written for a superseded failure never outlives the failure it names.
   let composerReport: Promise<string | undefined> | undefined
-  const writeComposerReport = (error: Error): Promise<string | undefined> => {
+  const writeComposerReport = (error: Error, supersede: boolean): Promise<string | undefined> => {
+    if (!supersede) return persistCrashReport(error, 'composer')
     const previous = composerReport
     return composerReport = (async () => {
       const path = await (previous ?? Promise.resolve(undefined))
@@ -605,6 +606,10 @@ async function main(): Promise<void> {
       return persistCrashReport(error, 'composer')
     })()
   }
+  // Failures that never reach the give-up path — a crash-looping renderer, a dropped
+  // event stream, a shell command that failed — describe nothing the failure screen
+  // shows, so their reports stand on their own and pruning keeps the newest ten.
+  const reportComposerFailure = (error: Error): Promise<string | undefined> => writeComposerReport(error, false)
   const reportComposerStandalone = (): void => {
     const state = classifyComposerStandalone(composer?.ready)
     if (state !== undefined) composerStandaloneNotice?.report(state)
@@ -621,10 +626,11 @@ async function main(): Promise<void> {
     // Composer failures stay inside the Composer surface; Superharness keeps running.
     onError: (error) => {
       console.error('nexus composer:', error.message)
+      void reportComposerFailure(error)
     },
     // The failure screen offers its crash report, so only the report of the failure
     // the surface gave up on is kept, not one per restart attempt.
-    writeReport: writeComposerReport,
+    writeReport: error => writeComposerReport(error, true),
     revealReport: async (path) => { await access(path); shell.showItemInFolder(path) },
     onBridgeUrl: (url) => { composerBridgeUrl = url },
     // The switcher mirrors every lifecycle change into the application document. A ready or an ownership

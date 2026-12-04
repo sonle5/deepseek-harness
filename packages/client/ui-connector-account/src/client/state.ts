@@ -12,17 +12,33 @@ import type { ConnectorAccountNotice, ConnectorAccountsState } from './types.ts'
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
+/** An operation's authorization page, when the page may open in a new tab. */
+export interface AuthorizationPage {
+  readonly url: string
+  /** Whether the page is HTTPS, rather than HTTP on a loopback address. */
+  readonly secure: boolean
+}
+
 /**
- * Open an authorization page in a new tab when it is HTTPS, or HTTP on a loopback address such as a local
- * authorization server.
- * @param url - the page an operation waits on; other values open nothing.
+ * Read an operation's authorization page. HTTPS pages, and HTTP pages on a loopback address such as a local authorization
+ * server, may open in a new tab.
+ * @param url - the page the Host reported.
+ * @returns the page, or undefined for a missing or invalid URL, which opens nothing.
  */
-export function openAuthorizationPage(url: string | undefined): void {
-  if (url === undefined || !URL.canParse(url)) return
+export function authorizationPage(url: string | undefined): AuthorizationPage | undefined {
+  if (url === undefined || !URL.canParse(url)) return undefined
   const parsed = new URL(url)
-  if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname))) {
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
+  if (parsed.protocol === 'https:') return { url, secure: true }
+  if (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname)) return { url, secure: false }
+  return undefined
+}
+
+/**
+ * Open an authorization page in a new tab.
+ * @param page - the page `authorizationPage` read.
+ */
+export function openAuthorizationPage(page: AuthorizationPage): void {
+  window.open(page.url, '_blank', 'noopener,noreferrer')
 }
 
 /** One Host subscription per browser, shared by every account surface on the page. */
@@ -39,11 +55,8 @@ export class BrowserAccounts {
   private readonly followed = new Map<string, { readonly id: ConnectorOperationId; readonly opened: Set<string> }>()
   private seq = 0
   private disposed = false
-  /** Every stream this page opened; disposal stops them all, including one a reconnect opened. */
-  private readonly streams: RemoteStream<ConnectorAccountsView>[] = []
+  private stream: RemoteStream<ConnectorAccountsView> | undefined
   private observing: Promise<void> | undefined
-  /** Whether the latest stream failed for good; another reconnect before the next one delivers opens nothing. */
-  private idle = false
 
   /**
    * @param ctx - the browser context carrying the Remote client.
@@ -54,11 +67,12 @@ export class BrowserAccounts {
   }
 
   /**
-   * Open the account stream again after it failed for good. The page keeps its last accounts until the new stream
-   * delivers.
+   * Stop the current stream and open a new one, after a lost carrier or a failure. The page keeps its last accounts until
+   * the new stream delivers.
    */
   reconnect(): void {
-    if (this.disposed || !this.idle) return
+    if (this.disposed) return
+    this.stop()
     this.open()
   }
 
@@ -73,6 +87,28 @@ export class BrowserAccounts {
     // The stream may have delivered the operation before the start call answered.
     const entry = this.state.getSnapshot().accounts.get(key)
     if (entry !== undefined) this.track(entry)
+  }
+
+  /**
+   * Open the authorization page of this browser's followed operation, which may still run on the Host while the stream
+   * is down, again in a new tab.
+   * @param key - the account key.
+   */
+  openPage(key: string): void {
+    const operation = this.operationOf(key)
+    const page = authorizationPage(operation?.authorizationUrl)
+    if (page !== undefined) openAuthorizationPage(page)
+  }
+
+  /**
+   * The operation this browser follows for the account.
+   * @param key - the account key.
+   * @returns the operation in progress, while this browser follows it; otherwise undefined.
+   */
+  private operationOf(key: string): ConnectorAccountEntry['operation'] {
+    const followed = this.followed.get(key)
+    const operation = this.state.getSnapshot().accounts.get(key)?.operation
+    return operation?.id === followed?.id ? operation : undefined
   }
 
   /** Report that a Remote call this browser made did not finish; the Host keeps the diagnostic. */
@@ -92,7 +128,7 @@ export class BrowserAccounts {
    */
   async dispose(): Promise<void> {
     this.disposed = true
-    for (const stream of this.streams) await stream.dispose()
+    this.stop()
     await this.observing
   }
 
@@ -100,32 +136,34 @@ export class BrowserAccounts {
     const stream = this.ctx.remote.$stream<ConnectorAccountsView>({
       name: 'Connector accounts', open: signal => this.remote.watch(signal),
       ended: () => new Error('Connector accounts stream ended'),
+      // The Remote retries a lost carrier; the sections report it until a view or Reconnect arrives.
       carrierFailed: () => { this.patch({ linked: false }) },
     })
-    this.streams.push(stream)
+    this.stream = stream
     this.observing = this.observe(stream)
   }
 
+  /** Stop the current stream; the observer of an old stream ignores what it delivers afterwards. */
+  private stop(): void {
+    const current = this.stream
+    this.stream = undefined
+    void current?.dispose()
+  }
+
   private async observe(stream: RemoteStream<ConnectorAccountsView>): Promise<void> {
-    // The stream is open: it either stops for good or is disposed.
-    this.idle = false
-    let failed = true
     try {
       for await (const item of stream) {
-        // An item the stream yielded just before disposal must not reach the disposed page.
-        if (this.disposed) return
+        // A stream this page replaced or disposed delivers nothing more.
+        if (this.disposed || stream !== this.stream) return
         this.show(item.value.accounts)
         item.accept()
       }
-      // A stream that returns was stopped rather than failed.
-      failed = false
     } catch (error) {
       // A terminal failure, such as a Host without the registry, leaves the buttons disabled until the page reconnects.
-      if (this.disposed) return
+      if (this.disposed || stream !== this.stream) return
       this.patch({ linked: false })
       this.ctx.logger.warn('connector accounts stream failed; reconnect from the Plugins page: %s', error)
     }
-    if (failed) this.idle = true
   }
 
   private show(entries: readonly ConnectorAccountEntry[]): void {
@@ -139,10 +177,10 @@ export class BrowserAccounts {
   private track(entry: ConnectorAccountEntry): void {
     const followed = this.followed.get(entry.key)
     if (followed === undefined) return
-    const url = entry.operation?.id === followed.id ? entry.operation.authorizationUrl : undefined
-    if (url !== undefined && !followed.opened.has(url)) {
-      followed.opened.add(url)
-      openAuthorizationPage(url)
+    const page = entry.operation?.id === followed.id ? authorizationPage(entry.operation.authorizationUrl) : undefined
+    if (page !== undefined && !followed.opened.has(page.url)) {
+      followed.opened.add(page.url)
+      openAuthorizationPage(page)
     }
     const result = entry.result
     if (result?.id !== followed.id) return

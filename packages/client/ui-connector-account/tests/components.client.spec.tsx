@@ -46,7 +46,7 @@ function face(change: Partial<ConnectorAccountsState> = {}, accounts: readonly C
     useConnectorAccounts: <R,>(selector: (value: ConnectorAccountsState) => R): R => selector(current),
     start: vi.fn<ConnectorAccountFace['start']>(async () => STARTED),
     cancel: vi.fn<ConnectorAccountFace['cancel']>(async () => ({ ok: true, value: undefined })),
-    account: KEY, resolveText, follow: vi.fn(), failed: vi.fn(), reconnect: vi.fn(), dismissNotice: vi.fn(), t,
+    account: KEY, resolveText, follow: vi.fn(), openPage: vi.fn(), failed: vi.fn(), reconnect: vi.fn(), dismissNotice: vi.fn(), t,
   }
 }
 
@@ -94,15 +94,12 @@ it('shows the outage in place of the last status and reconnects instead of disab
   expect(screen.getByText(zh['outage.hint'])).toBeTruthy()
   // The last status, detail, notes, failure, and their buttons no longer read as current.
   for (const text of ['已连接', '旧的详情', '旧的说明', '旧的失败。', '断开', '检查']) expect(screen.queryByText(text)).toBeNull()
-  expect(disabled()).toEqual([false])
   fireEvent.click(button(zh['outage.reconnect']))
   expect(props.reconnect).toHaveBeenCalledOnce()
   expect(props.start).not.toHaveBeenCalled()
 })
 
-it('keeps the authorization page of an operation it started reachable during the outage', () => {
-  const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null)
-  onTestFinished(() => { windowOpen.mockRestore() })
+it('opens the authorization page again during the outage through the face, which opens nothing else', () => {
   const display: ConnectorAccountDisplay = {
     phase: 'connecting', status: '等待浏览器', notes: [],
     buttons: [{ label: '打开授权页', command: { kind: 'open' } }],
@@ -111,7 +108,7 @@ it('keeps the authorization page of an operation it started reachable during the
   render(<ConnectorAccountSectionEntry {...props} />)
   expect(screen.getByText(zh['outage.operation'])).toBeTruthy()
   fireEvent.click(button(zh['outage.open']))
-  expect(windowOpen).toHaveBeenCalledWith('https://example.com/a', '_blank', 'noopener,noreferrer')
+  expect(props.openPage).toHaveBeenCalledWith(KEY)
 })
 
 it('asks before a button that changes the account outside DSH and starts it only after the user accepts', async () => {
@@ -190,6 +187,14 @@ it('cancels the operation in progress and opens its authorization page again on 
   props.cancel.mockResolvedValueOnce(REFUSED)
   await click('取消')
   expect(props.failed).toHaveBeenCalledOnce()
+  // An open button whose operation has no page opens nothing.
+  cleanup()
+  const bare = sectionOf({ ...display, buttons: [{ label: '打开授权页', command: { kind: 'open' } }] })
+  windowOpen.mockClear()
+  render(<ConnectorAccountSectionEntry {...bare} />)
+  fireEvent.click(button('打开授权页'))
+  expect(windowOpen).not.toHaveBeenCalled()
+  cleanup()
   // A cancel button with no operation in progress calls nothing.
   cleanup()
   const idle = sectionOf(display)

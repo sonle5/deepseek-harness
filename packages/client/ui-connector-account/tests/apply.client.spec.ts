@@ -22,7 +22,7 @@ const OTHER = '@acme/other'
 const OP = 'op-1' as ConnectorOperationId
 
 function isFace(value: Record<string, unknown>): asserts value is Record<string, unknown> & ConnectorAccountFace {
-  assert(typeof value.resolveText === 'function' && typeof value.follow === 'function')
+  assert(typeof value.resolveText === 'function' && typeof value.follow === 'function' && typeof value.openPage === 'function')
   assert(typeof value.start === 'function' && typeof value.cancel === 'function')
   assert(typeof value.hooks === 'object' && value.hooks !== null)
 }
@@ -41,8 +41,9 @@ function bundleFaceOf(item: { readonly inject?: (() => Record<string, unknown>) 
   return face as ConnectorBundleAccountFace
 }
 
-function entry(key: string, packageName: string | null = key): ConnectorAccountEntry {
+function entry(key: string, packageName: string | null = key, extra: Partial<ConnectorAccountEntry> = {}): ConnectorAccountEntry {
   return {
+    ...extra,
     key, ...packageName === null ? {} : { packageName },
     copy: { title: 'Fixture account', hint: 'Shared.', activation: { title: 'Connect', body: 'On.', connect: 'Connect' } },
     display: { phase: 'disconnected', status: 'Not connected', buttons: [], notes: [] },
@@ -88,6 +89,11 @@ async function bench() {
       }
     })()
   }
+  // The node lane has no window; the page opens tabs through it, so the test provides one.
+  const page = globalThis as { window?: { open: (url: string, target: string, features: string) => unknown } }
+  const windowOpen = vi.fn()
+  page.window = { open: windowOpen }
+  onTestFinished(() => { delete page.window })
   const start = vi.fn(async (_key: string, _operation: string): Promise<RemoteResult<ConnectorOperationId>> => ({ ok: true, value: OP }))
   const cancel = vi.fn(async (_key: string, _id: ConnectorOperationId): Promise<RemoteResult<void>> => ({ ok: true, value: undefined }))
   class Remote extends Service {
@@ -126,7 +132,7 @@ async function bench() {
     await vi.waitFor(() => { expect(queue).toEqual([]); return tick() })
   }
   return {
-    ctx, locale, start, cancel, watch, stopped, fail, opened, publish, bundles,
+    ctx, locale, start, cancel, watch, stopped, fail, opened, publish, bundles, windowOpen,
     /** Follow the page's stream to the generation a reconnect opens, which delivers the next published view. */
     async reconnect(face: Pick<ConnectorAccountFace, 'reconnect'>): Promise<void> {
       const before = opens
@@ -220,4 +226,25 @@ it('opens the account stream again from the face after it failed, so the section
   await b.publish(entry(OTHER))
   expect(face.hooks.connectorAccounts.getSnapshot().linked).toBe(true)
   expect([...face.hooks.connectorAccounts.getSnapshot().accounts.keys()]).toEqual([OTHER])
+})
+
+it('reopens the authorization page only for the operation the face followed in this browser', async () => {
+  const b = await bench()
+  await b.mount()
+  // Start from a view of another account, so the page and the fixture then publish distinct views of the account.
+  await b.publish(entry(OTHER))
+  const waiting = entry(FIXTURE, FIXTURE, { operation: { id: OP, authorizationUrl: 'https://example.com/authorize' } })
+  await b.publish(waiting)
+  await b.publish(waiting)
+  const [section] = b.ctx.slots.entries('plugins.bundle.config')
+  assert(section !== undefined)
+  const face = bundleFaceOf(section)
+  // The Host reports the operation to every browser; only one that started it follows it, and opens its page again.
+  face.openPage(FIXTURE)
+  expect(b.windowOpen).not.toHaveBeenCalled()
+  face.follow(FIXTURE, OP)
+  face.openPage(FIXTURE)
+  // Following opens the page once, as the start answer does; Reconnect exposes the same page again.
+  expect(b.windowOpen.mock.calls.filter(([url]) => url === 'https://example.com/authorize')).toHaveLength(2)
+  expect(b.windowOpen.mock.calls.at(-1)).toEqual(['https://example.com/authorize', '_blank', 'noopener,noreferrer'])
 })

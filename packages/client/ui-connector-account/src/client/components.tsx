@@ -72,9 +72,12 @@ function useAccountCommand(
         if (operation !== undefined) call(async () => (await face.cancel(key, operation.id)).ok)
         return
       }
-      case 'open':
-        openAuthorizationPage(entry.operation?.authorizationUrl)
+      case 'open': {
+        // The Host reports the operation in progress to every browser; only one that started it opens its page.
+        const url = entry.operation?.authorizationUrl
+        if (url !== undefined) openAuthorizationPage({ url, secure: true })
         return
+      }
       /* v8 ignore next -- closed command union */
       default: assertNever(command)
     }
@@ -112,7 +115,7 @@ function Confirm(props: {
  *   the last status and the disabled buttons.
  */
 export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode {
-  const { useConnectorAccounts, account, resolveText, reconnect, t } = props
+  const { useConnectorAccounts, account, resolveText, reconnect, openPage, t } = props
   const entry = useConnectorAccounts(state => state.accounts.get(account))
   const { busy, linked, run } = useAccountCommand(props)
   const disabled = busy || !linked
@@ -149,14 +152,11 @@ export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode 
               </div>
             </div>
             <p className={css.detail}>{t('outage.hint')}</p>
-            {/* An operation it started here may still run on the Host while this browser waits to follow it again. */}
-            {entry.operation === undefined ? null : (
-              <p className={css.detail}>
-                {t('outage.operation')}
-                {' '}
-                <Button variant="ghost" size="sm" onClick={() => { run(entry, { kind: 'open' }) }}>{t('outage.open')}</Button>
-              </p>
-            )}
+            <p className={css.detail}>
+              {t('outage.operation')}
+              {' '}
+              <Button variant="ghost" size="sm" onClick={() => { openPage(entry.key) }}>{t('outage.open')}</Button>
+            </p>
           </>
         )}
       {!linked || display.detail === undefined ? null : <p className={css.detail}>{resolveText(display.detail)}</p>}

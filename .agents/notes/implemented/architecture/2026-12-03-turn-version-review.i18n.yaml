@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-03-turn-version-review.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-12-03-turn-version-review.md
+/agent-note-reviewing-the-versions-an-edit-or-retry-replaced:
+  en: 263758e7ff114070
+  zh: 781eff3dc67c8b45
+/agent-note-reviewing-the-versions-an-edit-or-retry-replaced/problem:
+  en: 7e394bbedea1e651
+  zh: a6761de6f898bc1a
+/agent-note-reviewing-the-versions-an-edit-or-retry-replaced/decision:
+  en: 565775e3b603ddab
+  zh: cbaf94546157ef35
+/agent-note-reviewing-the-versions-an-edit-or-retry-replaced/alternatives-considered:
+  en: 0b7dd623b8af1d3b
+  zh: 240d7c13a714ea7f
+/agent-note-reviewing-the-versions-an-edit-or-retry-replaced/consequences:
+  en: b244858e291a6a91
+  zh: c2c90a05a5eff23e

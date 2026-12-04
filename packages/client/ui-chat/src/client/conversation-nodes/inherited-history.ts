@@ -22,12 +22,12 @@ export const inheritedHistoryDefinition: ConversationNodeDefinition<null> = {
     : null,
   start: () => null,
   update: () => null,
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     const latest = context.matches.at(-1)
     /* v8 ignore next -- this Context exists only after matching a durable inherited marker. */
     if (latest === undefined) return null
     return chatNode(context, 'inherited-history', latest.event.seq, {}, {
-      location: latest.location, groupTree: 'turn',
+      location: latest.location, groupTree: 'turn', view,
     })
   },
 }

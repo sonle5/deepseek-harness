@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
 import { JsonBlock } from '@deepseek-ai/dsh-client-ui-primitives'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { ConversationLocationDataStore, ConversationTurnDataMap } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {
+  ConversationLocationDataStore, ConversationTurnDataMap, ConversationTurnVersions,
+} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatNodeHookContext, ChatNodeOwnerProps, ChatFlowSlotProps, UsePresentation } from '../contract/slots.ts'
 import { hasAssistantReplyContent } from '../contract/assistant-content.ts'
 import type { ChatNode } from '../contract/chat-nodes.ts'
@@ -10,6 +12,8 @@ import { isAtOrOutside } from '../contract/group-tree.ts'
 import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
 import { turnProcessOpen } from '../stores.ts'
 import { hiddenOrCollapsing } from './flow-motion.ts'
+import { promptVersionPositions } from './turn-versions.ts'
+import { TurnVersionSwitcher } from './TurnVersionSwitcher.tsx'
 import css from './ChatView.module.css'
 
 interface ChatNodeSeatProps extends ChatNodeOwnerProps {
@@ -26,6 +30,13 @@ interface ChatNodeSeatProps extends ChatNodeOwnerProps {
   readonly useChatNodeBottom: ChatFlowSlotProps['useChatNodeBottom']
   readonly deferCollapse: boolean
   readonly useGroupAction: ChatFlowSlotProps['useGroupAction']
+  /** Withdrawn versions of the Session's latest edited or retried topic. */
+  readonly turnVersions: ConversationTurnVersions | undefined
+  /** Version Turn the reader selected, or undefined while the current version shows. */
+  readonly selectedVersion: number | undefined
+  /** Whether a Turn is running; no version switches while one is. */
+  readonly running: boolean
+  readonly selectTurnVersion: ChatFlowSlotProps['selectTurnVersion']
 }
 
 type RoutedChatNodeOwner = {
@@ -51,6 +62,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   nodeKey, groupPart, useChatNode, useChatNodeProcess, usePresentation,
   cwd, openFile, inspectCall, forkAt, replaceTurn,
   loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
+  turnVersions, selectedVersion, running, selectTurnVersion,
 }: ChatNodeSeatProps) {
   const bottom = useChatNodeBottom(nodeKey)
   const node = useChatNode(nodeKey)
@@ -145,6 +157,9 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     loadImage, turnProcess,
   ])
   if (routedNode === undefined || owner === null) return null
+  // No version switches while a Turn runs, and only the whole initial Prompt row carries the switcher.
+  const switcher = turn !== undefined && !running && groupPart === undefined && routedNode.kind === 'user'
+  const versions = switcher ? promptVersionPositions(turn, turnVersions, selectedVersion) : undefined
   // Runtime dispatch owns the correlation: every Node's discriminant is the
   // keyed-slot entry passed alongside that same Node. TypeScript does not
   // distribute an object containing a union into a union of objects itself.
@@ -164,6 +179,14 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       data-turn-process-member={processMember || undefined}
       data-turn-process-hidden={processHidden || undefined}
     >
+      {versions !== undefined && (
+        <TurnVersionSwitcher index={{
+          versions: versions.versions,
+          latest: versions.latest,
+          selected: versions.selected,
+          choose: (version) => { selectTurnVersion(versions.latest, version) },
+        }} t={t} />
+      )}
       {renderSlot('conversation.chat.node', routedOwner, {
         entryKey: routedNode.kind,
         hookContext,

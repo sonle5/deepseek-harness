@@ -27,9 +27,9 @@ export const unknownFallbackDefinition: ConversationNodeDefinition<UnknownSurfac
     data: match.event.data,
   }),
   update: context => context.state,
-  buildViewNode: context => context.state === undefined
+  buildViewNode: (context, view = {}) => context.state === undefined
     ? null
-    : chatNode(context, 'unknown', context.state.seq, context.state),
+    : chatNode(context, 'unknown', context.state.seq, context.state, { view }),
 }
 
 /**

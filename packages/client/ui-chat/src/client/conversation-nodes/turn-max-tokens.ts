@@ -59,7 +59,7 @@ export const turnMaxTokensDefinition: ConversationNodeDefinition<TurnMaxTokensSt
     return state
   },
   update: context => context.state,
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     const state = context.state
     if (state === undefined) return null
     const node: TurnMaxTokensNode = {
@@ -69,7 +69,7 @@ export const turnMaxTokensDefinition: ConversationNodeDefinition<TurnMaxTokensSt
       turn: state.turn,
       step: lastStep(context),
     }
-    return chatNode(context, 'turn-max-tokens', noticeAnchor(context, state.seq), node, { groupTree: 'turn' })
+    return chatNode(context, 'turn-max-tokens', noticeAnchor(context, state.seq), node, { groupTree: 'turn', view })
   },
 }
 

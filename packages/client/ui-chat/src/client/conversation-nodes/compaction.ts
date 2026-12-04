@@ -62,7 +62,7 @@ export const compactionDefinition: ConversationNodeDefinition<CompactionState> =
   update: (context, match) => match.event.type === 'compaction/end'
     ? { ...context.state, ended: match }
     : updateCompactionState(context.state, match),
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     const state = context.state ?? fallbackState(context)
     if (state.checkpoint === undefined) {
       const anchor = context.start ?? state.ended
@@ -73,10 +73,10 @@ export const compactionDefinition: ConversationNodeDefinition<CompactionState> =
       const progress: CompactionProgress = ended?.type === 'compaction/end'
         ? { kind: 'compaction-progress', status: 'ended', ...ended.data.error === undefined ? {} : { error: ended.data.error } }
         : { kind: 'compaction-progress', status: closed ? 'interrupted' : 'running' }
-      return chatNode(context, 'compaction', anchor.event.seq, progress)
+      return chatNode(context, 'compaction', anchor.event.seq, progress, { view })
     }
     const marker = compactSummary(state.summary, state.checkpoint)
-    return chatNode(context, 'compaction', marker.seq, marker)
+    return chatNode(context, 'compaction', marker.seq, marker, { view })
   },
 }
 

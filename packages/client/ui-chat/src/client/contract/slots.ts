@@ -8,7 +8,7 @@ import type { FileAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
 import type {
   CommandNode, CompactionSummaryNode, ConversationLocationDataStore, ConversationTurnDataMap,
-  TextInteractionGesture, TextInteractionSurface,
+  ConversationTurnVersions, TextInteractionGesture, TextInteractionSurface,
   ConversationGroupData, GroupSnapshot,
   MessageImageLoader, MessageImageSource, MessageImagesOwnerProps, RenderEntry, TurnLocation, UserTextFacts, UserTextInput,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -366,6 +366,12 @@ export interface ChatViewInjected {
   }
   forkAt: (seq: number) => void
   replaceTurn: (turn: number, action: TurnReplacement) => void
+  /**
+   * Choose the earlier Turn version one edited or retried Topic shows.
+   * @param turn - current Turn number of the topic.
+   * @param version - earlier version Turn to show, or undefined for the current version.
+   */
+  selectTurnVersion: (turn: number, version: number | undefined) => void
 }
 
 /** Session-owned node sources shared with the view, plus the flow's connection state. */
@@ -378,10 +384,17 @@ export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
 
 /** Ordered rows and reconciled local echoes rendered inside one Chat viewport. */
 export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
-  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'replaceTurn' | 'loadImage'> {
+  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'replaceTurn' | 'loadImage'>,
+  Pick<ChatViewInjected, 'selectTurnVersion'> {
   readonly entries: readonly RenderEntry[]
   readonly pendingInputs: readonly (PendingSubmission | InboxState['next-step'][number])[]
   readonly lastInputTurn: number | undefined
+  /** Versions of the latest edited or retried Turn topic, which its Prompt row compares. */
+  readonly turnVersions: ConversationTurnVersions | undefined
+  /** Version Turn the reader selected, or undefined while the topic shows its current version. */
+  readonly selectedVersion: number | undefined
+  /** Whether a Turn runs; no version switches while one is. */
+  readonly running: boolean
   readonly deferCollapse: boolean
 }
 

@@ -65,7 +65,7 @@ const MOTION_TAIL_MS = 800
 export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
   sessionId, openFile, openExternalLink, resolveFilePath, useContextMenu,
-  loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, replaceTurn,
+  loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, replaceTurn, selectTurnVersion,
   usePresentation, useProjection, useInteractionIds, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
   const { getTriggerProps } = useContextMenu()
@@ -227,6 +227,8 @@ export function ChatView({
     loadedTurns: turnNavigationItems,
     transcriptView,
   })
+  const versions = useConversation(snapshot => snapshot.turnVersions)
+  const selectedVersion = useConversation(snapshot => snapshot.selectedTurnVersion)
   const interactionSurfaceRef = useRef<HTMLDivElement>(null)
   const interactionIds = useInteractionIds(ids => ids)
   const textInteraction = useTextInteraction(scroll.columnRef, interactionSurfaceRef, dispatchInteraction, interactionIds)
@@ -284,7 +286,7 @@ export function ChatView({
               renderCode={renderCode}
             >
               {renderSlot('conversation.chat.flow', {
-                entries, pendingInputs, lastInputTurn, deferCollapse,
+                entries, pendingInputs, lastInputTurn, deferCollapse, turnVersions: versions, selectedVersion, running, selectTurnVersion,
                 cwd, openFile: requestOpenFile, inspectCall, forkAt, replaceTurn, loadImage,
               }, { hookContext: flowContext })}
             </MarkdownDelegateProvider>

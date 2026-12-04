@@ -142,6 +142,8 @@ function makeSessionSource(init: Partial<TestSessionSnapshot> = {}) {
 
 type ChatSlice = Partial<LegacyConversationSlice> & {
   readonly turnUsages?: NonNullable<Parameters<typeof chatSnapshotFixture>[0]>['turnUsages']
+  /** Turns the Chat snapshot shows as withdrawn, as an edit or retry left them in the log. */
+  readonly withdrawn?: readonly number[]
 }
 type HarnessUpdate = ChatSlice & Partial<TestSessionSnapshot> & { readonly chat?: ChatSnapshot }
 
@@ -456,6 +458,7 @@ function makeHarness(
   }
   const forkAt = vi.fn()
   const replaceTurn = vi.fn()
+  const selectTurnVersion = vi.fn<(turn: number, version: number | undefined) => void>()
   const openCompaction = vi.fn<(seq: number, signal: AbortSignal) => Promise<string | null>>(async () => null)
   const compactionPreview = createSnapshotStore(true)
   const compaction = { openCompaction, useCompactionPreview: bindSnapshotSelector(compactionPreview) }
@@ -595,6 +598,7 @@ function makeHarness(
     chatScroll,
     forkAt,
     replaceTurn,
+    selectTurnVersion,
     // Absent-service default; mention tests override with a real resolver.
     fileMentions: () => undefined,
     t,
@@ -619,11 +623,12 @@ function makeHarness(
   }
   return {
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
+    setConversation: (next: Partial<ConversationSnapshot>) => { conversation.set({ ...conversation.getSnapshot(), ...next }) },
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
     setLatestTurn: (turn: number | null) => { latestTurnValue = turn },
-    chatScroll, forkAt, replaceTurn, openCompaction, openModelSettings, toolOwners, fenceCalls, asideRenders,
+    chatScroll, forkAt, replaceTurn, selectTurnVersion, openCompaction, openModelSettings, toolOwners, fenceCalls, asideRenders,
     setSettingsNavigation: (available: boolean) => { settingsNavigation.set(available) },
     setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
@@ -3920,6 +3925,30 @@ describe('ChatView', () => {
     fireEvent.click(view.getByRole('button', { name: '编辑消息' }))
     act(() => { h.setSession({ running: true }) })
     expect(view.queryByRole('textbox', { name: '编辑消息' })).toBeNull()
+  })
+
+  it('frames a replaced Turn with its versions while the current one shows', () => {
+    // The visibility itself is covered through the real assembler in turn-version-visibility.client.spec.ts.
+    const h = makeHarness({
+      nodes: [userInTurn(1, 'same wording', 1), assistant(2, 'first answer', 1, 1), userInTurn(4, 'same wording', 2), assistant(5, 'second answer', 2, 1)],
+      turnEnds: new Map([[1, 3], [2, 6]]),
+      withdrawn: [1],
+    })
+    h.setLatestTurn(2)
+    h.setConversation({
+      turnVersions: { latest: 2, first: 1, versions: [{ turn: 1, reason: 'retry' }] },
+      selectedTurnVersion: undefined,
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    // The Prompt that opened the current version carries the switcher, current version last.
+    const [switcher] = view.getAllByRole('group')
+    expect(switcher?.textContent).toBe('第 2 个版本，共 2 个')
+    fireEvent.click(view.getAllByLabelText('上一个版本')[0] as HTMLElement)
+    expect(h.selectTurnVersion.mock.calls[0]).toEqual([2, 1])
+
+    // A running Turn hides the switcher.
+    act(() => { h.setSession({ running: true }) })
+    expect(view.queryAllByRole('group')).toHaveLength(0)
   })
 
   it('omits Edit and Retry when the Session access snapshot excludes session/replaceTurn', () => {

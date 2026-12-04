@@ -168,7 +168,8 @@ function sameStep(left: StepLocation | undefined, right: StepLocation): boolean 
 function sameTurn(left: TurnLocation | undefined, right: TurnLocation): boolean {
   return left !== undefined
     && left.start === right.start && left.end === right.end && left.status === right.status
-    && left.withdrawn === right.withdrawn && left.data === right.data && sameReferences(left.steps, right.steps)
+    && left.withdrawn === right.withdrawn
+    && left.data === right.data && sameReferences(left.steps, right.steps)
 }
 
 function sameLocation(left: ConversationLocation | undefined, right: ConversationLocation | undefined): boolean {
@@ -270,6 +271,23 @@ export class ConversationLocationIndex {
   }
 
   /**
+   * Read the latest Turn the loaded window names.
+   * @returns its number, or undefined while no Turn is loaded.
+   */
+  latestTurn(): number | undefined {
+    return this.timeline.turnOrder.at(-1)
+  }
+
+  /**
+   * Read the Turn boundary that opened a Turn.
+   * @param turn - Turn number.
+   * @returns its `turn/start` event, when it is loaded.
+   */
+  turnStart(turn: number): SessionEvent<'turn/start'> | undefined {
+    return this.timeline.turns.get(turn)?.start
+  }
+
+  /**
    * Resolve the latest Location for one event.
    * @param event - event already ingested into this index.
    * @returns current Location, falling back to session when it has no Turn/Step affinity.
@@ -289,7 +307,6 @@ export class ConversationLocationIndex {
     const coordinates = new Map<number, Coordinates>()
     let currentTurn: number | undefined
     let currentStep: number | undefined
-
     const turnDraft = (turn: number, seq: number): TurnDraft => {
       let draft = turns.get(turn)
       if (draft === undefined) {

@@ -74,16 +74,16 @@ export function systemMessageDefinition(inspect: SystemPromptInspector): Convers
       return inspect(reader.previous<SystemPromptState>('system-message')?.state, match.event)
     },
     update: context => context.state,
-    buildViewNode: (context) => {
+    buildViewNode: (context, view = {}) => {
       const state = context.state?.introduced
       if (state === undefined || state.text === ''
         || context.start?.event.type !== 'system/message' || context.start.event.surfaceOp !== 'append') {
         const current = context.current.get('chat') as ChatNode | null | undefined
         if (current?.kind !== 'system-prompt') return null
-        return chatNode(context, 'system-prompt', current.anchorSeq, current.data, { visibility: 'hidden' })
+        return chatNode(context, 'system-prompt', current.anchorSeq, current.data, { visibility: 'hidden', view })
       }
       const anchor = state.update ? state.seq : requestPromptAnchor(context.start, undefined, true)
-      return chatNode(context, 'system-prompt', anchor, { text: state.text, ...state.update ? { update: true } : {} })
+      return chatNode(context, 'system-prompt', anchor, { text: state.text, ...state.update ? { update: true } : {} }, { view })
     },
   }
 }
@@ -138,7 +138,7 @@ export function requestPromptDefinition(inspect: RequestPromptInspector): Conver
       }
     },
     update: context => context.state,
-    buildViewNode: (context) => {
+    buildViewNode: (context, view = {}) => {
       const state = context.state
       if (state === undefined) return null
       const current = context.current.get('chat') as ChatNode | null | undefined
@@ -149,7 +149,7 @@ export function requestPromptDefinition(inspect: RequestPromptInspector): Conver
         'system-prompt',
         state.anchorSeq,
         { text: state.prompt.system },
-        { visibility: visible ? 'visible' : 'hidden' },
+        { visibility: visible ? 'visible' : 'hidden', view },
       )
     },
   }

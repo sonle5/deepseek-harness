@@ -21,9 +21,10 @@ it('indexes Node, Turn, Step, and their Data identities, including hidden and re
   const builder = new ChatSnapshotBuilder()
   let chat = builder.replace({ nodes: [first, hidden, turnNode], timeline })
   const views = { get: () => chat, grouped: () => undefined } as ConversationSnapshot['views']
-  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']) })
+  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']), turnVersions: undefined, selectedTurnVersion: undefined })
   const binding: ConversationBinding = {
     snapshot, openTurn: createSnapshotStore<number | undefined>(turn.turn),
+    versions: () => undefined, selectTurnVersion: () => {},
     activate: vi.fn(), target: () => { throw new Error('unused') },
   }
   const model = new ChatNodeModel(binding)
@@ -74,8 +75,9 @@ it('navigates Group snapshots, Group Data, and named member parts through their 
     groups: { kind: 'replace', snapshots: [group] } },
   nodeKey => chat.nodes.get(nodeKey))
   const views = { get: () => chat, grouped: () => groups } as ConversationSnapshot['views']
-  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']) })
+  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']), turnVersions: undefined, selectedTurnVersion: undefined })
   const model = new ChatNodeModel({ snapshot, openTurn: createSnapshotStore<number | undefined>(1),
+    versions: () => undefined, selectTurnVersion: () => {},
     activate: vi.fn(), target: () => { throw new Error('unused') } })
   const objects = model.objects('group-object-session' as SessionId)
   const groupReference = objects.reference(group)!
@@ -134,8 +136,9 @@ it('retains Location references without rows and rejects stale unindexed values 
   const builder = new ChatSnapshotBuilder()
   let chat: ChatSnapshot | undefined = builder.replace({ nodes: [], timeline })
   const views = { get: () => chat, grouped: () => undefined } as ConversationSnapshot['views']
-  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']) })
+  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']), turnVersions: undefined, selectedTurnVersion: undefined })
   const model = new ChatNodeModel({ snapshot, openTurn: createSnapshotStore<number | undefined>(1),
+    versions: () => undefined, selectTurnVersion: () => {},
     activate: vi.fn(), target: () => { throw new Error('unused') } })
   const objects = model.objects('inactive-object-session' as SessionId)
   const location = objects.reference(first.location.turn)!

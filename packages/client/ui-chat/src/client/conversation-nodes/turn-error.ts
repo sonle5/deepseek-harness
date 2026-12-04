@@ -94,7 +94,7 @@ export const turnErrorDefinition: ConversationNodeDefinition<TurnErrorState> = {
     const failure = failureFrom(match)
     return failure === undefined ? context.state : { ...context.state, failure }
   },
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     const state = context.state ?? fallbackState(context)
     if (state?.failure === undefined) return null
     const failure = state.failure
@@ -107,7 +107,7 @@ export const turnErrorDefinition: ConversationNodeDefinition<TurnErrorState> = {
       message: failure.message,
       ...failure.code === undefined ? {} : { code: failure.code },
     }
-    return chatNode(context, 'turn-error', node.seq, node, { groupTree: 'turn' })
+    return chatNode(context, 'turn-error', node.seq, node, { groupTree: 'turn', view })
   },
 }
 

@@ -351,7 +351,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       value: spec,
     }
   },
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     const turn = turnLocation(context)
     const data = turn?.data.get('turn-process')
     if (turn === undefined || data === undefined) return null
@@ -368,7 +368,7 @@ export const turnProcessDefinition: ConversationNodeDefinition<TurnProcessState>
       'turn-process',
       data.controlAnchorSeq + CHAT_SYNTHETIC_SEQ_OFFSETS.processControl,
       data,
-      { groupTree: 'turn' },
+      { groupTree: 'turn', view },
     )
   },
 }

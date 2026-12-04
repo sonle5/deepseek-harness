@@ -10,7 +10,7 @@
  * The node half stays inert.
  */
 import { Context, Service } from '@deepseek-ai/cordis'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup } from '@testing-library/react'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -291,7 +291,11 @@ describe('ui-message-feedback browser plugin', () => {
     const before = b.calls.filter(call => call.method === 'list').length
 
     b.ctx.emit('connection/reset')
-    await Promise.resolve()
+    // The listener fires `resync()` without awaiting it; wait for the re-read
+    // it causes rather than for a scheduler tick.
+    await vi.waitFor(() => {
+      expect(b.calls.filter(call => call.method === 'list')).toHaveLength(before + 1)
+    })
 
     const reads = b.calls.filter(call => call.method === 'list')
     expect(reads).toHaveLength(before + 1)

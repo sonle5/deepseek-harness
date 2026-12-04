@@ -439,6 +439,9 @@ describe('MessageFeedbackController', () => {
 
     const rating = controller.rate(MSG, 'negative')
     const resync = controller.resync()
+    // Release the put only once the queued resync has started waiting on it,
+    // so both operations are provably in flight together.
+    await vi.waitFor(() => { expect(order).toContain('put:start') })
     releasePut()
     await Promise.all([rating, resync])
 

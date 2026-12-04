@@ -41,12 +41,15 @@ export type {
   ConversationLocationData, ConversationLocationDataScope, ConversationLocationDataSource,
   ConversationLocationDataStore,
   ConversationMatch, ConversationMatchHandler, ConversationMatchResult, ConversationNodeContext,
-  ConversationNodeDefinition, ConversationNodeDefinitionInput, ConversationPreviousContext, ConversationPublication,
+  ConversationNodeDefinition, ConversationNodeDefinitionInput, ConversationNodeViewContext,
+  ConversationPreviousContext, ConversationPublication,
   ConversationStartMatch,
   ConversationStepDataMap, ConversationTimelineSnapshot, ConversationTurnDataMap,
   ConversationViewBuilder, ConversationViewDefinition, ConversationViewNode,
+  ConversationTurnVersion,
   ConversationViewSnapshotMap, ConversationViewSnapshotStore, StepLocation, TurnLocation,
 } from './contract/conversation.ts'
+export type { TurnTopicVersions, TurnVersionSelectionStore } from './conversation/turn-versions.ts'
 export { EMPTY_CONVERSATION_SNAPSHOT, conversationPhase } from './contract/snapshot.ts'
 export type {
   ConversationPhase, ConversationSnapshot,

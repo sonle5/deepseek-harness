@@ -1,4 +1,5 @@
 import type { SessionEventLike } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type {
   ConversationGroupData, ConversationGroupedView, ConversationGroupInput,
@@ -107,11 +108,39 @@ export interface TurnLocation {
   readonly start: SessionEvent<'turn/start'> | undefined
   readonly end: SessionEvent<'turn/end'> | undefined
   readonly status: 'open' | 'closed' | 'unknown'
-  /** Present when a loaded `turn/rollback` withdrew this Turn from model history for an edit or retry. */
+  /**
+   * Present when a loaded `turn/rollback` withdrew this Turn from model history for an edit or retry.
+   * The Turn stays in the log as one earlier version of the replacement Turn named by {@link supersededBy}.
+   */
   readonly withdrawn?: true
+  /** Turn number whose `turn/rollback` first withdrew this Turn; absent unless withdrawn. */
+  readonly supersededBy?: number
   readonly steps: readonly StepLocation[]
   /** Stable reader for Turn-scoped business values. */
   readonly data: ConversationLocationDataStore<ConversationTurnDataMap>
+}
+
+/**
+ * One earlier version of a Turn that an in-place edit or retry replaced. The
+ * Turn keeps its number topic, so every version shares the Topic's system and
+ * context nodes; the versions themselves come from the append-only log.
+ */
+export interface ConversationTurnVersion {
+  /** Turn number the version ran as. */
+  readonly turn: number
+  /** First seq of the withdrawn Turn range, its `turn/start`. */
+  readonly start: number
+  /** Last seq of the withdrawn Turn range, its `turn/end`. */
+  readonly end: number
+  /**
+   * Prompt message that opened the version: the edited text, or the repeated
+   * prompt for a retry; null while an older Prompt lies outside the loaded window.
+   */
+  readonly prompt: MessageId | null
+  /** Seq of the `turn/rollback` that withdrew the version. */
+  readonly rollback: number
+  /** Why the version ended: its prompt was edited, or its reply was retried. */
+  readonly reason: 'edit' | 'retry'
 }
 
 /** Engine-owned placement of one matched event in the Session hierarchy. */
@@ -145,6 +174,15 @@ export interface ConversationViewNode {
   readonly id: string
   readonly target: string
   readonly data: unknown
+}
+
+/** Facts about one view build that a Definition may present differently, such as a chosen Turn version. */
+export interface ConversationNodeViewContext {
+  /**
+   * Turn version the reader chose to show in place of the latest edited or
+   * retried Turn, or undefined while the view shows every current Turn.
+   */
+  readonly selectedTurn?: number | undefined
 }
 
 /** Merge-extensible immutable snapshots published by registered view targets. */
@@ -269,9 +307,10 @@ export interface ConversationNodeDefinition<State = unknown> {
   /**
    * Materialize one final Node for this Definition's declared view target.
    * @param context - latest complete Context.
+   * @param view - facts about the view being built, such as the reader's chosen Turn version.
    * @returns final Node, or null when this Context is not currently visible.
    */
-  buildViewNode?(context: ConversationNodeContext<State>): ConversationViewNode | null
+  buildViewNode?(context: ConversationNodeContext<State>, view?: ConversationNodeViewContext): ConversationViewNode | null
 }
 
 /** Registration accepts a function or an immutable table of own event-type handlers. */

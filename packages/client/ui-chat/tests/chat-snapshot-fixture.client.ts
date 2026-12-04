@@ -320,6 +320,8 @@ export function chatSnapshotFixture(input: {
   readonly turnEndReasons?: ReadonlyMap<number, TurnEndReason>
   /** Per-turn usage buckets; production derives these from session events. */
   readonly turnUsages?: ReadonlyMap<number, TurnTokenUsage> | undefined
+  /** Turns an edit or retry withdrew from model history. */
+  readonly withdrawn?: readonly number[]
 } = {}, previous?: ChatSnapshot): ChatSnapshot {
   const legacy: LegacyConversationSlice = {
     nodes: input.nodes ?? EMPTY,
@@ -328,7 +330,7 @@ export function chatSnapshotFixture(input: {
     turnTimings: input.turnTimings ?? new Map(),
     turnEnds: input.turnEnds ?? new Map(),
   }
-  const turnNumbers = new Set([...legacy.turnTimings.keys(), ...legacy.turnEnds.keys()])
+  const turnNumbers = new Set([...legacy.turnTimings.keys(), ...legacy.turnEnds.keys(), ...input.withdrawn ?? []])
   for (const node of legacy.nodes) {
     if ('turn' in node && typeof node.turn === 'number') turnNumbers.add(node.turn)
   }
@@ -352,6 +354,7 @@ export function chatSnapshotFixture(input: {
         data: { turn, reason: input.turnEndReasons?.get(turn) ?? { kind: 'completed' } },
       },
       status: endSeq === undefined ? 'open' : 'closed',
+      ...input.withdrawn?.includes(turn) === true ? { withdrawn: true as const } : {},
       steps: EMPTY,
       data,
     })

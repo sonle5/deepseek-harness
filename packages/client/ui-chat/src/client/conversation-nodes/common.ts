@@ -1,5 +1,5 @@
 import type {
-  ConversationLocation, ConversationNodeContext,
+  ConversationLocation, ConversationNodeContext, ConversationNodeViewContext,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {
   ChatNode, ChatNodeDataMap, ChatNodeKind,
@@ -41,12 +41,28 @@ export function locationCoordinates(location: ConversationLocation): { turn?: nu
 }
 
 /**
+ * Decide whether a Turn's Nodes belong in the visible flow.
+ *
+ * A Turn an edit or retry withdrew leaves the flow unless the reader chose to
+ * see it: choosing an earlier version shows that Turn and hides the ones it
+ * replaced. Without a choice every current Turn shows, as before.
+ * @param location - the Node's Location.
+ * @param view - facts about the view being built.
+ * @returns whether the Turn is not withdrawn, or is the chosen version.
+ */
+export function showsTurnVersion(location: ConversationLocation, view: ConversationNodeViewContext): boolean {
+  const turn = location.kind === 'turn' || location.kind === 'step' ? location.turn : undefined
+  if (turn?.withdrawn !== true) return true
+  return view.selectedTurn !== undefined && view.selectedTurn === turn.turn
+}
+
+/**
  * Build one final Chat target Node with the engine-owned stable key.
  * @param context - assembled business Context.
  * @param kind - Chat renderer dispatch key.
  * @param anchorSeq - sortable render position.
  * @param data - renderer-owned payload.
- * @param options - optional Location, visibility, and group-tree overrides.
+ * @param options - optional Location, visibility, group-tree, and view overrides.
  * @returns final Chat view Node.
  */
 export function chatNode<Kind extends ChatNodeKind>(
@@ -58,11 +74,12 @@ export function chatNode<Kind extends ChatNodeKind>(
     readonly location?: ConversationLocation
     readonly visibility?: 'visible' | 'hidden'
     readonly groupTree?: ChatGroupTree | undefined
+    readonly view?: ConversationNodeViewContext | undefined
   } = {},
 ): ChatNode<Kind> {
   const location = options.location ?? contextLocation(context)
   // An edited or retried Turn keeps its keys but leaves the visible flow.
-  const withdrawn = (location.kind === 'turn' || location.kind === 'step') && location.turn.withdrawn === true
+  const shown = showsTurnVersion(location, options.view ?? {})
   return {
     key: context.key,
     kind,
@@ -70,7 +87,7 @@ export function chatNode<Kind extends ChatNodeKind>(
     target: 'chat',
     anchorSeq,
     location,
-    visibility: withdrawn ? 'hidden' : options.visibility ?? 'visible',
+    visibility: shown ? options.visibility ?? 'visible' : 'hidden',
     groupTree: options.groupTree,
     data,
   }

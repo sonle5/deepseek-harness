@@ -1,12 +1,14 @@
 import type {
-  SessionAssistantSettlementEntry, SessionEventLikeEntry, SessionTransientEventEntry,
+  SessionAssistantSettlementEntry, SessionEventLike, SessionEventLikeEntry, SessionTransientEventEntry,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { LlmAttemptId } from '@deepseek-ai/dsh-llm/types'
+import type { SessionEvent } from '@deepseek-ai/dsh-session/types'
 import type {
   ConversationContextReader, ConversationLocationData, ConversationMatch, ConversationMatchResult,
-  ConversationNodeContext, ConversationNodeDefinition, ConversationPreviousContext,
+  ConversationNodeContext, ConversationNodeDefinition, ConversationNodeViewContext, ConversationPreviousContext,
   ConversationLocationDataScope, ConversationPublication, ConversationViewBuilder,
   ConversationStartMatch,
+  ConversationTimelineSnapshot,
   ConversationViewDefinition, ConversationViewNode, ConversationViewSnapshotMap,
   ConversationViewSnapshotStore,
 } from '../contract/conversation.ts'
@@ -209,6 +211,8 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
   private readonly views = new Map<string, ViewState>()
   private readonly groups = new Map<string, GroupState>()
   private readonly pendingGroupStores = new Set<ConversationGroupStore<unknown>>()
+  /** Chosen Turn version per view target. */
+  private readonly selections = new Map<string, number>()
   private readonly activeTargets = new Set<string>()
   /** Matches of the event in dispatch, kept by index; dispatch is not reentrant and reuses both arrays. */
   private readonly matchedDefinitions: ConversationNodeDefinition[] = []
@@ -240,6 +244,48 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
     const latest = snapshot.turnOrder.at(-1)
     const turn = latest === undefined ? undefined : snapshot.turns.get(latest)
     return turn?.status === 'open' && turn.start !== undefined ? turn.turn : undefined
+  }
+
+  /**
+   * Read the loaded event window in ascending seq order.
+   * @returns every loaded input, copied.
+   */
+  loadedInputs(): SessionEventLikeEntry[] {
+    return this.sortedInputs()
+  }
+
+  /**
+   * Read the current Turn timeline.
+   * @returns the latest reference-stable timeline snapshot.
+   */
+  timeline(): ConversationTimelineSnapshot {
+    return this.locationIndex.snapshot()
+  }
+
+  /**
+   * Read the latest Turn the loaded window names.
+   * @returns its number, or undefined while no Turn is loaded.
+   */
+  latestTurn(): number | undefined {
+    return this.locationIndex.latestTurn()
+  }
+
+  /**
+   * Read the Turn boundary that opened a Turn.
+   * @param turn - Turn number.
+   * @returns its `turn/start` event, when it is loaded.
+   */
+  turnStart(turn: number): SessionEvent<'turn/start'> | undefined {
+    return this.locationIndex.turnStart(turn)
+  }
+
+  /**
+   * Resolve the Turn one loaded event belongs to.
+   * @param event - loaded event.
+   * @returns its Turn number, or undefined outside a Turn.
+   */
+  turnOf(event: SessionEventLike): number | undefined {
+    return this.locationIndex.turnOf(event)
   }
 
   /**
@@ -975,7 +1021,7 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
 
   private buildNode(context: InternalContext, target: string): ConversationViewNode | null {
     if (context.definition.target !== target || context.definition.buildViewNode === undefined) return null
-    const node = context.definition.buildViewNode(contextSnapshot(context))
+    const node = context.definition.buildViewNode(contextSnapshot(context), this.viewContext(target))
     if (node === null) return null
     if (node.key !== context.key) {
       throw new Error(`conversation Definition "${context.kind}" returned unstable key "${node.key}"; expected "${context.key}"`)
@@ -984,6 +1030,28 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
       throw new Error(`conversation Definition "${context.kind}" returned target "${node.target}" while building "${target}"`)
     }
     return node
+  }
+
+  /** Read the facts one target's view build needs beyond its Context. */
+  private viewContext(target: string): ConversationNodeViewContext {
+    return { selectedTurn: this.selections.get(target) }
+  }
+
+  /**
+   * Choose the Turn version one target shows in place of the latest replaced Turn.
+   * @param target - registered view target.
+   * @param turn - Turn version to show, or undefined to show every current Turn.
+   * @returns whether the choice changed and a rebuild was scheduled.
+   */
+  selectTurnVersion(target: string, turn: number | undefined): boolean {
+    const current = this.selections.get(target)
+    if (current === turn) return false
+    if (turn === undefined) this.selections.delete(target)
+    else this.selections.set(target, turn)
+    // Every Node built from the previous choice may change, so the view is rebuilt as a whole.
+    this.rebuildPending = true
+    this.replacePending = true
+    return true
   }
 
   private replaceView(view: ViewState): void {

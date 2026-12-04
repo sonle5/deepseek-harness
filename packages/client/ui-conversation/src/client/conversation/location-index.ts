@@ -132,7 +132,17 @@ interface TurnDraft {
   start?: SessionEvent<'turn/start'>
   end?: SessionEvent<'turn/end'>
   withdrawn?: true
+  /** Turn a `turn/rollback` withdrew this Turn into. */
+  supersededBy?: number
   readonly steps: Map<number, StepDraft>
+}
+
+/** Rollback and replacement Prompt seqs of one closed Turn, used to tie it to the Turn that replaced it. */
+interface ReplacementDraft {
+  /** Seq of the Turn's latest loaded `turn/rollback`. */
+  rollback?: number
+  /** Seq of the replacement Prompt that opened the following Turn. */
+  replacement?: number
 }
 
 const SESSION_LOCATION = { kind: 'session' } as const
@@ -168,7 +178,8 @@ function sameStep(left: StepLocation | undefined, right: StepLocation): boolean 
 function sameTurn(left: TurnLocation | undefined, right: TurnLocation): boolean {
   return left !== undefined
     && left.start === right.start && left.end === right.end && left.status === right.status
-    && left.withdrawn === right.withdrawn && left.data === right.data && sameReferences(left.steps, right.steps)
+    && left.withdrawn === right.withdrawn && left.supersededBy === right.supersededBy
+    && left.data === right.data && sameReferences(left.steps, right.steps)
 }
 
 function sameLocation(left: ConversationLocation | undefined, right: ConversationLocation | undefined): boolean {
@@ -270,6 +281,32 @@ export class ConversationLocationIndex {
   }
 
   /**
+   * Read the latest Turn the loaded window names.
+   * @returns its number, or undefined while no Turn is loaded.
+   */
+  latestTurn(): number | undefined {
+    return this.timeline.turnOrder.at(-1)
+  }
+
+  /**
+   * Read the Turn boundary that opened a Turn.
+   * @param turn - Turn number.
+   * @returns its `turn/start` event, when it is loaded.
+   */
+  turnStart(turn: number): SessionEvent<'turn/start'> | undefined {
+    return this.timeline.turns.get(turn)?.start
+  }
+
+  /**
+   * Resolve the Turn one indexed event belongs to.
+   * @param event - event already ingested into this index.
+   * @returns its Turn number, or undefined at Session level.
+   */
+  turnOf(event: SessionEventLike): number | undefined {
+    return this.coordinates.get(event.seq)?.turn
+  }
+
+  /**
    * Resolve the latest Location for one event.
    * @param event - event already ingested into this index.
    * @returns current Location, falling back to session when it has no Turn/Step affinity.
@@ -286,9 +323,18 @@ export class ConversationLocationIndex {
   rebuild(entries: readonly SessionEventLikeEntry[]): ReadonlySet<number> {
     const previousCoordinates = this.coordinates
     const turns = new Map<number, TurnDraft>()
+    const replacements = new Map<number, ReplacementDraft>()
     const coordinates = new Map<number, Coordinates>()
     let currentTurn: number | undefined
     let currentStep: number | undefined
+    const openReplacement = (turn: number, seq: number): void => {
+      // A replacement repeats its Prompt in a new Turn; an opening Turn opens the Session.
+      if (turn === 0) return
+      const previous = replacements.get(turn - 1)
+      // A Turn that follows the rollback of the preceding Turn is that Turn's replacement version.
+      if (previous === undefined || previous.rollback === undefined || previous.replacement !== undefined) return
+      previous.replacement = seq
+    }
 
     const turnDraft = (turn: number, seq: number): TurnDraft => {
       let draft = turns.get(turn)
@@ -318,10 +364,21 @@ export class ConversationLocationIndex {
         // A Turn outside the loaded window has no loaded node to hide.
         coordinates.set(event.seq, { location: undefined })
         const withdrawn = turns.get(event.data.turn)
-        if (withdrawn !== undefined) withdrawn.withdrawn = true
+        // The replacement Prompt follows the rollback in the Topic's next Turn; until it is loaded, the
+        // next number is the best available answer.
+        if (withdrawn !== undefined) {
+          withdrawn.withdrawn = true
+          withdrawn.supersededBy ??= event.data.turn + 1
+        }
+        const replacement = replacements.get(event.data.turn) ?? { rollback: event.seq }
+        replacement.rollback = event.seq
+        replacements.set(event.data.turn, replacement)
         continue
       }
       const explicit = payloadCoordinates(event)
+      if (event.type === 'user/message' && explicit.turn !== undefined && isOpeningPrompt(event)) {
+        openReplacement(explicit.turn, event.seq)
+      }
       if (event.type === 'turn/start') {
         currentTurn = event.data.turn
         currentStep = undefined
@@ -394,6 +451,7 @@ export class ConversationLocationIndex {
         end: draft.end,
         status: draft.end !== undefined ? 'closed' : draft.start === undefined ? 'unknown' : 'open',
         ...draft.withdrawn === true ? { withdrawn: true as const } : {},
+        ...draft.supersededBy === undefined ? {} : { supersededBy: draft.supersededBy },
         steps,
         data: this.turnData(draft.turn),
       }
@@ -548,10 +606,14 @@ export class ConversationLocationIndex {
     const turnNumber = event.data.turn
     const previous = this.timeline.turns.get(turnNumber)
     const changed = new Set<number>()
-    // A rollback outside the loaded window leaves no loaded node to hide.
-    if (previous === undefined || previous.withdrawn === true) return changed
+    // A rollback outside the loaded window leaves no loaded node to hide, but still ties a loaded
+    // replacement Turn to the Turn it withdrew.
+    if (previous === undefined || previous.withdrawn === true) {
+      this.tieReplacement(turnNumber, changed)
+      return changed
+    }
     const turns = new Map(this.timeline.turns)
-    turns.set(turnNumber, { ...previous, withdrawn: true })
+    turns.set(turnNumber, { ...previous, withdrawn: true, supersededBy: turnNumber + 1 })
     this.timeline = { turnOrder: this.timeline.turnOrder, turns }
     this.changedTurns.add(turnNumber)
     for (const seq of this.seqsByTurn.get(turnNumber) ?? []) {
@@ -665,6 +727,24 @@ export class ConversationLocationIndex {
       : this.mutableStepData(stepDataKey(data.turn, requireStep(data)))
   }
 
+  /** Point a withdrawn Turn at the loaded replacement Turn that follows it, revisiting only that Turn's events. */
+  private tieReplacement(turn: number, changed: Set<number>): void {
+    const previous = this.timeline.turns.get(turn)
+    const replacement = this.timeline.turns.get(turn + 1)
+    if (previous?.withdrawn !== true || previous.supersededBy === turn + 1
+      || replacement === undefined || replacement.start === undefined) return
+    const turns = new Map(this.timeline.turns)
+    turns.set(turn, { ...previous, supersededBy: turn + 1 })
+    this.timeline = { turnOrder: this.timeline.turnOrder, turns }
+    this.changedTurns.add(turn)
+    for (const seq of this.seqsByTurn.get(turn) ?? []) {
+      const coordinates = this.coordinates.get(seq) as Coordinates
+      const before = coordinates.location
+      coordinates.location = this.resolve(seq)
+      if (!sameLocation(before, coordinates.location)) changed.add(seq)
+    }
+  }
+
   private resolve(seq: number): ConversationLocation {
     const coordinates = this.coordinates.get(seq)
     if (coordinates?.turn === undefined) return SESSION_LOCATION
@@ -674,6 +754,13 @@ export class ConversationLocationIndex {
     const step = this.stepsByTurn.get(coordinates.turn)?.get(coordinates.step)
     return step === undefined ? { kind: 'turn', turn } : { kind: 'step', turn, step }
   }
+}
+
+/** Whether one event is the replacement Prompt a Turn opened with after a rollback. */
+function isOpeningPrompt(event: SessionEventLike): boolean {
+  if (event.type !== 'user/message') return false
+  const kind = (event.data.source as { kind?: unknown }).kind
+  return kind === 'user' || kind === 'retry'
 }
 
 function stepDataKey(turn: number, step: number): string {

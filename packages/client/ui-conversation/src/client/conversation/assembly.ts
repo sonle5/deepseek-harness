@@ -10,10 +10,11 @@ import {
   createSnapshotStore, type ObservableSnapshot, type SnapshotStore,
 } from '@deepseek-ai/dsh-client-store'
 import type {
-  ConversationPublication, ConversationViewSnapshotMap,
+  ConversationPublication, ConversationTurnVersion, ConversationViewSnapshotMap,
   ConversationViewSnapshotStore,
 } from '../contract/conversation.ts'
 import type { ConversationSnapshot } from '../contract/snapshot.ts'
+import { turnTopicVersions, turnVersions } from './turn-versions.ts'
 import type {
   ConversationPromptSnapshot, RequestPromptInspection, SystemPromptNode,
 } from '../contract/request-inspection.ts'
@@ -65,6 +66,18 @@ export interface ConversationBinding {
   target<Target extends Extract<keyof ConversationViewSnapshotMap, string>>(
     target: Target,
   ): ObservableSnapshot<ConversationViewSnapshotMap[Target] | undefined>
+  /**
+   * List the earlier versions an edit or retry withdrew from the loaded log.
+   * @returns withdrawn versions in display order, empty while no Turn was replaced.
+   */
+  versions(): ConversationTurnVersion[]
+  /**
+   * Show one earlier version of the latest edited or retried Turn in this
+   * Session's views, or every current Turn with undefined. View state only:
+   * the log, the Session list, and the SDK keep the current version.
+   * @param version - Turn version to show, or undefined to show every current Turn.
+   */
+  selectTurnVersion(version: number | undefined): void
 }
 
 class BoundConversation implements ConversationBinding {
@@ -79,6 +92,8 @@ class BoundConversation implements ConversationBinding {
   private folded = false
   private disposeFeed: () => void = () => {}
   private disposeRetained: () => void = () => {}
+  /** Chosen Turn version, mirrored so a snapshot publishes only when the choice moves. */
+  private selectedTurn: number | undefined
 
   /**
    * @param feed - the Session's contiguous event window.
@@ -102,6 +117,26 @@ class BoundConversation implements ConversationBinding {
   start(): void {
     this.disposeRetained = this.retained.subscribe(() => { this.follow(this.retained.getSnapshot()) })
     this.follow(this.retained.getSnapshot())
+  }
+
+  versions(): ConversationTurnVersion[] {
+    if (!this.following) return []
+    return turnVersions(
+      this.assembler.timeline().turns,
+      turnTopicVersions(
+        this.assembler.loadedInputs(),
+        event => this.assembler.turnOf(event),
+        turn => this.assembler.turnStart(turn),
+      ),
+      this.assembler.latestTurn(),
+    )
+  }
+
+  selectTurnVersion(version: number | undefined): void {
+    if (this.selectedTurn === version) return
+    this.selectedTurn = version
+    this.assembler.selectTurnVersion('chat', version)
+    this.publishing(() => this.assembler.flush())
   }
 
   target<Target extends Extract<keyof ConversationViewSnapshotMap, string>>(
@@ -265,9 +300,13 @@ class BoundConversation implements ConversationBinding {
   }
 
   private currentSnapshot(): ConversationSnapshot {
+    const turnVersions = this.versions()
+    const selected = turnVersions.some(version => version.turn === this.selectedTurn) ? this.selectedTurn : undefined
     return {
       views: this.viewStore,
       activeTargets: this.assembler.activityTargets(),
+      turnVersions,
+      selectedTurnVersion: selected,
     }
   }
 }
@@ -328,6 +367,19 @@ export class UiConversation extends Service {
         for (const record of [...this.bindings.values]) this.drop(record, true)
       }
     }, 'ui-conversation assembly')
+  }
+
+  /**
+   * Show one earlier version of an edited or retried Turn in every view of the
+   * Session. The choice is browser view state: the log, the Session list, and
+   * the SDK keep the current version.
+   * @param sessionId - Session owning the Turn topic.
+   * @param version - earlier version Turn to show, or undefined for the current version.
+   */
+  chooseTurnVersion(sessionId: SessionId, version: number | undefined): void {
+    const owner = this.sessions.binding(sessionId)
+    if (owner === undefined) return
+    this.bindings.get(owner)?.binding.selectTurnVersion(version)
   }
 
   /**

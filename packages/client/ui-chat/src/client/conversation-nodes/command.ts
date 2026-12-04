@@ -193,17 +193,17 @@ export const commandDefinition: ConversationNodeDefinition<CommandState> = {
     }
     return updateCompactionState(context.state, match)
   },
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     const state = context.state ?? fallbackState(context)
     if (state === undefined) return null
     if (state.command.name !== 'compact') {
-      return chatNode(context, 'command', state.command.seq, state.command)
+      return chatNode(context, 'command', state.command.seq, state.command, { view })
     }
     const compaction = state.checkpoint === undefined
       ? null
       : compactSummary(state.summary, state.checkpoint)
     const data: ManualCompactionChatData = { command: state.command, compaction }
-    return chatNode(context, 'manual-compaction', compaction?.seq ?? state.command.seq, data)
+    return chatNode(context, 'manual-compaction', compaction?.seq ?? state.command.seq, data, { view })
   },
 }
 

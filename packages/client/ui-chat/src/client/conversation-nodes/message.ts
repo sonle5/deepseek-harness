@@ -134,12 +134,12 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
       }
   },
   update: context => context.state,
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     if (context.state === undefined) return null
     const location = contextLocation(context)
     if (context.state.kind === 'context' && context.start?.event.type === 'user/message'
       && context.start.event.data.source.kind === 'retry' && context.start.event.data.content.length === 0) {
-      return chatNode(context, 'turn-trigger', context.state.seq, context.state, { location, groupTree: 'input' })
+      return chatNode(context, 'turn-trigger', context.state.seq, context.state, { location, groupTree: 'input', view })
     }
     const waking = context.state.kind === 'context'
       && context.start?.event.type === 'user/message'
@@ -153,7 +153,7 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
       waking ? 'turn-trigger' : context.state.kind,
       context.state.seq,
       context.state,
-      { location, groupTree: opensExchange ? 'exchange' : (human || waking) ? 'input' : undefined },
+      { location, groupTree: opensExchange ? 'exchange' : (human || waking) ? 'input' : undefined, view },
     )
   },
 }

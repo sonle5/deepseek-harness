@@ -336,7 +336,7 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     return updateDispatch(context.state, match)
   },
   publication: match => match.event.type === 'assistant/live-chunk' ? 'animation-frame' : 'immediate',
-  buildViewNode: (context) => {
+  buildViewNode: (context, view = {}) => {
     const current = context.current.get('chat') as ChatNode<'tool-call'> | null | undefined
     const state = context.state ?? fallbackState(context)
     if (state?.root === undefined) {
@@ -359,7 +359,7 @@ export const toolDefinition: ConversationNodeDefinition<ToolState> = {
     const groupTree = toolResultOutsideFold(outcome) ? 'turn' : undefined
     if (current?.data === data && current.anchorSeq === anchor && current.groupTree === groupTree
       && current.visibility === visibility && current.location === location) return current
-    return chatNode(context, 'tool-call', anchor, data, { visibility, location, groupTree })
+    return chatNode(context, 'tool-call', anchor, data, { visibility, location, groupTree, view })
   },
 }
 

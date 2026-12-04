@@ -331,6 +331,7 @@ export function apply(ctx: Context): void {
           },
           // The Session records a failure as its prompt error, which the composer shows.
           replaceTurn: (turn, action) => { void session.replaceTurn(turn, action) },
+          selectTurnVersion: (_turn, version) => { ctx.uiConversation.chooseTurnVersion(sessionId, version) },
         }
       },
     }, ChatView)

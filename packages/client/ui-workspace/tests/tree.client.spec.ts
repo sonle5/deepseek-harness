@@ -737,6 +737,20 @@ describe('deriveRecents', () => {
       [true, undefined, false], [false, 'question', false], [false, undefined, true],
     ])
   })
+
+  it('keeps Sessions that need attention beyond the limit without counting them', () => {
+    const sessions = list(
+      summary('new', 6), summary('running', 5), summary('mid', 4), summary('asking', 3),
+      summary('old', 2), summary('done', 1), summary('read', 0),
+    )
+    const statuses: SessionStatusSnapshot = new Map([
+      [sid('running'), status(undefined, { running: true })],
+      [sid('asking'), status({ kind: 'question' } as SessionPendingInteraction)],
+      [sid('done'), status(undefined, { completionUnread: true })],
+    ])
+    const rows = deriveRecents(sessions, [], noRows, statuses, 2)
+    expect(rows.map(row => row.id)).toEqual([sid('new'), sid('running'), sid('mid'), sid('asking'), sid('done')])
+  })
 })
 
 describe('deriveSearchResults archive filtering', () => {

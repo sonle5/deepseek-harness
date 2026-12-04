@@ -1175,9 +1175,10 @@ function PinnedSessions({
 }
 
 /**
- * The Recents section: a foldable heading over the newest Sessions across
- * every Workspace, up to the Host-synced `recentSessionLimit`. It renders
- * nothing while no Session qualifies or before the browser receives the limit.
+ * The Recents section: a foldable heading over every Session that needs
+ * attention and the newest others across every Workspace, up to the Host-synced
+ * `recentSessionLimit`. It renders nothing while no Session qualifies, while the
+ * limit is `0`, or before the browser receives the limit.
  */
 function RecentSessions({
   list, workspaces, rowState, collapsed, onCollapsedChange, open, useSessionStatus, usePanelInfo, useRecentSessionLimit, t,
@@ -1193,7 +1194,7 @@ function RecentSessions({
   const statuses = useSessionStatus(s => s)
   const limit = useRecentSessionLimit(value => value ?? 0)
   const rows = useMemo(
-    () => deriveRecents(list, workspaces, rowState, statuses, limit),
+    () => limit === 0 ? [] : deriveRecents(list, workspaces, rowState, statuses, limit),
     [list, workspaces, rowState, statuses, limit],
   )
   if (rows.length === 0) return null

@@ -6,9 +6,9 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More conversation views"
 - text: Show the Markdown image policy. {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Completed
 - button "Completed in {{duration}}" [disabled]
 - heading "Markdown images" [level=2]
@@ -105,12 +105,13 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
+- button "Retry reply"
 - button "Branch into a new conversation"
 - text: {{clock}}
 - button "Back to bottom"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
-- button "1 turns 1 steps"
+- button "1 turn 1 step"

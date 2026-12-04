@@ -1,4 +1,5 @@
 - dialog "设置":
+  - button "返回应用"
   - text: 设置
   - navigation:
     - button "通用设置"
@@ -7,7 +8,6 @@
     - button "Agent 预设"
     - button "远程连接"
   - button "打开配置文件"
-  - button "关闭"
   - heading "通用设置" [level=2]
   - region "常规":
     - heading "常规" [level=3]
@@ -22,6 +22,16 @@
     - button "减小字号"
     - text: px
     - button "更多字体设置"
+    - text: 代码字号 用于代码块、行内代码、差异与终端输出 11
+    - button "增大代码字号"
+    - button "减小代码字号"
+    - text: px 终端字号 用于侧栏终端 13
+    - button "增大终端字号"
+    - button "减小终端字号"
+    - text: px 减少动态效果 关闭非必要的动画与过渡。关闭时跟随系统设置
+    - switch "减少动态效果"
+    - text: 自动归档不活跃的会话 未置顶的会话在指定天数内没有活动后自动归档
+    - button "关闭"
   - region "会话偏好":
     - heading "会话偏好" [level=3]
     - text: 会话默认权限 选择新会话的默认权限模式
@@ -45,7 +55,7 @@
     - button "编辑快捷键"
   - region "数据管理":
     - heading "数据管理" [level=3]
-    - text: 在使用官方模型 API 时上传 Session Log 帮助改进 DeepSeek 模型与产品
+    - text: 在使用官方模型 API 时上传 Session Log 随 DeepSeek 官方 API 请求将 Session Log 发送给 DeepSeek，用于改进 DeepSeek 模型。
     - switch "在使用官方模型 API 时上传 Session Log"
   - region "版本与更新":
     - heading "版本与更新" [level=3]

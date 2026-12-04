@@ -1,4 +1,7 @@
-- textbox "Describe what you want to build, / commands, @ files or sessions"
+- text: This computer
+- button "Choose workspace": workspace
+- button "Standard mode"
+- textbox "Describe a task"
 - button "Cancel"
 - img "Recording…"
 - button "Stop and transcribe"

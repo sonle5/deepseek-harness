@@ -6,7 +6,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
-import { WorkingDirectoryError } from '@deepseek-ai/dsh-working-directory'
+import type { WorkingDirectoryErrorCode } from '@deepseek-ai/dsh-working-directory'
 import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import { AgentTerminalHandle, type AgentTerminal, type AgentTerminalRequest } from './agent.ts'
 import { discoverShells, findShell, resolveShell } from './shells.ts'
@@ -67,6 +67,9 @@ export interface Config {
   /** Delay before retrying failed owned terminal cleanup. */
   readonly cleanupRetryMs: number
 }
+
+/** Working-directory failures that mean a shell cannot start in the Session's folder. */
+const MISSING_DIRECTORY_CODES: ReadonlySet<WorkingDirectoryErrorCode> = new Set(['WORKING_DIRECTORY_NOT_FOUND', 'WORKING_DIRECTORY_UNAVAILABLE'])
 
 interface TerminalAllocation {
   info: WebTerminalInfo
@@ -206,15 +209,10 @@ export class TerminalController extends TypertRemoteService {
       return terminal.info
     }
     this.requireCapacity(owner)
-    try {
-      return (await this.allocate(agent, owner, request.id, launchSignal => this.userLaunch(agent, request, launchSignal), signal)).info
-    } catch (error: unknown) {
-      // The transport keeps only the message of a refusal, so this one gets a code a Client can route on.
-      if (error instanceof WorkingDirectoryError) {
-        throw new RemoteError('terminal/missing-directory', error.message, { sessionId: agent.id }, { cause: error })
-      }
-      throw error
-    }
+    // A refused terminal keeps the caller's identity free for a later attempt at another folder.
+    const start = (launchSignal: AbortSignal): Promise<TerminalLaunch> => this.userLaunch(agent, request, launchSignal)
+    const terminal = await this.allocate(agent, owner, request.id, start, signal)
+    return terminal.info
   }
 
   /**
@@ -441,8 +439,8 @@ export class TerminalController extends TypertRemoteService {
   }
 
   private async userLaunch(agent: Agent, request: TerminalCreateRequest, signal: AbortSignal): Promise<TerminalLaunch> {
-    const { subprocess, workingDirectory } = this.execution(agent)
-    const cwd = await workingDirectory.ensure(agent, signal)
+    const { subprocess } = this.execution(agent)
+    const cwd = await this.ensureDirectory(agent, signal)
     const shell = request.shellPath === undefined
       ? await resolveShell(subprocess, this.config.shell, signal)
       : (await this.shells(agent, signal)).find(candidate => candidate.path === request.shellPath)
@@ -450,6 +448,21 @@ export class TerminalController extends TypertRemoteService {
     return {
       argv: [shell.path, ...shell.args], env: { DSH_SESSION_ID: agent.id },
       info: { id: request.id, shell, title: shell.name, cwd, cols: request.cols, rows: request.rows, state: 'running', exitCode: null, origin: 'user', control: 'user' },
+    }
+  }
+
+  /**
+   * Read the Session's working directory, naming a missing folder with a code a Client can route on.
+   * @throws {@link RemoteError} `terminal/missing-directory` when the folder does not exist.
+   */
+  private async ensureDirectory(agent: Agent, signal: AbortSignal): Promise<string> {
+    try {
+      return await this.execution(agent).workingDirectory.ensure(agent, signal)
+    } catch (error: unknown) {
+      // The working-directory service may run a class copy of its error, so the failure is read by code.
+      const code: unknown = typeof error === 'object' && error !== null ? (error as { readonly code?: unknown }).code : undefined
+      if (!MISSING_DIRECTORY_CODES.has(code as WorkingDirectoryErrorCode)) throw error
+      throw new RemoteError('terminal/missing-directory', error instanceof Error ? error.message : String(error), { sessionId: agent.id }, { cause: error })
     }
   }
 

@@ -71,18 +71,22 @@ function fixture(overrides: Partial<Config> = {}) {
 }
 
 describe('TerminalController', () => {
-  it('refuses creation with a routable code when the Session directory is missing', async () => {
-    const { controller, agent, workingDirectory } = fixture()
-    workingDirectory.ensure.mockRejectedValueOnce(new WorkingDirectoryError(
-      'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
-      'WORKING_DIRECTORY_UNAVAILABLE',
-    ))
-    await expect(controller.create(agent, request, signal())).rejects.toMatchObject({
-      code: 'terminal/missing-directory',
-      details: { sessionId: 'session' },
-      message: expect.stringContaining('/gone') as string,
-    })
-  })
+  it.each(['WORKING_DIRECTORY_UNAVAILABLE', 'WORKING_DIRECTORY_NOT_FOUND'])(
+    'refuses creation with a routable code when the Session directory is missing (%s)',
+    async (code) => {
+      const { controller, agent, workingDirectory } = fixture()
+      // The shipped bundle may carry its own copy of this class, so the refusal is recognized by code, not identity.
+      workingDirectory.ensure.mockRejectedValueOnce(new WorkingDirectoryError(
+        'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
+        code as 'WORKING_DIRECTORY_UNAVAILABLE',
+      ))
+      await expect(controller.create(agent, request, signal())).rejects.toMatchObject({
+        code: 'terminal/missing-directory',
+        details: { sessionId: 'session' },
+        message: expect.stringContaining('/gone') as string,
+      })
+    },
+  )
 
   it('resolves execution services from an Agent plugin context without consumer injections', async () => {
     const { ctx, controller } = fixture()
@@ -1047,4 +1051,20 @@ it.skipIf(process.platform === 'win32')('runs a command typed by the agent in a 
     await ctx.fiber.dispose()
     await rm(cwd, { recursive: true, force: true })
   }
+})
+
+describe('TerminalController missing-folder refusal', () => {
+  it('reads the failure by code, so a class copy from another module copy still routes', async () => {
+    const { controller, agent, workingDirectory } = fixture()
+    class CopiedError extends Error {
+      readonly code = 'WORKING_DIRECTORY_UNAVAILABLE'
+      override readonly name = 'WorkingDirectoryError'
+    }
+    workingDirectory.ensure.mockRejectedValueOnce(new CopiedError(
+      'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
+    ))
+    await expect(controller.create(agent, request, signal())).rejects.toMatchObject({
+      code: 'terminal/missing-directory', details: { sessionId: 'session' },
+    })
+  })
 })

@@ -2761,20 +2761,24 @@ describe('ChatView', () => {
     expect(within(row).getByRole('button', { name: '详细信息' })).toBeTruthy()
   })
 
-  it('offers a folder choice on a turn that could not start because the Session folder is missing', () => {
-    const h = makeHarness({
-      nodes: [user(1, 'try'), {
-        ...turnError(2, 'WORKING_DIRECTORY_UNAVAILABLE'),
-        message: 'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
-      }],
-    })
-    const view = render(<h.ChatView {...h.props} />)
-    const row = view.getByRole('status')
-    fireEvent.click(within(row).getByRole('button', { name: '选择文件夹…' }))
-    expect(h.chooseDirectory).toHaveBeenCalledOnce()
-    // The row keeps the failure's own explanation instead of a generic retry.
-    expect(within(row).queryByRole('button', { name: '重试' })).toBeNull()
-  })
+  it.each(['UNKNOWN', 'WORKING_DIRECTORY_UNAVAILABLE'])(
+    'offers a folder choice on a turn that could not start because the Session folder is missing (%s)',
+    (code) => {
+      // The Agent loop records a missing folder under UNKNOWN, so the recorded diagnostic identifies it.
+      const h = makeHarness({
+        nodes: [user(1, 'try'), {
+          ...turnError(2, code),
+          message: 'working-directory: directory does not exist: "/gone"; the current working directory "/gone" is also unavailable',
+        }],
+      })
+      const view = render(<h.ChatView {...h.props} />)
+      const row = view.getByRole('status')
+      fireEvent.click(within(row).getByRole('button', { name: '选择文件夹…' }))
+      expect(h.chooseDirectory).toHaveBeenCalledOnce()
+      // The row keeps the failure's own explanation instead of a generic retry.
+      expect(within(row).queryByRole('button', { name: '重试' })).toBeNull()
+    },
+  )
 
   it('keeps other turn failures without a folder action', () => {
     const h = makeHarness({ nodes: [user(1, 'try'), turnError(2, 'QUOTA')] })

@@ -142,8 +142,20 @@ export interface TurnErrorRowInjected {
   openModelSettings: () => void
 }
 
-/** The model-visible failure code for a Turn that could not start because the Session's folder is gone. */
 const MISSING_DIRECTORY_CODE = 'WORKING_DIRECTORY_UNAVAILABLE'
+/** How the working-directory service and the Gateway render a folder that does not exist in a failure message. */
+const MISSING_DIRECTORY_DIAGNOSTIC = 'working-directory: directory does not exist'
+
+/**
+ * Whether a Turn failed because the Session's folder does not exist. The Agent loop records such a failure under
+ * `UNKNOWN`, so the recorded diagnostic is what identifies it; a routable code matches as well.
+ * @param code - recorded failure code, when the Turn recorded one.
+ * @param message - recorded failure diagnostic.
+ * @returns whether the Turn could not start because the folder is gone.
+ */
+function missingDirectoryFailure(code: string | undefined, message: string): boolean {
+  return code === MISSING_DIRECTORY_CODE || message.includes(MISSING_DIRECTORY_DIAGNOSTIC)
+}
 
 /** Persistent, turn-positioned feedback for a terminal failure. */
 function TurnErrorItem({ node, openModelSettings, chooseDirectory, t }: {
@@ -157,7 +169,7 @@ function TurnErrorItem({ node, openModelSettings, chooseDirectory, t }: {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const missingCredential = node.code === 'MISSING_CREDENTIAL'
   // Resending cannot restore a folder; the Turn resumes once the Session works in one that exists.
-  const missingDirectory = node.code === MISSING_DIRECTORY_CODE && chooseDirectory !== undefined
+  const missingDirectory = missingDirectoryFailure(node.code, node.message) && chooseDirectory !== undefined
   const detailsId = useId()
   return (
     <div className={css.turnErrorRow} role="status">
@@ -509,7 +521,7 @@ export const TurnErrorNodeView = memo(function TurnErrorNodeView({
 }: ChatNodeViewProps<'turn-error'> & InjectFace<TurnErrorRowInjected>) {
   const navigable = useSettingsNavigation(value => value)
   return <TurnErrorItem node={node.data} openModelSettings={navigable ? openModelSettings : undefined}
-    chooseDirectory={node.data.code === MISSING_DIRECTORY_CODE ? chooseDirectory : undefined} t={t} />
+    chooseDirectory={missingDirectoryFailure(node.data.code, node.data.message) ? chooseDirectory : undefined} t={t} />
 })
 
 /** Max-tokens turn-end notice keyed Chat renderer. */

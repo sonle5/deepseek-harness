@@ -178,7 +178,10 @@ function probeTarget(): {
 }
 
 /** A fresh service over the same browser profile, as a reload or relaunch gives. */
-async function boot(probe?: ReturnType<typeof probeTarget>): Promise<{
+async function boot(
+  probe?: ReturnType<typeof probeTarget>,
+  options: { readonly deferHistory?: boolean } = {},
+): Promise<{
   uiConversation: UiConversation
   binding: SessionBinding
   conversation: ReturnType<UiConversation['binding']>
@@ -188,7 +191,10 @@ async function boot(probe?: ReturnType<typeof probeTarget>): Promise<{
   const { sessions, binding } = fakeSessions(ctx)
   const uiConversation = new UiConversation(ctx, sessions)
   const source = binding.eventSource as MutableSessionEventSource
-  source.replace(versionedLog().map(event => ({ type: 'event', event })), false)
+  // A reload binds before history is back: the whole log then arrives as one replacement.
+  if (options.deferHistory !== true) {
+    source.replace(versionedLog().map(event => ({ type: 'event', event })), false)
+  }
   if (probe !== undefined) {
     uiConversation.events.register(probe.definition)
     uiConversation.views.register(probe.view)
@@ -214,6 +220,21 @@ describe('the chosen Turn version survives a reload', () => {
     // The stored choice reaches the view builders too, not only the published snapshot.
     expect(probe.seen().length).toBeGreaterThan(0)
     expect(probe.seen().every(selected => selected === 1)).toBe(true)
+  })
+
+  it('restores the stored choice when history arrives after the binding is created', async () => {
+    createTurnVersionSelectionStore(localStorage).write(SESSION_ID, 1)
+    const probe = probeTarget()
+    const { conversation, binding } = await boot(probe, { deferHistory: true })
+    // The reload binds before history is back, so it folds an empty window first.
+    expect(conversation.snapshot.getSnapshot().selectedTurnVersion).toBeUndefined()
+
+    const source = binding.eventSource as MutableSessionEventSource
+    source.replace(versionedLog().map(event => ({ type: 'event', event })), false)
+
+    // The replacement window names the topic, so the remembered choice is applied on that path too.
+    expect(conversation.snapshot.getSnapshot().selectedTurnVersion).toBe(1)
+    expect(probe.seen().at(-1)).toBe(1)
   })
 
   it('rebuilds an active view with no choice when nothing was stored', async () => {

@@ -164,7 +164,7 @@ class BoundConversation implements ConversationBinding {
    * Only a Turn the loaded log still names as a version of the topic is applied;
    * a topic that is not loaded at all leaves the stored choice for a later fold,
    * and a choice the log no longer names is dropped so it cannot revive.
-   * @returns whether the choice changed, so a fold that rebuilt no view still publishes.
+   * @returns whether the assembler took a new choice, so a fold that rebuilt no view still publishes.
    */
   private seedSelection(): boolean {
     const chosen = this.selectedTurn
@@ -172,11 +172,11 @@ class BoundConversation implements ConversationBinding {
     const topic = this.versions()
     if (topic === undefined) return false
     if (topic.versions.some(version => version.turn === chosen)) {
-      this.assembler.selectTurnVersion('chat', { latest: topic.latest, first: topic.first, selected: chosen })
-      return true
+      return this.assembler.selectTurnVersion('chat', { latest: topic.latest, first: topic.first, selected: chosen })
     }
     this.selectedTurn = undefined
     this.source.selections.write(this.source.sessionId, undefined)
+    // Dropping a choice the log no longer names is itself a change to publish.
     return true
   }
 
@@ -260,7 +260,18 @@ class BoundConversation implements ConversationBinding {
 
   private replace(window: SessionEventWindow): void {
     this.revision = window.revision
-    this.publish(this.assembler.replaceWindow(window.entries, window.hasMore))
+    const publication = this.assembler.replaceWindow(window.entries, window.hasMore)
+    if (publication !== 'immediate') {
+      this.publish(publication)
+      return
+    }
+    // A reload folds an empty window first and only then receives history, so the replacing window
+    // may be the first one to name the topic; a stored choice is applied here too.
+    const seeded = this.seedSelection()
+    this.publishing(() => {
+      const changed = this.assembler.flush()
+      return seeded || changed
+    })
   }
 
   private accept(window: SessionEventWindow): void {

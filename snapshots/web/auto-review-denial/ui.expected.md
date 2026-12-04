@@ -15,7 +15,10 @@
 - button "Completed in {{duration}} · 1 denied tool call" [expanded]
 - text: Failed
 - button "Tool call Rejected by Auto review"
-- button "Ran code and ran commands"
+- button "Ran code and ran commands" [expanded]
+- button "Code Catch an Auto-denied inner call"
+- text: Failed
+- button "Bash Rejected by Auto review"
 - textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto review"': Auto review

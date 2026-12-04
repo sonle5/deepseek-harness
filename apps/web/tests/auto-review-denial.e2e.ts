@@ -20,6 +20,8 @@ const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/auto-review-denial
 const UI_EXPECTED = fileURLToPath(new URL('../../../snapshots/web/auto-review-denial/ui.expected.md', import.meta.url))
 const MODE = webSnapshotMode()
 const SEED_ID = 'auto-review-denial-web-e2e'
+/** Longer than one fold transition: fade, close delay, close, and settle slack. */
+const TURN_FOLD_SETTLE_MS = 300
 
 describe.skipIf(MODE === 'record')('web e2e: cold Auto-review denial', () => {
   let scaffold: WebScaffold
@@ -66,6 +68,20 @@ describe.skipIf(MODE === 'record')('web e2e: cold Auto-review denial', () => {
     const sessionRow = page.locator('[role="treeitem"]').nth(1)
     await sessionRow.waitFor({ timeout: 10_000 })
     await sessionRow.click()
+    // The saved "On next message" timing keeps the settled Turn open, so the whole-Turn process and
+    // its group start folded until their settings arrive, while the denial row stands outside the
+    // fold. Wait for the fold to settle, then open the disclosures still closed, so the collapsed
+    // capture records the Turn at its resting expanded state.
+    await page.waitForSelector('[data-turn-process]', { state: 'attached', timeout: 15_000 })
+    // A fold spans a fade, a close delay, the close, and its settle slack; no attribute reports its end.
+    await page.waitForTimeout(TURN_FOLD_SETTLE_MS)
+    for (const disclosure of ['[data-turn-process]', '[data-process-activity]']) {
+      if (await page.getAttribute(disclosure, 'aria-expanded') !== 'false') continue
+      await page.locator(disclosure).first().click()
+      await page.waitForFunction((selector: string) =>
+        document.querySelector(selector)?.getAttribute('aria-expanded') === 'true', disclosure,
+      { timeout: 15_000, polling: 'raf' })
+    }
     const call = page.locator('[data-tool="mystery"]')
     await expandOwningTurnProcess(page, call)
     await call.waitFor({ state: 'visible', timeout: 15_000 })

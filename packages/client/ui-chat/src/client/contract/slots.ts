@@ -394,7 +394,7 @@ export type ChatFlowDataInjected = Pick<ChatViewInjected, 'keyedHooks'> & {
 
 /** Ordered rows and reconciled local echoes rendered inside one Chat viewport. */
 export interface ChatFlowOwnerProps extends Pick<ChatNodeOwnerProps,
-  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'replaceTurn' | 'loadImage'>,
+  'cwd' | 'openFile' | 'inspectCall' | 'forkAt' | 'replaceTurn' | 'chooseDirectory' | 'loadImage'>,
   Pick<ChatViewInjected, 'selectTurnVersion'> {
   readonly entries: readonly RenderEntry[]
   readonly pendingInputs: readonly (PendingSubmission | InboxState['next-step'][number])[]

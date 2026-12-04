@@ -316,10 +316,16 @@ function HarnessUserOrigin({ useRenderer, owner, options }: {
 }
 
 function HarnessChatNode({
-  standard, owner, hookContext, compaction, turnError, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot, renderUserChain,
+  standard, owner, chooseDirectory, hookContext, compaction, turnError, usePerformanceUsage, toolOwners, fallback, renderAssistantSlot,
+  renderUserChain,
 }: {
   readonly standard: HarnessStandardProps
   readonly owner: RoutedChatNodeOwner
+  /**
+   * The folder action the Chat view forwarded through the flow to this seat; the standard props
+   * carry their own copy, so the node gets it only when the flow really passes it on.
+   */
+  readonly chooseDirectory: (() => void) | undefined
   readonly hookContext: ChatNodeHookContext
   readonly usePerformanceUsage: React.ComponentProps<typeof TurnTailNodeView>['usePerformanceUsage']
   readonly compaction: Pick<React.ComponentProps<typeof CompactionNodeView>, 'openCompaction' | 'useCompactionPreview'>
@@ -335,7 +341,7 @@ function HarnessChatNode({
     useGroupAction: CHAT_NODE_INJECT.hooks.groupAction(standard, hookContext),
   }), [standard, hookContext])
   const { renderSlot: _rootRenderSlot, __renders: _rootRenders, ...shared } = standard
-  const nodeProps = { ...shared, ...owner, ...hooks }
+  const nodeProps = { ...shared, ...owner, ...hooks, chooseDirectory }
   switch (owner.node.kind) {
     case 'user':
       return <UserMessageNodeView {...nodeProps} node={owner.node} renderSlotChain={renderUserChain} />
@@ -490,7 +496,7 @@ function makeHarness(
   const renderNodeSlot: NodeRenderer = (key, owner, opts) => {
     if (nodeSlotOverride !== undefined) return nodeSlotOverride(key, owner, opts)
     return <HarnessChatNode compaction={compaction} turnError={turnError} standard={props} owner={owner}
-      hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
+      chooseDirectory={flowChooseDirectory} hookContext={opts.hookContext} usePerformanceUsage={usePerformanceUsage}
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
       renderUserChain={renderUserChain} />
   }
@@ -512,6 +518,7 @@ function makeHarness(
     return renderUserContent(owner as UserContentInput, renderImages, props.t)
   }
   const fenceCalls: { owner: MarkdownDelegateFenceInfo; entryKey: string | undefined }[] = []
+  let flowChooseDirectory: (() => void) | undefined
   const asideRenders = { count: 0 }
   const renderSlot = (
     key: string,
@@ -531,6 +538,8 @@ function makeHarness(
     if ('renderSlot' in owner || 'useStore' in owner || 'actions' in owner) {
       throw new Error('Flow owner data must not replace its rendering or store authority')
     }
+    // Only what the Chat view forwarded reaches the nodes, never the standard props' own copy.
+    flowChooseDirectory = owner.chooseDirectory
     return <HarnessChatFlow standard={props} owner={owner} hookContext={opts.hookContext} renderSlot={renderFlowSlot}
       useConnectionState={useConnectionState} />
   }

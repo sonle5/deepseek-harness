@@ -42,6 +42,20 @@ function packageDir(packagePath: string): string {
   return fileURLToPath(new URL(`../packages/${packagePath}`, import.meta.url))
 }
 
+/** Stylesheet rules with the CSS escapes in each selector decoded back to the exported identifiers. */
+function unescapedRules(css: string): string[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(match =>
+    `${unescapeCss(match[1]!)}{${match[2]}}`)
+}
+
+/** A CSS escape: up to six hex digits and one optional whitespace terminator, or any literal character. */
+const CSS_ESCAPE = /\\(?:([\da-f]{1,6})[ \t\n\f]?|(.))/giu
+
+function unescapeCss(text: string): string {
+  return text.replace(CSS_ESCAPE, (_escape, hex: string | undefined, literal: string | undefined) =>
+    hex === undefined ? literal! : String.fromCodePoint(Number.parseInt(hex, 16)))
+}
+
 /** A representative dynamic bundle using the shared client baseline. */
 const REQUESTING_PACKAGE = '@deepseek-ai/dsh-client-ui-conversation'
 const REQUESTING_PACKAGE_DIR = packageDir('client/ui-conversation')
@@ -293,7 +307,7 @@ describe('static Client dependency delivery', () => {
     expect(Object.keys(stylesheets!).sort()).toEqual([
       'src/Panel.module.css', 'src/global.css',
     ])
-    expect(stylesheets!['src/Panel.module.css']!.text(require))
+    expect(unescapedRules(stylesheets!['src/Panel.module.css']!.text(require)))
       .toContain(`.${exports.classes.panel}{display:flex}`)
     expect(stylesheets!['src/global.css']!.text(require))
       .toContain('.overlay{position:fixed}')
@@ -314,8 +328,14 @@ describe('static Client dependency delivery', () => {
     const stylesheets = meta().stylesheets
     expect(Object.keys(stylesheets ?? {})).toEqual(['src/Panel.module.css'])
     const exports = manifest.factory(unusedRequire) as { classes: { panel: string } }
-    expect(stylesheets?.['src/Panel.module.css']?.text(unusedRequire))
+    expect(unescapedRules(stylesheets?.['src/Panel.module.css']?.text(unusedRequire) ?? ''))
       .toContain(`.${exports.classes.panel}{display:flex}`)
+  })
+
+  it('decodes an escaped hash prefix back to the exported class name', () => {
+    // lightningcss escapes a hash that starts with a digit, as in ".-\\34 QRPa_panel{display:flex}".
+    expect(unescapedRules('.-\\34 QRPa_panel{display:flex}')).toEqual(['.-4QRPa_panel{display:flex}'])
+    expect(unescapedRules('.jUobzW_panel{display:flex}')).toEqual(['.jUobzW_panel{display:flex}'])
   })
 })
 

@@ -144,8 +144,12 @@ export function apply(ctx: ClientContext): void {
     inject: () => ({ hooks: { desktopUpdate: desktopUpdate.store, connectionState: connection.state } }),
   }, DesktopUpdateBadge))
 
-  ctx.slots.inject('shell.bottom', () => ctx.slots.register({
-    name: 'shell.bottom', locale: NS,
+
+
+  // The frame overlay is list-kind, so an app-wide strip co-exists with any
+  // composition that stacks transient chrome there.
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay', id: 'connection-strip', locale: NS,
     inject: () => ({ hooks: { connectionState: connection.state }, reconnect: () => { connection.reconnect() } }),
   }, ConnectionStrip))
 

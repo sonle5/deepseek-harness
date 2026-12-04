@@ -1,7 +1,8 @@
 /**
  * App-wide outage strip: the sidebar launcher row hides the
- * {@link ConnectionIndicator} in the collapsed rail, so the frame's
- * `shell.bottom` row carries the same control for every sidebar width.
+ * {@link ConnectionIndicator} in the collapsed rail, so the frame's overlay
+ * layer carries the same control for every sidebar width without occupying a
+ * single-occupant seat.
  */
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ConnectionIndicator } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -20,9 +21,9 @@ type ConnectionStripProps = InjectFace<
 > & PropsLocale<'settings'>
 
 /**
- * Render the outage and recovery control below the frame's columns.
+ * Render the outage and recovery control over the bottom edge of the frame.
  * @param props - Connection lifecycle hook and the launcher's reconnect action.
- * @returns the bottom-row strip; it renders the indicator during an outage and recovery and nothing while connected.
+ * @returns the strip while the connection is recovering, or null without an outage.
  */
 export function ConnectionStrip({ useConnectionState, reconnect, t }: ConnectionStripProps) {
   const connectionState = useConnectionState(state => state)

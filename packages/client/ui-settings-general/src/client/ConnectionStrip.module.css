@@ -1,11 +1,9 @@
-/* The strip reserves no height while it renders no control. */
-.strip:empty {
-  display: none;
-}
-
+/* Bottom-centred over the frame; the strip takes no layout space and only
+   its control accepts the pointer (the overlay layer stays click-through). */
 .strip {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
   display: flex;
-  box-sizing: border-box;
-  padding: 6px 12px;
-  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  transform: translateX(-50%);
 }

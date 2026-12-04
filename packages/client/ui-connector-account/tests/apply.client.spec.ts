@@ -99,7 +99,7 @@ async function bench() {
   class Remote extends Service {
     constructor() { super(ctx, 'remote') }
     $stream(options: RemoteStreamOptions<ConnectorAccountsView>) {
-      const stream = new RemoteStream({ generation: { getSnapshot: () => undefined, subscribe: () => () => {} } } as never, options)
+      const stream = new RemoteStream({ generation: { getSnapshot: () => undefined, subscribe: () => () => {} } }, options)
       return stream
     }
   }

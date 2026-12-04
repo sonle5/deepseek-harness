@@ -73,6 +73,10 @@
 }
 
 .cause {
+  /* Elevated surface: rebind the scrollbar so the l2 thumb, not the l1 default,
+   * colors it in the dark palette. */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   margin: 0;
   max-height: 40vh;
   padding: 8px 12px;

@@ -133,7 +133,7 @@ Each driver runs its complete lifetime inside `ctx.agents.withInitiator(agent, .
 
 ### Ownership invariants
 
-The `AgentHandle` disposer is a capability: among consumers, only its holder can tear the agent down. The registered factory provider is a structural co-owner, because scoped agents depend on that provider's service API; provider unload stops and drains every live handle it made. `ctx.agents.get(id)` still returns a bare `Agent` — the handle is exposed only to the consumer that created it. The registry keeps that disposer beside its live entry, not as a second copy of ownership, so `evict(id)` can run the same teardown when the stored Session has to go; the handle's `dispose` stays memoized, so a later owner disposal joins the same result.
+The `AgentHandle` disposer is a capability: among consumers, only its holder can tear the agent down. The registered factory provider is a structural co-owner, because scoped agents depend on that provider's service API; provider unload stops and drains every live handle it made. `ctx.agents.get(id)` still returns a bare `Agent` — the handle is exposed only to the consumer that created it. The registry keeps that disposer beside its live entry, not as a second copy of ownership, so `evict(id)` can run the same teardown when the stored Session has to go. One lifecycle gets one eviction: concurrent calls join the same promise, because `AgentHandle.dispose` is not required to be idempotent.
 
 </details>
 

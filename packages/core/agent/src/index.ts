@@ -235,6 +235,8 @@ interface AgentEntry {
    * tears them down directly.
    */
   dispose?: (() => Promise<void>) | undefined
+  /** The single eviction in flight or finished for this lifecycle. */
+  eviction?: Promise<void>
 }
 
 /** One tracked boundary plus its inherited nesting chain. */
@@ -620,8 +622,11 @@ export class AgentRegistry extends Service {
    * reaches. The caller that wants a stored Session gone calls this before
    * deleting its log, so no live loop keeps writing into removed storage.
    *
-   * Stale ids cannot cross lifecycles: the exact entry captured here is
-   * re-checked, so an id re-created after the eviction starts is left alone.
+   * One lifecycle gets one eviction: concurrent calls join the same promise
+   * rather than running the disposer twice, because
+   * {@link AgentHandle.dispose} is not required to be idempotent. The
+   * captured disposer acts on that exact entry and never looks the id up
+   * again, so evicting an id cannot reach a later lifecycle of the same id.
    * An agent adopted from no handle (one `register`ed by its own startup
    * owner) reports `false` rather than inventing a teardown the registry does
    * not own.
@@ -630,11 +635,9 @@ export class AgentRegistry extends Service {
    */
   async evict(id: SessionId): Promise<boolean> {
     const entry = this.store.get(id)
-    const dispose = entry?.dispose
-    if (entry === undefined || dispose === undefined) return false
-    // The entry leaves through its disposer; a concurrent second call is
-    // still awaiting the same memoized teardown.
-    await dispose()
+    if (entry?.dispose === undefined) return false
+    entry.eviction ??= (async () => { await entry.dispose?.() })()
+    await entry.eviction
     return true
   }
 

@@ -833,6 +833,26 @@ async announce(agent: Agent, source: SessionStartSource, signal?: AbortSignal): 
 get(id: SessionId): Agent | undefined
 
 /**
+ * Evict one live agent through the teardown its creator was given: stop the
+ * loop, await its exit, unregister the agent, remove its Session from the
+ * store, and unwind its scope — the same completion {@link AgentHandle.dispose}
+ * reaches. The caller that wants a stored Session gone calls this before
+ * deleting its log, so no live loop keeps writing into removed storage.
+ *
+ * One lifecycle gets one eviction: concurrent calls join the same promise
+ * rather than running the disposer twice, because
+ * {@link AgentHandle.dispose} is not required to be idempotent. The
+ * captured disposer acts on that exact entry and never looks the id up
+ * again, so evicting an id cannot reach a later lifecycle of the same id.
+ * An agent adopted from no handle (one `register`ed by its own startup
+ * owner) reports `false` rather than inventing a teardown the registry does
+ * not own.
+ * @param id - the agent and Session id to evict.
+ * @returns whether a live agent with an owned teardown was evicted.
+ */
+async evict(id: SessionId): Promise<boolean>
+
+/**
  * All live agents, in registration order.
  * @returns a fresh array; mutating it does not affect the registry.
  */

@@ -309,7 +309,7 @@ describe('AgentRegistry eviction', () => {
     expect(ctx.agents.get(agent.id)).toBe(agent)
   })
 
-  it('leaves a later lifecycle of the same id alone', async () => {
+  it('evicts each lifecycle of a re-created id through its own later call', async () => {
     const { ctx, disposals } = await bench()
     const id = brandString<SessionId>('evict-recreated')
     await ctx.agents.create({ sessionId: id })
@@ -319,6 +319,41 @@ describe('AgentRegistry eviction', () => {
     expect(ctx.agents.get(id)).toBe(again.agent)
     expect(await ctx.agents.evict(brandString<SessionId>('evict-recreated'))).toBe(true)
     expect(disposals).toEqual(['create:evict-recreated', 'create:evict-recreated'])
+  })
+
+  it('runs one teardown for concurrent evictions of the same lifecycle', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    let teardowns = 0
+    const release = Promise.withResolvers<undefined>()
+    ctx.agents.setFactory({
+      async createAgent(ownerCtx, options) {
+        const agent = stubAgent(options.sessionId)
+        const detach = ownerCtx.agents.enter(agent)
+        await ownerCtx.agents.announce(agent, 'startup')
+        return {
+          agent,
+          dispose: async () => {
+            teardowns += 1
+            await release.promise
+            detach()
+          },
+        }
+      },
+      async resume() { throw new Error('unused') },
+    })
+    const id = brandString<SessionId>('evict-concurrent')
+    await ctx.agents.create({ sessionId: id })
+
+    const first = ctx.agents.evict(id)
+    const second = ctx.agents.evict(id)
+    release.resolve(undefined)
+
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true])
+    // The disposer is not required to be idempotent, so the registry must not run it twice.
+    expect(teardowns).toBe(1)
+    expect(ctx.agents.get(id)).toBeUndefined()
   })
 })
 

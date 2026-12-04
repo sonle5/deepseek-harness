@@ -133,7 +133,7 @@ await handle.agent.whenIdle()
 
 ### 所有权不变式
 
-`AgentHandle` disposer 是一项能力：在消费方中，只有其持有者能拆除该 agent。已注册的工厂提供方是结构化共同拥有者，因为作用域 agent 依赖该提供方的服务 API；提供方卸载会停止并排空它创建的每个实时句柄。`ctx.agents.get(id)` 仍返回裸 `Agent`——句柄只暴露给创建它的消费方。注册表把该拆除能力记录在实时条目旁，而不是第二份所有权，因此存储在需要删除时 `evict(id)` 能执行同一拆除；句柄的 `dispose` 仍是记忆化的，之后拥有者的拆除会汇入同一结果。
+`AgentHandle` disposer 是一项能力：在消费方中，只有其持有者能拆除该 agent。已注册的工厂提供方是结构化共同拥有者，因为作用域 agent 依赖该提供方的服务 API；提供方卸载会停止并排空它创建的每个实时句柄。`ctx.agents.get(id)` 仍返回裸 `Agent`——句柄只暴露给创建它的消费方。注册表把该拆除能力记录在实时条目旁，而不是第二份所有权，因此存储在需要删除时 `evict(id)` 能执行同一拆除。一个生命周期只有一次驱逐：并发调用汇入同一 Promise，因为 `AgentHandle.dispose` 不要求幂等。
 
 </details>
 

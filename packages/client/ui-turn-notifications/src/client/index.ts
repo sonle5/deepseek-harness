@@ -16,7 +16,7 @@ import { SettingsRow, type NotificationSettings, type SettingsRowInjected } from
 import { approvalCount, TurnAttentionTracker } from './triggers.ts'
 import { de, en, es, fr, ja, pt, ru, zh, type TurnNotificationKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { turnNotifications: TurnNotificationKey }
 }
 

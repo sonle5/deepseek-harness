@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { JsonBlock } from '@deepseek-ai/dsh-client-ui-primitives'
+import { JsonBlock } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type {
   ConversationLocationDataStore, ConversationTurnDataMap, ConversationTurnVersions,
@@ -14,6 +14,7 @@ import { turnProcessOpen } from '../stores.ts'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { promptVersionPositions } from './turn-versions.ts'
 import { TurnVersionSwitcher } from './TurnVersionSwitcher.tsx'
+import { stepRunsGrouped } from './step-process.ts'
 import css from './ChatView.module.css'
 
 interface ChatNodeSeatProps extends ChatNodeOwnerProps {
@@ -60,7 +61,7 @@ function turnOf(node: ChatNode | undefined): number | undefined {
  */
 export const ChatNodeSeat = memo(function ChatNodeSeat({
   nodeKey, groupPart, useChatNode, useChatNodeProcess, usePresentation,
-  cwd, openFile, inspectCall, forkAt, replaceTurn, chooseDirectory,
+  cwd, openFile, inspectCall, inspectRequest, forkAt, replaceTurn, chooseDirectory,
   loadImage, useStore, actions, renderSlot, t, useChatNodeBottom, deferCollapse, useGroupAction,
   turnVersions, selectedVersion, running, selectTurnVersion,
 }: ChatNodeSeatProps) {
@@ -141,6 +142,11 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       disclosureReset.set(disclosureReset.getSnapshot() + 1)
     }
   }, [processMember, processHidden, wrapperRef, disclosureReset])
+  const turnOpen = routedNode?.location.kind === 'turn' || routedNode?.location.kind === 'step'
+    ? routedNode.location.turn.status === 'open'
+    : false
+  const stepRunsGroupedHere = usePresentation(policy =>
+    stepRunsGrouped(policy.stepGrouping, turnOpen, bottom === true && deferCollapse))
   const owner = useMemo<ChatNodeOwnerProps | null>(() => node === undefined
     ? null
     : {
@@ -148,14 +154,16 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
       cwd,
       openFile,
       inspectCall,
+      inspectRequest,
       forkAt,
       replaceTurn,
       chooseDirectory,
       loadImage,
       turnProcess,
+      stepRunsGrouped: stepRunsGroupedHere,
     }, [
-    node, groupPart, cwd, openFile, inspectCall, forkAt, replaceTurn, chooseDirectory,
-    loadImage, turnProcess,
+    node, groupPart, cwd, openFile, inspectCall, inspectRequest, forkAt, replaceTurn, chooseDirectory,
+    loadImage, turnProcess, stepRunsGroupedHere,
   ])
   if (routedNode === undefined || owner === null) return null
   // No version switches while a Turn runs, and only the whole initial Prompt row carries the switcher.

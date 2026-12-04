@@ -14,9 +14,10 @@ function isAmbientContext(source: unknown): boolean {
 }
 
 /**
- * Exclude system prompts, ambient context (runtime, time, and tmux snapshots
- * and the skill catalog), permission commands, and normal Team toggle
- * receipts. Failed Team toggles remain visible.
+ * Exclude complete system prompts, ambient context (runtime, time, and tmux
+ * snapshots and the skill catalog), permission commands, and normal Team
+ * toggle receipts. Section-attributed in-history system prompt updates and
+ * failed Team toggles remain visible.
  * @param node - projected Chat node.
  * @returns whether the node contributes a visible Chat row.
  */
@@ -30,5 +31,5 @@ export function isVisibleChatNode(node: ChatNode): boolean {
   }
   if (node.kind === 'context' && isAmbientContext(node.data.source)) return false
   return node.visibility === 'visible'
-    && node.kind !== 'system-prompt'
+    && (node.kind !== 'system-prompt' || node.data.message !== undefined)
 }

@@ -370,7 +370,8 @@
   }
 }
 
-/* No app-region rule here: the page portals beside #root (SettingsRoot), so
-   ui-web base.css's `body > :not(#root)` subtraction covers it wherever it
-   overlaps a chrome row's drag, and its own head rows (`data-window-drag`)
-   declare drag after that subtraction in document order. */
+/* No app-region rule here: the page renders inside the application document
+   portal beside #root (SettingsRoot), so ui-web base.css's body-portal
+   subtraction covers it wherever it overlaps a chrome row's drag, and its own
+   head rows (`data-window-drag`) declare drag after that subtraction in
+   document order. */

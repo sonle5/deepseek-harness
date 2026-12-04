@@ -9,9 +9,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  IconDislikeFillRegular, IconDislikeOutlineRegular, IconLikeFillRegular, IconLikeOutlineRegular,
-  Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+  IconDislikeFillRegular, IconDislikeOutlineRegular, IconLikeFillRegular, IconLikeOutlineRegular, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MessageFeedbackRating } from '@deepseek-ai/dsh-message-feedback/types'
 import type { MessageFeedbackActionFailure, MessageFeedbackActionResult } from './controller.ts'
 import type { MessageFeedbackActionProps } from './slots.ts'

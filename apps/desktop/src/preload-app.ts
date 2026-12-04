@@ -1,7 +1,7 @@
 import type { FileSaveResult } from '@deepseek-ai/dsh-client-ui-file-actions/types'
 /** Origin-scoped boot, directory selection, picked-file host paths, build identity, and update presentation with native confirmations. */
 
-import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
+import type { DesktopChannelState, DesktopChannelChangeResult, DesktopUpdateChannel } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import type { DesktopShortcutInput, ShortcutConfigSnapshot, ShortcutSaveResult } from '@deepseek-ai/dsh-client-shortcuts/protocol'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { DESKTOP_IPC, SCHEME, type DshDesktopProductApi, type DesktopUpdatePresentation } from './ipc.ts'
@@ -18,6 +18,7 @@ import { createDesktopBrowserBridge } from './preload-browser.ts'
 import { readAppWindowArguments } from './app-window-arguments.ts'
 import type { FileDragHandle } from '@deepseek-ai/dsh-util-file-drag'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { createSharedTextureClientExport } from './shared-texture/preload.ts'
 
 function createProductApi(): DshDesktopProductApi {
   const facts = readAppWindowArguments(process.argv)
@@ -99,10 +100,11 @@ function createProductApi(): DshDesktopProductApi {
       },
       openSettings: () => ipcRenderer.invoke(DESKTOP_IPC.turnSettings) as Promise<boolean>,
     },
+    textures: createSharedTextureClientExport(ipcRenderer),
     updates: {
       ...facts.updateChannels ? { channels: {
         get: () => ipcRenderer.invoke(DESKTOP_IPC.updatesChannelGet) as Promise<DesktopChannelState>,
-        set: (channel: DesktopChannelState['packagedChannel']) =>
+        set: (channel: DesktopUpdateChannel) =>
           ipcRenderer.invoke(DESKTOP_IPC.updatesChannelSet, channel) as Promise<DesktopChannelChangeResult>,
         subscribe(listener: (state: DesktopChannelState) => void) {
           const handle = (_event: Electron.IpcRendererEvent, state: DesktopChannelState): void => { listener(state) }
@@ -122,6 +124,10 @@ function createProductApi(): DshDesktopProductApi {
 }
 
 if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
+  // Chromium commits about:blank without Electron's cancellable navigation events.
+  navigation.addEventListener('navigate', (event) => {
+    if (new URL(event.destination.url).protocol === 'about:') event.preventDefault()
+  })
   contextBridge.exposeInMainWorld('dshOnboarding', {
     hasApiKey: () => ipcRenderer.invoke(DESKTOP_IPC.onboardingApiKey) as Promise<boolean>,
     setActive: (active: boolean) => { ipcRenderer.send(DESKTOP_IPC.onboardingActive, active) },

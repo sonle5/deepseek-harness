@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Profiler } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -153,7 +153,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
     useSectionActionRequest: bindSnapshotSelector(sectionRequest),
     requestSectionAction: (next) => { sectionRequest.set(next) },
     settleSectionAction: () => { sectionRequest.set(null) },
-    useContextMenuTarget: selector => selector(null),
+    useContextMenuOpener: selector => selector(null),
     useShortcuts: select => select([]),
     useWorkspaceShortcuts: bindSnapshotSelector(controls.state),
     useRecentSessionLimit: select => select(5),
@@ -169,6 +169,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}, options: { recent
     useSessionRetainInfo: () => undefined,
     usePanelInfo,
     useContextMenu: contextMenuHook(),
+    ...responsiveHooks(), ...themeHooks(),
     useResource,
     useWorkspaces: hook(workspaceState([])),
     ...allowAllAccess,
@@ -225,12 +226,12 @@ describe('WorkspaceBrowser', () => {
     })
     expect(renderFactorySlot).toHaveBeenCalledWith('contextMenu.button', {
       target: { kind: 'session', value: { sessionId: sid('session-one'), displayTitle: 'session-one' } },
-      label: '会话“session-one”的操作', className: rowCss.iconButton,
+      label: '会话“session-one”的操作', size: 'row', opener: expect.any(String) as string,
     })
     if (mode === 'workspace') {
       expect(renderFactorySlot).toHaveBeenCalledWith('contextMenu.button', {
         target: { kind: 'workspace', value: { workspaceId: wid('alpha'), path: '/projects/alpha', displayTitle: 'alpha' } },
-        label: '工作区“alpha”的操作', className: rowCss.iconButton,
+        label: '工作区“alpha”的操作', size: 'row', opener: expect.any(String) as string,
       })
     }
   })
@@ -241,12 +242,13 @@ describe('WorkspaceBrowser', () => {
     const list = browser.view.container.querySelector<HTMLElement>('[data-sidebar-list-area]')!
     expect(bindScrollerRef).toHaveBeenLastCalledWith(list)
     rerender(browser, { wide: false })
-    expect(bindScrollerRef).toHaveBeenLastCalledWith(null)
+    // React 19's development build detaches a callback ref with extra undefined arguments after null.
+    expect(bindScrollerRef.mock.lastCall?.[0]).toBeNull()
     expect(browser.view.container.querySelector('[data-sidebar-list-area]')).toBe(list)
     rerender(browser, { wide: true })
     expect(bindScrollerRef).toHaveBeenLastCalledWith(list)
     browser.view.unmount()
-    expect(bindScrollerRef).toHaveBeenLastCalledWith(null)
+    expect(bindScrollerRef.mock.lastCall?.[0]).toBeNull()
   })
 
   it.each(['workspace', 'flat', 'ungrouped'] as const)('keeps %s recency independent of arrival order and saved manual positions', (mode) => {
@@ -1072,14 +1074,16 @@ describe('WorkspaceBrowser', () => {
     })
 
     it('keeps the actions of the section whose menu is open visible', () => {
-      const b = mount({
-        useContextMenuTarget: selector => selector({ kind: 'section', value: { sectionId: '2', name: 'Later' } }),
-      })
+      const openMenu = vi.fn()
+      const b = mount({ useContextMenu: contextMenuHook(openMenu) })
       act(() => {
         b.store.actions.createSection('Focus')
         b.store.actions.createSection('Later')
       })
       const heading = (name: string) => screen.getByText(name).closest('[data-row-key]') as HTMLElement
+      fireEvent.contextMenu(heading('Later'), { clientX: 10, clientY: 10 })
+      const opener = openMenu.mock.lastCall?.[2] as string
+      rerender(b, { useContextMenuOpener: selector => selector(opener) })
       expect(heading('Later').className).toContain('customSectionMenuOpen')
       expect(heading('Focus').className).not.toContain('customSectionMenuOpen')
       expect(within(heading('Later')).getByRole('button', { name: '分组“Later”的操作' })).toBeTruthy()
@@ -1318,6 +1322,18 @@ describe('WorkspaceBrowser', () => {
     expect(screen.queryByText('session-56')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '展开其余 5 个会话' }))
     expect(screen.getByText('session-60')).toBeTruthy()
+  })
+
+  it('selects the parent row while the main view shows its subagent Session', () => {
+    const child = summary('child', 0, { origin: 'subagent', parentId: sid('parent') })
+    mount({
+      useSessions: hook(sessionState([summary('parent', 2), summary('other', 1), child], { main: child.id })),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['parent', 'other'])])),
+    })
+    const selected = (name: string) => screen.getByText(name).closest('[role="treeitem"]')?.getAttribute('aria-selected')
+    expect(selected('parent')).toBe('true')
+    expect(selected('other')).toBe('false')
+    expect(screen.queryByText('child')).toBeNull()
   })
 
   it('covers the current session and a parent with a running child', () => {

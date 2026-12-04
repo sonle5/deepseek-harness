@@ -1,7 +1,7 @@
 /** Back and Forward buttons for the window's view history, placed after the sidebar toggle. */
 import {
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 
 /** Props of {@link HistoryButtons}. */

@@ -4,8 +4,8 @@
  * non-essential motion regardless of the OS; off follows the OS
  * `prefers-reduced-motion` setting.
  */
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ReduceMotionPreference } from '../theme-settings.ts'
 import type { createAppearanceRowStore } from './settings-store.ts'

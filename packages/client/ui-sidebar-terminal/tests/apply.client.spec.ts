@@ -3,7 +3,7 @@
 import { createElement } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import { IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconFolderOpenOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
@@ -123,7 +123,6 @@ async function mountPlugin() {
     uiWorkspace, menus, notify,
     commandTarget, openTabFromTarget, commands, represented, rosterListeners, releaseRoster,
     setAdopted(next: boolean) { adopted = next },
-    emitTheme() { ctx.emit('theme/change', theme) },
     get closeHandler() { return closeHandler },
     setParams(next: typeof params) { params = next },
     async dispose() { await fiber.dispose(); await ctx.fiber.dispose() },
@@ -159,14 +158,8 @@ it('registers terminal views and the agent terminal opener without recovery or c
     launcher.selectShell('/bin/bash')
     expect(h.terminals.selectShell).toHaveBeenCalledWith('/bin/bash')
     const face = h.entries[1]!.inject(sessionId) as TerminalBodyInjected
-    expect(face.hooks.theme.getSnapshot()).toBe(h.theme)
-    const changed = vi.fn()
-    const unsubscribe = face.hooks.theme.subscribe(changed)
-    h.emitTheme()
-    expect(changed).toHaveBeenCalledOnce()
-    unsubscribe()
-    h.emitTheme()
-    expect(changed).toHaveBeenCalledOnce()
+    // The body reads the application theme through the global `useTheme` standard prop, not an injected source.
+    expect(face).not.toHaveProperty('hooks')
     expect(face.view('tab')).toBe(h.model)
     expect(h.terminals.view).toHaveBeenLastCalledWith(sessionId, 'tab', 'sidebar://terminal/content', undefined, undefined)
     const terminalId = 'retained' as WebTerminalId

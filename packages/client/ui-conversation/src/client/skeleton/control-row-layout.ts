@@ -6,9 +6,10 @@
  * fit. The model and permission seats consume the row's inherited display
  * variables; wrapping remains available when even the icons cannot fit.
  * Content, visibility and font changes measure each state synchronously and
- * record the width each collapse saves. A size notification reads the current
- * layout and adds the active savings back, so resizing forces no layout inside
- * the observer callback.
+ * record the width each collapse saves. A size notification is measured in the
+ * next animation frame and reads the current layout with the active savings
+ * added back, because the toggle resizes the observed row and the browser
+ * reports a loop when that happens inside the notification.
  * @param row - Composer control row with its leading and trailing groups.
  * @returns Disconnect the layout observers and font listener.
  */
@@ -49,7 +50,16 @@ export function observeControlRow(row: HTMLElement): () => void {
       + (row.hasAttribute('data-permission-compact') ? permissionSaving : 0)
     apply(expanded, available)
   }
-  const resize = new ResizeObserver(resized)
+  // The toggle resizes the observed row, so a size notification is deferred to
+  // the next frame rather than measured inside the callback (which the browser
+  // would report as a loop).
+  let frame: number | undefined
+  const resize = new ResizeObserver(() => {
+    frame ??= requestAnimationFrame(() => {
+      frame = undefined
+      resized()
+    })
+  })
   resize.observe(row)
   for (const child of row.children) resize.observe(child)
   const mutation = new MutationObserver(measure)
@@ -61,6 +71,7 @@ export function observeControlRow(row: HTMLElement): () => void {
   fonts.addEventListener('loadingdone', measure)
   measure()
   return () => {
+    if (frame !== undefined) cancelAnimationFrame(frame)
     resize.disconnect()
     mutation.disconnect()
     fonts.removeEventListener('loadingdone', measure)

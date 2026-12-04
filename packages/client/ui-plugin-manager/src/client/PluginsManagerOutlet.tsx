@@ -1,6 +1,6 @@
 /** The Plugins page's two positions: the sidebar's Plugins panel and the Plugins section of Settings. */
 import type { ReactNode } from 'react'
-import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from './slot-contract.ts'
 
 /**

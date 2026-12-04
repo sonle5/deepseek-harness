@@ -9,6 +9,7 @@ import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-br
 import type { DesktopFileDrag } from '@deepseek-ai/dsh-util-file-drag'
 import type { DesktopThreadLinks } from '@deepseek-ai/dsh-client-ui-workspace/types'
 import type { DesktopTurnAttention } from '@deepseek-ai/dsh-client-ui-turn-notifications/types'
+import type { SharedTextureClientExport } from '@deepseek-ai/dsh-shared-texture/types'
 
 /** IPC channel names kept private to the desktop application bundle. */
 export const DESKTOP_IPC = {
@@ -55,6 +56,9 @@ export const DESKTOP_IPC = {
   turnBlocked: 'dsh-desktop:turn-blocked',
   turnBlockedChanged: 'dsh-desktop:turn-blocked-changed',
   turnSettings: 'dsh-desktop:turn-settings',
+  sharedTexture: 'dsh-desktop:shared-texture',
+  sharedTextureImported: 'dsh-desktop:shared-texture-imported',
+  sharedTextureReleased: 'dsh-desktop:shared-texture-released',
 } as const
 
 /** Desktop release update state rendered by desktop-owned UI. */
@@ -117,6 +121,11 @@ export interface DshDesktopProductApi {
   deviceInfo(): Promise<string>
   /** Packaged build number and short commit; absent in development launches and packages that record none. */
   readonly build?: DesktopBuild
+  /**
+   * Textures the Desktop Host presents in this window; see {@link SharedTextureClientExport}. Desktop-internal: frame
+   * forwarding consumes it for the document's whole life, so plugins use frame forwarding instead.
+   */
+  readonly textures: SharedTextureClientExport
   readonly updates: {
     /** Present only when this product updates; otherwise Settings offers no channel choice. */
     readonly channels?: DesktopChannelBridge

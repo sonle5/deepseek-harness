@@ -50,7 +50,7 @@ export const pt = {
 /** Dictionary key domain of the Nexus brand namespace. */
 export type BrandNexusKey = keyof typeof en
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Brand name for the Nexus identity. */
     brandNexus: BrandNexusKey

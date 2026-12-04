@@ -1,8 +1,8 @@
 /** One file-mutation call's whole diff in a right-Sidebar content tab. */
 import { useMemo } from 'react'
-import { DiffBlock, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { DiffHunk } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { DiffBlock, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { DiffHunk } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { fileAddressFor, pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { diffBlockLabels } from '../models/primitive-labels.ts'
 import css from './DiffPanel.module.css'

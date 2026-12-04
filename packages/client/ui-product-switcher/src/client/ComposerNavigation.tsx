@@ -20,9 +20,9 @@ import type { ReactNode } from 'react'
 import {
   IconAgentPresetOutlineRegular, IconApiOutlineRegular, IconListPenOutlineRegular, IconSettingsOutlineRegular, IconSkillOutlineRegular,
   IconSparkleRegular, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerNavigationState, ComposerNavigationView } from './composer-bridge.ts'
 import type { ProductSwitcherInjected } from './contract.ts'
 import css from './ProductSwitcher.module.css'

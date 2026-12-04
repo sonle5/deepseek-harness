@@ -7,13 +7,17 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
+  - button "More conversation views"
 - text: Use cua_run_code to select test.fixture, retain its application and window objects, click Increment, and capture the window. In a second call reuse those objects and a retained counter, increment again, and report the observed count and available program tools. {{clock}}
 - button "Copy"
-- button "Edit message"
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
 - button "Called tools and ran code" [expanded]
-- button "Code Select and capture the fixture window" [expanded]
+- button "Context injection runtime-context"
+- button "Context injection skill-catalog"
+- button "Context injection time-context"
+- button "Select and capture the fixture window 6 tool calls" [expanded]
+- button "Source code" [expanded]
 - text: typescript
 - button "Wrap lines" [pressed]
 - button "Copy"
@@ -27,10 +31,12 @@
 - button "Tool call cua · click"
 - button "Tool call cua · screenshot"
 - button "Context injection cua-held-inputs CUA inputs remain held"
-- button "Code Reuse the retained application and window"
+- button "Reuse the retained application and window 7 tool calls" [expanded]
+- button "Source code"
 - button "Tool call cua · sendKeyEvent"
 - button "Tool call cua · getState"
 - button "Tool call cua · click"
+- button "Tool call cua · getState"
 - button "Tool call cua · getState"
 - button "Tool call cua · toggleMouse"
 - button "Tool call cua · sendKeyEvent"
@@ -39,12 +45,11 @@
 - button "Copy"
 - button "Good response"
 - button "Bad response"
-- button "Retry reply"
 - button "Branch into a new conversation"
 - text: {{clock}}
-- textbox "Message or run a task"
+- textbox "Message or run a task, / commands, @ files or sessions"
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model, current DeepSeek-V4-Flash-Vision-Exp, reasoning effort high": DeepSeek-V4-Flash-Vision-Exp high
 - button "Send message" [disabled]
-- button "1 turn 3 steps"
+- button "1 turns 3 steps"

@@ -302,7 +302,7 @@ function settledNode(
           ? 'turn' : undefined,
       }
     case 'model-retry':
-      return { ...base, key: 'fixture:model-retry', kind: 'model-retry', data: { attempts: [node], current: node } }
+      return { ...base, key: 'fixture:model-retry', kind: 'model-retry', data: { attempts: [node], current: node, inFlight: false, failed: false } }
     default:
       return { ...base, kind: node.kind, data: node }
   }

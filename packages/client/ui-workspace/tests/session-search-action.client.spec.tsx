@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { allowAllAccess, contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, contextMenuHook, responsiveHooks, themeHooks, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
@@ -22,7 +22,7 @@ function bench(options: { wide: boolean; catalog?: readonly ShortcutCatalogEntry
   const requestSearch = vi.fn()
   const standard: GlobalStandardProps = {
     useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused, usePanelInfo: unused, useResource: unused,
-    useWorkspaces: unused, useContextMenu: contextMenuHook(), ...allowAllAccess,
+    useWorkspaces: unused, useContextMenu: contextMenuHook(), ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
   }
   const catalog = options.catalog ?? [searchRow]
   const props: SessionSearchActionProps = {

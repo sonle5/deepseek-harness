@@ -2,10 +2,15 @@
 import { useEffect, useState } from 'react'
 import { Button, IconCloseOutlineRegular, IconLoadingOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { AccountSnapshot } from './AccountSection.tsx'
-import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
+import type { SignInAttemptId, SignInErrorCode } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { AccountKey } from './locales.ts'
 import { authorizeUrlWithTheme } from './authorize-url.ts'
 import css from './SignInDialog.module.css'
+
+/** Failure copy per sign-in code; `expired` keeps its own phase and timeout copy. */
+const failureKeys: Record<Exclude<SignInErrorCode, 'expired'>, AccountKey> = {
+  'no-response': 'noResponse', network: 'network', protocol: 'protocol', storage: 'storage',
+}
 
 /** @param props - safe account state, localized copy, and user actions. @returns login dialog. */
 export function SignInDialog({ account, colorScheme, start, cancel, close, useApiKey, t }: {
@@ -34,8 +39,11 @@ export function SignInDialog({ account, colorScheme, start, cancel, close, useAp
   const expired = phase === 'expired'
   const localFailure = failed || account.loginFailed || account.failed
   const error = localFailure || phase === 'failed'
-  const failureKey = !localFailure
-    && phase === 'failed' && attempt?.errorCode === 'no-response' ? 'noResponse' : 'failed'
+  const errorCode = attempt?.errorCode
+  const refused = !localFailure && phase === 'failed' && errorCode !== undefined && errorCode !== 'expired'
+  const failureKey = refused ? failureKeys[errorCode] : 'failed'
+  // A local store fault survives repeating the same sign-in; offer adding a key instead.
+  const retryUnhelpful = !localFailure && phase === 'failed' && errorCode === 'storage'
   const waiting = active && !error
   const committing = phase === 'committing'
   useEffect(() => { if (account.view?.status === 'credential-stored') close() }, [account.view?.status, close])
@@ -73,17 +81,22 @@ export function SignInDialog({ account, colorScheme, start, cancel, close, useAp
           onClick={authorizeUrl ? () => { void copyLink(authorizeUrl) } : undefined}>
           {t(copyResult?.messageKey ?? 'copyLink')}
         </button>{t('browserDescription')}
-      </p> : <p className={css.description}>
-        {error ? t(failureKey) : expired ? t('timeoutDescription') : t('loginDescription')}
-      </p>}
+      </p> : <>
+        <p className={css.description}>
+          {error ? t(failureKey) : expired ? t('timeoutDescription') : t('loginDescription')}
+        </p>
+        {refused && attempt?.bizCode !== undefined
+          && <p className={css.description}>{t('protocolDetail')}{attempt.bizCode}</p>}
+      </>}
     </div>
     <div className={css.actions}>
-      <Button variant="secondary" className={css.secondaryButton} disabled={committing || busy}
+      <Button variant={retryUnhelpful ? 'primary' : 'secondary'} className={css.secondaryButton} disabled={committing || busy}
         onClick={active ? dismiss : useApiKey}>{t(active ? 'cancel' : 'addApiKey')}</Button>
-      <Button variant="primary" className={css.primaryButton} disabled={busy || committing || waiting || account.view === undefined}
+      {!retryUnhelpful && <Button variant="primary" className={css.primaryButton}
+        disabled={busy || committing || waiting || account.view === undefined}
         aria-label={waiting ? t('waiting') : undefined} onClick={() => { void run(retry) }}>
-        {waiting ? <IconLoadingOutlineRegular className={css.spinner} /> : t(expired || error ? 'retry' : 'signIn')}
-      </Button>
+        {waiting ? <IconLoadingOutlineRegular className={css.spinner} /> : t(expired ? 'retry' : error ? 'retryLabel' : 'signIn')}
+      </Button>}
     </div>
   </Modal>
 }

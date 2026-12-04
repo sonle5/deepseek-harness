@@ -536,9 +536,13 @@ export class DeepSeekAccount extends TypertRemoteService {
         attempt.callback?.writeHead(302, { location: attempt.completionUrl, 'cache-control': 'no-store' }).end()
       } else attempt.callback?.writeHead(204, { 'cache-control': 'no-store' }).end()
     }).catch((error: unknown) => {
-      const code = error instanceof PlatformAuthError ? error.code : 'protocol'
-      console.error('[deepseek-account] sign-in failed', { errorCode: code })
-      this.update(attempt, { phase: code === 'expired' ? 'expired' : 'failed', errorCode: code })
+      const failure = error instanceof PlatformAuthError ? error : new PlatformAuthError('protocol')
+      const { code } = failure
+      console.error('[deepseek-account] sign-in failed', { errorCode: code, bizCode: failure.bizCode })
+      this.update(attempt, {
+        phase: code === 'expired' ? 'expired' : 'failed', errorCode: code,
+        ...failure.bizCode === undefined ? {} : { bizCode: failure.bizCode },
+      })
       this.finishFailedCallback(attempt)
     }).then(async () => {
       // begin() may report cancellation before the HTTP work observes its signal.

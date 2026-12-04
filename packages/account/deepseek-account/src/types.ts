@@ -28,6 +28,8 @@ export interface SignInAttemptView {
   readonly authorizeUrl?: string
   readonly expiresAt?: number
   readonly errorCode?: SignInErrorCode
+  /** Numeric Platform business code of a rejected protocol response; backend messages stay Host-only. */
+  readonly bizCode?: number
 }
 /** Browser destinations derived from the Host's platform configuration; never carry tokens. */
 export interface AccountLinks {

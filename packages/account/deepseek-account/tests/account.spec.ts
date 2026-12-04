@@ -484,15 +484,14 @@ it.each([undefined, 'https://other.example/dsh/authorized', '/dsh/authorized'])(
   expect((await f.ctx.credentials.describeRecord(credentialKey('deepseek-account-platform', 'default'))).configured).toBe(false)
 })
 
-it.each([2, 17])('uses the generic failure for business code %s without guessing product behavior or exposing backend text', async (code) => {
+it.each([2, 17])('reports business code %s without exposing backend text', async (code) => {
   const f = await fixture()
   f.fail(code)
   await f.account.startSignIn(clientMetadata(), f.callbackOrigin, 'desktop')
   const state = await f.wait('failed')
-  expect(state).toMatchObject({ status: 'signed-out', attempt: { phase: 'failed', errorCode: 'protocol' } })
+  expect(state).toMatchObject({ status: 'signed-out', attempt: { phase: 'failed', errorCode: 'protocol', bizCode: code } })
   expect(JSON.stringify(state)).not.toContain('sensitive diagnostic')
 })
-
 
 it('removes its callback route without closing the shared server on disposal', async () => {
   const f = await fixture()

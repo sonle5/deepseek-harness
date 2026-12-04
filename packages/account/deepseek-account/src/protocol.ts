@@ -7,8 +7,11 @@ export const ACCOUNT_TOKEN_HEADER = 'x-dsh-auth-token'
 
 /** Protocol errors expose a stable code, never a response body or authorization URL. */
 export class PlatformAuthError extends Error {
-  /** @param code - safe error classification. */
-  constructor(readonly code: SignInErrorCode) { super(`account: ${code}`) }
+  /**
+   * @param code - safe error classification.
+   * @param bizCode - numeric Platform business code of a rejected response, never the backend message.
+   */
+  constructor(readonly code: SignInErrorCode, readonly bizCode?: number) { super(`account: ${code}`) }
 }
 
 /** An authenticated Platform request was rejected with HTTP 401 or code 40003. */
@@ -241,11 +244,8 @@ async function platformRequest(url: string, init: RequestInit, signal: AbortSign
       throw new PlatformAuthError('protocol')
     }
     stage = 'business-code'
-    if (parsed.data.data.biz_code !== 0) {
-      // TODO(product-error-ui): Apply product-defined copy and UI behavior for the supplied biz_code values.
-      // Business failures use the existing generic failure UI until then; backend messages stay Host-only.
-      throw new PlatformAuthError('protocol')
-    }
+    // Backend messages stay Host-only; the numeric code reaches the UI for product-defined copy.
+    if (parsed.data.data.biz_code !== 0) throw new PlatformAuthError('protocol', parsed.data.data.biz_code)
     return parsed.data.data.biz_data
   } catch (error) {
     if (!callerCancelled(signal)) console.error('[deepseek-account] response rejected', {

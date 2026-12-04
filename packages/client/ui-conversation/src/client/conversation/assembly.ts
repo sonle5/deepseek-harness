@@ -21,6 +21,7 @@ import type {
 import { inspectRequestPrompt } from '../contract/request-inspection.ts'
 import { inspectSystemPrompt, type SystemPromptState } from '../contract/system-prompt.ts'
 import { ConversationNodeAssembler, ConversationUpdateError } from './assembler.ts'
+import { openTurnVersionSelections, type TurnVersionSelectionStore } from './turn-version-selection.ts'
 import { ConversationEventRegistry } from './event-registry.ts'
 import { HistoricalImageCache } from './historical-images.ts'
 import { ConversationViewRegistry } from './view-registry.ts'
@@ -101,13 +102,17 @@ class BoundConversation implements ConversationBinding {
    * @param feed - the Session's contiguous event window.
    * @param assembler - this binding's Node assembler.
    * @param retained - whether any reference retains the `conversation` facet; assembly follows the feed only while true.
+   * @param source - the Session whose choice is remembered, and the store that remembers it.
    */
   constructor(
     private readonly feed: SessionEventSource,
     private readonly assembler: ConversationNodeAssembler,
     private readonly retained: ObservableSnapshot<boolean>,
+    private readonly source: { readonly sessionId: SessionId; readonly selections: TurnVersionSelectionStore },
   ) {
     this.viewStore = assembler
+    // A reload or relaunch keeps the reader's choice, so the binding starts from the stored one.
+    this.selectedTurn = source.selections.read(source.sessionId)
     this.snapshot = createSnapshotStore(this.currentSnapshot())
     this.openTurn = createSnapshotStore(assembler.openTurn())
   }
@@ -136,13 +141,43 @@ class BoundConversation implements ConversationBinding {
   }
 
   selectTurnVersion(version: number | undefined): void {
-    if (this.selectedTurn === version) return
-    this.selectedTurn = version
     const topic = this.versions()
-    this.assembler.selectTurnVersion('chat', version === undefined || topic === undefined
-      ? undefined
-      : { latest: topic.latest, first: topic.first, selected: version })
-    this.publishing(() => this.assembler.flush())
+    // The topic's current version is the absence of a choice, so it is never stored as one.
+    const chosen = version === undefined || topic === undefined || version === topic.latest ? undefined : version
+    if (this.selectedTurn === chosen) return
+    this.selectedTurn = chosen
+    // Remembered across a renderer reload and a relaunch; the log stays the current version either way.
+    this.source.selections.write(this.source.sessionId, chosen)
+    this.publishing(() => {
+      this.assembler.selectTurnVersion('chat', chosen === undefined || topic === undefined
+        ? undefined
+        : { latest: topic.latest, first: topic.first, selected: chosen })
+      this.assembler.flush()
+      // The choice alone changes the published snapshot, even when no view is active to rebuild.
+      return true
+    })
+  }
+
+  /**
+   * Put the stored choice back into the assembler once a fold has loaded the topic.
+   *
+   * Only a Turn the loaded log still names as a version of the topic is applied;
+   * a topic that is not loaded at all leaves the stored choice for a later fold,
+   * and a choice the log no longer names is dropped so it cannot revive.
+   * @returns whether the choice changed, so a fold that rebuilt no view still publishes.
+   */
+  private seedSelection(): boolean {
+    const chosen = this.selectedTurn
+    if (chosen === undefined) return false
+    const topic = this.versions()
+    if (topic === undefined) return false
+    if (topic.versions.some(version => version.turn === chosen)) {
+      this.assembler.selectTurnVersion('chat', { latest: topic.latest, first: topic.first, selected: chosen })
+      return true
+    }
+    this.selectedTurn = undefined
+    this.source.selections.write(this.source.sessionId, undefined)
+    return true
   }
 
   target<Target extends Extract<keyof ConversationViewSnapshotMap, string>>(
@@ -216,7 +251,10 @@ class BoundConversation implements ConversationBinding {
       this.assembler.rebuildRegistry(window.entries, window.hasMore)
       this.revision = window.revision
       this.folded = true
-      return this.assembler.flush()
+      // The window now names the topic, so a choice remembered from an earlier process can be applied.
+      const seeded = this.seedSelection()
+      const changed = this.assembler.flush()
+      return seeded || changed
     })
   }
 
@@ -339,6 +377,8 @@ export class UiConversation extends Service {
   readonly interactions: ConversationInteractionRegistry
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
   private readonly images: HistoricalImageCache
+  /** The reader's chosen Turn version of every Session, kept across renderer reloads and relaunches. */
+  private readonly selections: TurnVersionSelectionStore = openTurnVersionSelections()
 
   /**
    * @param ctx - owning Client context.
@@ -409,6 +449,7 @@ export class UiConversation extends Service {
       owner.eventSource,
       new ConversationNodeAssembler(this.events, this.views, this.groups),
       this.retainedConversation(owner),
+      { sessionId: owner.sessionId, selections: this.selections },
     )
     const record: BindingRecord = { source: owner, binding, disposeScope: () => {} }
     this.bindings.set(owner, record)

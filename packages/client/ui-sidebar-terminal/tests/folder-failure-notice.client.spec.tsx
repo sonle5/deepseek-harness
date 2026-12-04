@@ -5,7 +5,6 @@ import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { cleanup, render } from '@testing-library/react'
 import { allowAllAccess, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { FolderFailureNotice, type FolderFailureNoticeInjected } from '../src/client/FolderFailureNotice.tsx'
 import { createFolderFailureStore, type FolderFailure } from '../src/client/folder-failure-store.ts'
 import { en } from '../src/client/locales.ts'
@@ -33,9 +32,7 @@ function mount(failure: FolderFailure | null) {
     dismiss: dismissing,
   }
   const useFailure = <S,>(selector: (value: FolderFailure | null) => S): S => selector(failure)
-  const props: NoticeProps = {
-    ...standard, ...injected, sessionId: 's-folder-failure' as SessionId, useFailure, t: makeTranslate(en),
-  }
+  const props: NoticeProps = { ...standard, ...injected, useFailure, t: makeTranslate(en) }
   const view = render(<FolderFailureNotice {...props} />)
   return { view, dismissing }
 }

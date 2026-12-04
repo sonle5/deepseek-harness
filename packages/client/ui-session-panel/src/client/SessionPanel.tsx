@@ -2,7 +2,7 @@
 import {
   useCallback, useEffect, useId, useMemo, useRef, useState, type AnimationEvent, type DragEvent, type FocusEvent, type ReactNode,
 } from 'react'
-import { IconDragHandleOutlineRegular, isBehindModal, observeComposition, useRowDragPreview } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { IconDragHandleOutlineRegular, isBehindModal, observeComposition, prefersReducedMotion, useRowDragPreview } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: the `useMediaQuery` standard prop merge.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import { panelElementId, toggleElementId } from './element-ids.ts'
@@ -239,7 +239,10 @@ export function SessionPanel({
   const presentation = useVisibility(visibility => presentationOf(fits, visibility, sessionId))
   const docks = useVisibility(visibility => visibility.pinned)
   const sections = useSections(entries => entries)
-  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  // The hook rerenders on the OS preference; the in-app Reduce motion setting is a
+  // separate switch it does not read, so fold in `prefersReducedMotion()` as well.
+  const mediaReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const reducedMotion = mediaReducedMotion || prefersReducedMotion()
   const panel = useRef<HTMLElement>(null)
   const dismissOverlay = useCallback(() => { closeOverlay(sessionId) }, [closeOverlay, sessionId])
   const [motion, setMotion] = useState<PanelMotion>({ presentation, fits })

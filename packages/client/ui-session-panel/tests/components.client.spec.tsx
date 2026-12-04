@@ -36,7 +36,12 @@ beforeEach(() => {
     unobserve(): void {}
     disconnect(): void {}
   })
-  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener() {}, removeEventListener() {} })))
+  // Every non-motion query matches (hover, pointer, …). The OS reduced-motion query
+  // stays false so `prefersReducedMotion()` reads only the in-app setting, which the
+  // motion tests drive through the injected `useMediaQuery` hook below.
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+    matches: !query.includes('prefers-reduced-motion'), addEventListener() {}, removeEventListener() {},
+  })))
 })
 
 afterEach(() => {
@@ -489,6 +494,21 @@ describe('SessionPanel', () => {
       view.rerender(<SessionPanel {...panelProps(true, HIDDEN).props} />)
       expect(panelOf()).toBeNull()
       expect(probeOf(view.container).hasAttribute('data-session-panel-moving')).toBe(false)
+    })
+
+    it('plays nothing when only the in-app Reduce motion setting asks, not the OS', () => {
+      // The injected OS query does not match; only the app's own setting (the root
+      // attribute the theme presenter toggles) reduces motion. The panel must still
+      // skip its entrance, which the OS-only `useMediaQuery` alone would not do.
+      document.documentElement.setAttribute('data-dsh-reduced-motion', '')
+      try {
+        const view = render(<SessionPanel {...panelProps(true, HIDDEN).props} />)
+        view.rerender(<SessionPanel {...panelProps(true, DOCKED).props} />)
+        expect(panelOf()!.hasAttribute('data-session-panel-motion')).toBe(false)
+        expect(probeOf(view.container).hasAttribute('data-session-panel-moving')).toBe(false)
+      } finally {
+        document.documentElement.removeAttribute('data-dsh-reduced-motion')
+      }
     })
   })
 

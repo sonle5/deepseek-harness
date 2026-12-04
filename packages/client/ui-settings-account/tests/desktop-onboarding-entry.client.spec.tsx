@@ -145,6 +145,22 @@ it('removes the completed page immediately when motion is reduced', () => {
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('honours the in-app Reduce motion setting even when the OS does not ask for it', () => {
+  // The OS media query says motion is fine; only the app's own setting (the root
+  // attribute the theme presenter toggles) reduces motion. The exit must still be
+  // skipped, which the OS-only `useMediaQuery` alone would not do.
+  document.documentElement.setAttribute('data-dsh-reduced-motion', '')
+  try {
+    const view = mount(false, false, false)
+    view.finish()
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(appRoot.inert).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    document.documentElement.removeAttribute('data-dsh-reduced-motion')
+  }
+})
+
 it('does not replay an exit when an already completed installation mounts', () => {
   mount(true)
   expect(screen.queryByRole('heading')).toBeNull()

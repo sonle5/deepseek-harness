@@ -1,5 +1,6 @@
 /** Framework-hook projection into the desktop introduction's pure view. */
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { prefersReducedMotion } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: the `useMediaQuery` standard prop merge.
@@ -30,7 +31,11 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
   const Portal = useDocumentPortal()
   const locale = props.t('onboardingArtworkLocale')
   const colorScheme = useTheme(snapshot => snapshot.active.colorScheme)
-  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  // The OS preference rerenders this hook; the in-app Reduce motion setting (added on
+  // develop) is an independent switch the hook does not read, so consult
+  // `prefersReducedMotion()` — which reads the setting's root attribute — as well.
+  const mediaReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const reducedMotion = mediaReducedMotion || prefersReducedMotion()
   const state = useOnboarding(value => value)
   const account = useAccount(value => value)
   useLayoutEffect(() => {

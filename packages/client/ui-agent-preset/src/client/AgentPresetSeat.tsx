@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
-  IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconWarningOutlineRegular, Menu, Toast,
+  IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, IconWarningOutlineRegular, Menu, prefersReducedMotion, Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: pulls the ui-conversation SlotMap merge (the hero seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -87,7 +87,10 @@ export function AgentPresetSeat({
   const state = useAgentPresetSeat(snapshot => snapshot)
   const main = useSessionRetainInfo(info => sessionId === undefined
     || (info?.retainedBy.mainView ?? 0) > 0)
-  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  // The hook rerenders on the OS preference; the in-app Reduce motion setting is a
+  // separate switch it does not read, so fold in `prefersReducedMotion()` as well.
+  const mediaReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const reducedMotion = mediaReducedMotion || prefersReducedMotion()
   const [open, setOpen] = useState(false)
   // The seq keys the banner, so picking the same broken preset twice replays
   // it rather than leaving the first one silently in place.

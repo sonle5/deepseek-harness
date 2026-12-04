@@ -367,6 +367,20 @@ describe('the chip introduce cue', () => {
     expect(delayedChars()).toHaveLength(0)
   })
 
+  it('skips the run when only the in-app Reduce motion setting asks, not the OS', () => {
+    // The OS query does not match; only the app's own setting (the root attribute
+    // the theme presenter toggles) reduces motion. The cue must still skip, which
+    // the OS-only `useMediaQuery` alone would not do.
+    document.documentElement.setAttribute('data-dsh-reduced-motion', '')
+    try {
+      const actions = renderSeat({ introduce: true })
+      expect(actions.introduced).toHaveBeenCalledTimes(1)
+      expect(delayedChars()).toHaveLength(0)
+    } finally {
+      document.documentElement.removeAttribute('data-dsh-reduced-motion')
+    }
+  })
+
   it('acknowledges an empty staged name without arming a run', () => {
     const actions = renderSeat({
       current: 'creator',

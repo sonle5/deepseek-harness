@@ -2,7 +2,7 @@
  * Pins shared client-bundle preset rules: build modes, module-edge purity,
  * source-map chaining, and physical watch dependencies hidden behind virtual CSS Modules.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -204,9 +204,12 @@ describe('statically linked client build modes', () => {
 })
 
 describe('static Client dependency delivery', () => {
-  function fixture(source: string): string {
-    const root = mkdtempSync(join(tmpdir(), 'dsh-static-delivery-'))
+  function fixture(source: string, root = mkdtempSync(join(tmpdir(), 'dsh-static-delivery-'))): string {
     onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+    return writePackage(root, source)
+  }
+
+  function writePackage(root: string, source: string): string {
     mkdirSync(join(root, 'lib/types'), { recursive: true })
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: REQUESTING_PACKAGE, type: 'module' }))
     writeFileSync(join(root, 'lib/types/index.js'), source)
@@ -336,6 +339,27 @@ describe('static Client dependency delivery', () => {
     // lightningcss escapes a hash that starts with a digit, as in ".-\\34 QRPa_panel{display:flex}".
     expect(unescapedRules('.-\\34 QRPa_panel{display:flex}')).toEqual(['.-4QRPa_panel{display:flex}'])
     expect(unescapedRules('.jUobzW_panel{display:flex}')).toEqual(['.jUobzW_panel{display:flex}'])
+  })
+
+  it('compares a selector whose hash a digit-leading path pins to an escape', async () => {
+    const root = join(realpathSync(tmpdir()), 'dsh-static-delivery-0000cb')
+    rmSync(root, { recursive: true, force: true })
+    onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+    writePackage(root, 'import classes from "./Panel.module.css"\nexport { classes }\n')
+    mkdirSync(join(root, 'src'), { recursive: true })
+    writeFileSync(join(root, 'src/Panel.module.css'), '.panel { display: flex; }\n')
+    const output = await clientChunkOutput(root, config(root), 'index.js')
+    const artifact = await import(`data:text/javascript,${encodeURIComponent(output)}`) as StaticArtifact
+    const manifest = artifact[STATIC_MODULE_MANIFEST_EXPORT]
+    const meta = manifest.meta
+    if (meta === undefined) throw new Error('static CSS metadata missing')
+    const exports = manifest.factory(unusedRequire) as { classes: { panel: string } }
+    const emitted = meta().stylesheets!['src/Panel.module.css']!.text(unusedRequire)
+
+    // lightningcss hashes the stylesheet path, so this root always exports the escaped "-4QRPa_panel".
+    expect(exports.classes.panel).toBe('-4QRPa_panel')
+    expect(emitted).toContain('.-\\34 QRPa_panel{display:flex}')
+    expect(unescapedRules(emitted)).toContain(`.${exports.classes.panel}{display:flex}`)
   })
 })
 

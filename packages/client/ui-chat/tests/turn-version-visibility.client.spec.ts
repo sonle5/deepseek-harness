@@ -113,6 +113,20 @@ function replacement(seq: number, turn: number, reason: 'edit' | 'retry', prompt
   ]
 }
 
+/** The Prompt rows of one assembled view, in render order, with whether each carries a switcher. */
+function promptRows(state: ChatSnapshot, versions: ReturnType<typeof turnVersions>, selected: number | undefined) {
+  return [...state.order]
+    .map(key => state.nodes.get(key))
+    .filter(node => node?.kind === 'user')
+    .map(node => ({
+      text: (node.data as { content: { text: string }[] }).content.map(block => block.text).join(''),
+      turn: node.location.kind === 'turn' || node.location.kind === 'step' ? node.location.turn.turn : undefined,
+      switcher: node.location.kind === 'turn' || node.location.kind === 'step'
+        ? promptVersionPositions(node.location.turn.turn, versions, selected) !== undefined
+        : false,
+    }))
+}
+
 /** Assemble one log into the Chat target with the real Definitions. */
 function assemble(entries: readonly SessionLiveEventEntry[]): {
   snapshot: ChatSnapshot
@@ -144,6 +158,10 @@ describe('turn version visibility through the real assembler', () => {
     const assembled = assemble(log)
     expect(assembled.versions).toEqual({ latest: 2, first: 1, versions: [{ turn: 1, reason: 'edit' }] })
     expect(assembled.rows()).toEqual(['edited prompt'])
+    // With no selection the edited Prompt, which opened the current version, carries the switcher.
+    expect(promptRows(assembled.snapshot, assembled.versions, undefined)).toEqual([
+      { text: 'edited prompt', turn: 2, switcher: true },
+    ])
 
     const view = new ConversationNodeAssembler(new TestEventDefinitions(), new TestViewDefinitions())
     view.replaceWindow(log, false)
@@ -173,6 +191,23 @@ describe('turn version visibility through the real assembler', () => {
     // The Prompt that opened the current version carries the switcher, last position current.
     expect(promptVersionPositions(3, assembled.versions, undefined)).toMatchObject({ selected: undefined })
     expect(promptVersionPositions(1, assembled.versions, undefined)).toBeUndefined()
+  })
+
+  it('carries the switcher on the Prompt that opened a chain ending in an edit', () => {
+    const log = [
+      ...closedTurn(1, 1, 'original prompt', 'first reply'),
+      ...replacement(20, 1, 'retry', 'original prompt', 'second reply'),
+      ...replacement(39, 2, 'edit', 'rewritten prompt', 'third reply'),
+    ]
+    const assembled = assemble(log)
+    expect(assembled.versions).toEqual({
+      latest: 3,
+      first: 1,
+      versions: [{ turn: 1, reason: 'retry' }, { turn: 2, reason: 'edit' }],
+    })
+    expect(promptRows(assembled.snapshot, assembled.versions, undefined)).toEqual([
+      { text: 'rewritten prompt', turn: 3, switcher: true },
+    ])
   })
 
   it('keeps earlier topics, and hides every other Turn of the chosen chain', () => {

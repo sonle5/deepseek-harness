@@ -58,16 +58,28 @@ describe('which Turn versions the flow shows', () => {
 })
 
 describe('where the switcher sits', () => {
-  it('stays on the Prompt that opened the current version', () => {
-    // Only the Prompt right after the latest Turn carries it while the current version shows.
+  it('stays on the Prompt of the current version', () => {
     expect(promptVersionPositions(3, TOPIC, undefined)).toMatchObject({ selected: undefined })
     expect(promptVersionPositions(2, TOPIC, undefined)).toBeUndefined()
-    expect(promptVersionPositions(4, TOPIC, undefined)).toMatchObject({ selected: undefined })
+    expect(promptVersionPositions(4, TOPIC, undefined)).toBeUndefined()
+  })
+
+  it('carries the switcher on the edited Prompt that opened the current version', () => {
+    const editedOnce = { latest: 2, first: 1, versions: [{ turn: 1, reason: 'edit' as const }] }
+    expect(promptVersionPositions(2, editedOnce, undefined)).toMatchObject({ selected: undefined })
+    expect(promptVersionPositions(1, editedOnce, undefined)).toBeUndefined()
+  })
+
+  it('keeps the switcher on the Prompt a retry repeated, at the same position', () => {
+    // Turn 2 replaced Turn 1 by retrying its Prompt, and Turn 3 is a later Turn of the same topic.
+    const retried = { latest: 3, first: 1, versions: [{ turn: 2, reason: 'retry' as const }] }
+    // Turn 2 was a retry, so once Turn 3 repeats that Prompt it carries the switcher beside Turn 3's.
+    expect(promptVersionPositions(3, retried, undefined)).toMatchObject({ selected: undefined })
+    expect(promptVersionPositions(2, retried, undefined)).toBeUndefined()
   })
 
   it('moves to the chosen version\'s own Prompt, so the reader can switch back', () => {
     expect(promptVersionPositions(1, TOPIC, 1)).toMatchObject({ selected: 1 })
-    expect(promptVersionPositions(2, TOPIC, 1)).toMatchObject({ selected: 1 })
     expect(promptVersionPositions(3, TOPIC, 1)).toBeUndefined()
   })
 

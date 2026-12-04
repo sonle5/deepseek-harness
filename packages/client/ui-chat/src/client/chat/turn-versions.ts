@@ -36,11 +36,11 @@ export function promptVersionPositions(
   const shown = selected !== undefined && topic.versions.some(version => version.turn === selected)
     ? selected
     : topic.latest
-  // The row that opened the shown version carries it; while the current version shows, the Prompt a
-  // retry repeated carries it too, so the same text keeps its control once it appears again.
-  const opened = turn === shown + 1 || (selected !== undefined && turn === shown)
-  const repeated = shown === topic.latest && topic.versions.some(version => version.turn === turn - 1 && version.reason === 'retry')
-  if (!opened && !repeated) return undefined
+  // The Prompt of the shown version carries it; while the current version shows, the Prompt a retry
+  // repeated carries it too, at the same position.
+  const carries = turn === shown
+    || (shown === topic.latest && topic.versions.some(version => version.turn === turn - 1 && version.reason === 'retry'))
+  if (!carries) return undefined
   return {
     versions: topic.versions,
     latest: topic.latest,

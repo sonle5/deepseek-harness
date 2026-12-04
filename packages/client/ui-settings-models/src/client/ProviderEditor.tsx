@@ -471,7 +471,7 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     // The hint reports the environment fallback, or a removal that completed before its settings write failed.
     const credentialHint = props.credentialRequired === true || keyText.length > 0
       ? undefined
-      : keyRemoval !== undefined ? keyRemoval.removed === true ? t('keyRemoveApplied') : t('keyRemovePending')
+      : keyRemoval !== undefined ? keyRemoval.removed === true ? t('keyRemoveApplied') : undefined
         : keyHint === undefined || savedCredential ? undefined
           : !developerDetails
             ? t(detectedRef !== undefined ? 'keyEnvironmentDetected' : missingRefs ? 'keyMissing' : 'keyFallbackUnchecked')

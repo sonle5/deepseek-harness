@@ -3200,9 +3200,10 @@ it('stages a saved-key removal on desktop without naming the environment variabl
     credentialChecks: { OPENAI_API_KEY: { configured: true, source: 'file', masked: '••••', writable: true } },
     hideDeveloperDetails: true,
   })
+  fireEvent.click(screen.getByRole('button', { name: en.keyClear }))
   const input = screen.getByLabelText<HTMLInputElement>(en.keyInput)
-  fireEvent.keyDown(input, { key: 'Backspace' })
-  expect(screen.getByText(en.keyRemovePending)).toBeTruthy()
+  expect(input.placeholder).toBe(en.keyPlaceholder)
+  expect(document.querySelector('[id$="-credential-hint"]')).toBeNull()
   expect(document.body.textContent).not.toContain('OPENAI_API_KEY')
 })
 

@@ -2004,7 +2004,7 @@ describe('forgePanel removing a worktree', () => {
     const created = await startInWorktree(opened)
     const release = occupy(opened)
     await expect(opened.ctx.forgePanel.removeWorktree(opened.session, false, signal))
-      .rejects.toMatchObject({ code: 'forgePanel/session-busy', message: 'The Session is busy' })
+      .rejects.toMatchObject({ code: 'forgePanel/session-busy', message: expect.stringMatching(/^The Session is busy: agent ".+" /) as string })
     await release()
 
     await opened.ctx.forgePanel.continueInProject(opened.session, signal)

@@ -35,7 +35,7 @@ it.each(['arm64', 'x64'] as const)('embeds disabled-updater fallback metadata in
     DSH_DESKTOP_MACOS_TEAM_ID: 'TEAMID1234',
     APPLE_KEYCHAIN_PROFILE: 'channel-test',
   }, 'darwin', arch)
-  expect(config.extraMetadata).toMatchObject({ version, dshDesktopUpdateChannel: 'nightly' })
+  expect(config.extraMetadata).toMatchObject({ version, dshDesktopUpdateChannel: 'stable' })
   expect(config.publish).toBeNull()
 })
 

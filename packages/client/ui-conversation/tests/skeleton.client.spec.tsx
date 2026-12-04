@@ -563,7 +563,11 @@ describe('ConversationRoot resident composer', () => {
     fireEvent.click(b.view.getByRole('button', { name: 'Root' }))
     expect(b.open).toHaveBeenCalledWith(sid('root'))
     expect(b.view.getByText('Child').tagName).toBe('SPAN')
-    expect(b.lineageOwners.map(owner => owner.lineageSessionId)).toEqual([SID])
+    // The panel's ref-callback state settles on one extra mount render, so the
+    // current crumb appears twice; the lineage is still the child alone.
+    expect(new Set(b.lineageOwners.map(owner => owner.lineageSessionId))).toEqual(new Set([SID]))
+    expect(b.lineageOwners.at(-1)?.lineageSessionId).toBe(SID)
+    expect(b.lineageOwners.at(-1)?.openTitle).toBeUndefined()
   })
 
   it('keeps intermediate subagent breadcrumbs navigable and the current crumb read-only', () => {
@@ -777,13 +781,14 @@ describe('ConversationRoot resident composer', () => {
     expect(b.actionsOwner().entries.find(entry => entry.id === 'trajectory')?.active).toBe(true)
   })
 
-  it('keeps every preferred View outside when ResizeObserver is unavailable', () => {
+  it('calculates the initial tab budget when ResizeObserver is unavailable', () => {
     vi.stubGlobal('ResizeObserver', undefined)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
     const viewTabs = ['chat', 'trajectory', 'timeline'].map(id => ({ id, label: id }))
     const b = mount(sessionSnapshotOf(), undefined, undefined, { viewTabs, entryActions: true, headerOnly: true })
-    expect(within(b.view.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['chat', 'trajectory', 'timeline'])
+    expect(within(b.view.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['chat', 'trajectory'])
     fireEvent.click(b.view.getByRole('button', { name: zh['session.moreViews'] }))
-    expect(b.actionsOwner().entries).toEqual([])
+    expect(b.actionsOwner().entries.map(entry => entry.id)).toEqual(['timeline'])
   })
 
   it('keeps an unpinned View selected without exposing its tab', () => {

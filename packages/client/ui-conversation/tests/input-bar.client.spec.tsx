@@ -2137,32 +2137,30 @@ describe('strips and variants', () => {
     expect(send.view.getByRole('alert').textContent).toBe(dictionary['error.sessionInUse'])
   })
 
-  it('names the outage for a transport refusal while the composer is offline, and keeps Host faults', () => {
+  it('names the outage for a transport refusal even before the connection state flips, and keeps Host faults', () => {
     const english = makeTranslate(en, commonZh)
     const folded = 'client api: session/prompt failed: transport failure for /api/session/prompt: HTTP 500'
-    const send = bench({
-      connection: 'disconnected',
+    // The reported race: the refusal lands while the composer still reads connected.
+    const raced = bench({
       t: english,
       promptError: { op: 'send', error: new RemoteError('gateway/internal', folded, {}) },
     })
-    expect(send.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
+    expect(raced.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
     cleanup()
-    // The reported race: the refusal lands before the connection state flips, so
-    // the carrier diagnostic stays until the outage state arrives, then the
-    // composer re-reads the same pending refusal as the outage.
-    const late = bench({
+    // A Host fault while online keeps its diagnostic and code.
+    const online = bench({
       t: english,
-      promptError: { op: 'send', error: new RemoteError('gateway/internal', folded, {}) },
-    })
-    expect(late.view.getByRole('alert').textContent).toContain(`(${'gateway/internal'})`)
-    act(() => { late.connection.set('disconnected') })
-    expect(late.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
-    cleanup()
-    // A Host fault while the composer is online is not an outage: its diagnostic stays.
-    const fault = bench({
       promptError: { op: 'send', error: new RemoteError('gateway/internal', 'client api: settings failed: disk offline', {}) },
     })
-    expect(fault.view.getByRole('alert').textContent).toContain('disk offline (gateway/internal)')
+    expect(online.view.getByRole('alert').textContent).toContain('disk offline (gateway/internal)')
+    cleanup()
+    // Once the composer reads offline, a code-only refusal is the transport as well.
+    const codeOnly = bench({
+      connection: 'disconnected',
+      t: english,
+      promptError: { op: 'send', error: new RemoteError('gateway/internal', 'client api: settings failed: disk offline', {}) },
+    })
+    expect(codeOnly.view.getByRole('alert').textContent).toBe(en['error.connectionLost'])
   })
 
   it.each(['disconnected', 'connecting'] as const)('blocks Send while the connection is %s and keeps the draft and Stop', (connection) => {

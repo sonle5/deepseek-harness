@@ -30,6 +30,7 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 import { isSendOffline } from '../contract/slots.ts'
 import type { ComposerBarProps, inputBarChildren } from '../contract/slots.ts'
+import { namesTransportFailure } from '../transport-failure.ts'
 import { DraftEditor } from '../input/editor/DraftEditor.tsx'
 import {
   focusDraftEditor, installDraftFilePicker, installDraftKeyboardDismissal, installDraftKeymap, installDraftWheel,
@@ -134,9 +135,10 @@ export const InputBar = memo(function InputBar({
   // an unresolved promptError deliberately re-announces it once — the failure
   // is still pending, and a transient banner is its only surface. Attachment
   // rejections show product copy keyed by the wire reason — whichever domain
-  // refused them. Writer contention has localized recovery guidance. While the
-  // composer cannot reach the Host, a `gateway/internal` refusal is the
-  // transport, so it names the outage instead of the carrier diagnostic;
+  // refused them. Writer contention has localized recovery guidance. A
+  // `gateway/internal` refusal names the outage instead of the carrier
+  // diagnostic when the composer cannot reach the Host or when the refusal
+  // itself reports a transport failure (the state may not have flipped yet);
   // other failures retain the diagnostic message and code.
   useEffect(() => {
     if (promptError === null) return
@@ -149,7 +151,7 @@ export const InputBar = memo(function InputBar({
       showToast(attachmentErrorText(t, error.details.reason, imageLimits))
       return
     }
-    showToast(error.code === 'gateway/internal' && offline
+    showToast(error.code === 'gateway/internal' && (offline || namesTransportFailure(error.message))
       ? t('error.connectionLost')
       : `${error.message} (${error.code})`)
   }, [promptError, showToast, t, imageLimits, offline])

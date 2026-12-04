@@ -143,6 +143,8 @@ function conversationSnapshot(
     activeTargets: trajectory.eventNodes.length === 0
       ? new Set()
       : new Set(['trajectory']),
+    turnVersions: [],
+    selectedTurnVersion: undefined,
   }
 }
 
@@ -288,6 +290,8 @@ async function bench(snapshot = historySnapshot(NODES)) {
   const binding: ConversationBinding = {
     snapshot: conversationStore,
     openTurn: createSnapshotStore<number | undefined>(undefined),
+    versions: () => [],
+    selectTurnVersion: () => {},
     activate: () => {},
     target: (target) => {
       const source = targetSources[target]

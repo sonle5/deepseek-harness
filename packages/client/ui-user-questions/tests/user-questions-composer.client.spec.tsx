@@ -75,6 +75,8 @@ const workspaceState = {
 const conversationState: ConversationState = {
   views: { get: () => undefined, grouped: () => undefined },
   activeTargets: new Set(),
+  turnVersions: [],
+  selectedTurnVersion: undefined,
 }
 const emptyKeys: readonly string[] = []
 const emptyNodeSource = { getSnapshot: () => undefined, subscribe: () => () => {} }

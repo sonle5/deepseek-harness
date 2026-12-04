@@ -27,9 +27,10 @@ it('nests group members, includes hidden Nodes, and leaves row order unchanged o
   groups.prepareAndInstall({ entries: [{ kind: 'group', key: groupKey }, { kind: 'node', key: second.key as NodeKey }],
     groups: { kind: 'replace', snapshots: [group([first.key])] } }, key => chat.nodes.get(key))
   const viewStore = { get: () => chat, grouped: () => groups } as ConversationSnapshot['views']
-  const snapshot = createSnapshotStore<ConversationSnapshot>({ views: viewStore, activeTargets: new Set(['chat']) })
+  const snapshot = createSnapshotStore<ConversationSnapshot>({ views: viewStore, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   const binding: ConversationBinding = {
     snapshot, openTurn: createSnapshotStore<number | undefined>(undefined),
+    versions: () => [], selectTurnVersion: () => {},
     activate: vi.fn(), target: () => { throw new Error('unused') },
   }
   const model = new ChatNodeModel(binding)
@@ -51,7 +52,7 @@ it('nests group members, includes hidden Nodes, and leaves row order unchanged o
   changed.mockClear()
   chat = builder.apply({ upserts: [node('first', 'updated')], timeline })
   builder.publish()
-  snapshot.set({ views: viewStore, activeTargets: new Set(['chat']) })
+  snapshot.set({ views: viewStore, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   expect(notify).toHaveBeenCalledOnce()
   expect(source.getSnapshot()).not.toBe(before)
   expect(source.getSnapshot()?.value).toMatchObject({ data: { text: 'updated' } })
@@ -60,7 +61,7 @@ it('nests group members, includes hidden Nodes, and leaves row order unchanged o
   groups.prepareAndInstall({ entries: [{ kind: 'group', key: groupKey }],
     groups: { kind: 'apply', upserts: [group([first.key, second.key])], removes: [] } }, key => chat.nodes.get(key))
   groups.publish()
-  snapshot.set({ views: viewStore, activeTargets: new Set(['chat']) })
+  snapshot.set({ views: viewStore, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   await Promise.resolve()
   expect(model.getSnapshot().find(row => row.key === 'node:second:')).toMatchObject({ depth: 1, parent: 'group:group' })
   expect(model.row('node:first:')).toBe(source)
@@ -84,8 +85,9 @@ it('places unlisted assistant steps by event anchor without inventing group memb
     ...['turn-tail:1', 'turn-start:2', 'turn-tail:2'].map(key => ({ kind: 'node' as const, key: key as NodeKey })),
   ], groups: { kind: 'replace', snapshots: [{ key: groupKey, members, data: {} }] } }, key => chat.nodes.get(key))
   const views = { get: () => chat, grouped: () => groups } as ConversationSnapshot['views']
-  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']) })
+  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   const model = new ChatNodeModel({ snapshot, openTurn: createSnapshotStore<number | undefined>(undefined),
+    versions: () => [], selectTurnVersion: () => {},
     activate: vi.fn(), target: () => { throw new Error('unused') } })
   onTestFinished(model.subscribe(vi.fn()))
   expect(model.getSnapshot().map(row => row.key)).toEqual([
@@ -97,7 +99,7 @@ it('places unlisted assistant steps by event anchor without inventing group memb
   const source = model.row('node:assistant-step:1:1:')
   chat = builder.apply({ upserts: [{ ...hidden, anchorSeq: 17 }], timeline })
   builder.publish()
-  snapshot.set({ views, activeTargets: new Set(['chat']) })
+  snapshot.set({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   expect(model.getSnapshot().slice(-3).map(row => row.key))
     .toEqual(['node:assistant-step:2:1:', 'node:assistant-step:1:1:', 'node:turn-tail:2:'])
   expect(model.row('node:assistant-step:1:1:')).toBe(source)
@@ -110,9 +112,12 @@ it('shares activation while observed and retires groups and queued updates when 
   let chat: ChatSnapshot | undefined
   let groups: ConversationGroupStore<object> | undefined = undefined
   const views = { get: () => chat, grouped: () => groups } as ConversationSnapshot['views']
-  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set() })
+  const snapshot = createSnapshotStore<ConversationSnapshot>({
+    views, activeTargets: new Set(), turnVersions: [], selectedTurnVersion: undefined,
+  })
   const activate = vi.fn(() => { chat = builder.replace({ nodes: [first, second], timeline }) })
   const model = new ChatNodeModel({ snapshot, activate, openTurn: createSnapshotStore<number | undefined>(undefined),
+    versions: () => [], selectTurnVersion: () => {},
     target: () => { throw new Error('unused') } })
   expect(model.getSnapshot()).toEqual([])
   expect(model.pick({ nodeKey: 'missing' })).toBeUndefined()
@@ -131,7 +136,7 @@ it('shares activation while observed and retires groups and queued updates when 
     groups!.publish()
   }
   update(['first'])
-  snapshot.set({ views, activeTargets: new Set(['chat']) })
+  snapshot.set({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   expect(model.row('node:first:')).not.toBe(original)
   update(['first', 'second'])
   update(['second'])
@@ -142,7 +147,7 @@ it('shares activation while observed and retires groups and queued updates when 
   const previousGroups = groups
   groups = new ConversationGroupStore<object>()
   update(['second'])
-  snapshot.set({ views, activeTargets: new Set(['chat']) })
+  snapshot.set({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   const currentRows = model.getSnapshot()
   previousGroups.clear()
   previousGroups.publish()
@@ -150,18 +155,18 @@ it('shares activation while observed and retires groups and queued updates when 
   expect(model.getSnapshot()).toBe(currentRows)
   groups.clear()
   groups.publish()
-  snapshot.set({ views, activeTargets: new Set(['chat']) })
+  snapshot.set({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   await Promise.resolve()
   expect(model.row('group:live-group')).toBeUndefined()
   update(['first'])
-  snapshot.set({ views, activeTargets: new Set(['chat']) })
+  snapshot.set({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   update(['second'])
   for (const release of releases.splice(0)) release()
   const hidden = model.getSnapshot()
   await Promise.resolve()
   expect(model.getSnapshot()).toBe(hidden)
   chat = new ChatSnapshotBuilder().replace({ nodes: [], timeline })
-  snapshot.set({ views, activeTargets: new Set(['chat']) })
+  snapshot.set({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   expect(model.getSnapshot()).toBe(hidden)
 })
 
@@ -173,8 +178,9 @@ it('keeps an unavailable group source empty and orders unlisted nodes with equal
   const group = createSnapshotStore<GroupSnapshot<unknown> | undefined>(undefined)
   const grouped = { entries: [{ kind: 'group' as const, key }], groupSource: () => group }
   const views = { get: () => chat, grouped: () => grouped } as ConversationSnapshot['views']
-  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']) })
+  const snapshot = createSnapshotStore<ConversationSnapshot>({ views, activeTargets: new Set(['chat']), turnVersions: [], selectedTurnVersion: undefined })
   const model = new ChatNodeModel({ snapshot, activate: vi.fn(), openTurn: createSnapshotStore<number | undefined>(undefined),
+    versions: () => [], selectTurnVersion: () => {},
     target: () => { throw new Error('unused') } })
   onTestFinished(model.subscribe(vi.fn()))
   expect(model.getSnapshot().map(row => row.key)).toEqual(['group:loading-group', 'node:a:', 'node:b:'])

@@ -142,6 +142,8 @@ function makeSessionSource(init: Partial<TestSessionSnapshot> = {}) {
 
 type ChatSlice = Partial<LegacyConversationSlice> & {
   readonly turnUsages?: NonNullable<Parameters<typeof chatSnapshotFixture>[0]>['turnUsages']
+  /** Turns the Chat snapshot shows as withdrawn, as an edit or retry left them in the log. */
+  readonly withdrawn?: readonly number[]
 }
 type HarnessUpdate = ChatSlice & Partial<TestSessionSnapshot> & { readonly chat?: ChatSnapshot }
 
@@ -3934,7 +3936,7 @@ describe('ChatView', () => {
     })
     h.setLatestTurn(2)
     h.setConversation({
-      turnVersions: [{ turn: 1, start: 0, end: 3, prompt: 'prompt-1', rollback: 7, reason: 'retry' }],
+      turnVersions: [{ turn: 1, start: 0, end: 3, prompt: 'prompt-1' as MessageId, rollback: 7, reason: 'retry' }],
       selectedTurnVersion: undefined,
     })
     const view = render(<h.ChatView {...h.props} />)

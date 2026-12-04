@@ -302,7 +302,7 @@ it('starts once for a second click before the first call answers', async () => {
   expect(props.follow).toHaveBeenCalledOnce()
 })
 
-it('shows the latest notice with the registrant text or the shared failure copy', () => {
+it('shows the latest notice, including a lost stream, with the registrant text or the shared failure copy', () => {
   const toast = (notice: ConnectorAccountsState['notice']) => <ConnectorAccountToastEntry {...face({ notice })} />
   const { rerender } = render(toast(undefined))
   expect(document.body.textContent).toBe('')
@@ -310,4 +310,6 @@ it('shows the latest notice with the registrant text or the shared failure copy'
   expect(screen.getByText('演示已连接')).toBeTruthy()
   rerender(toast({ seq: 2, kind: 'action-failed' }))
   expect(screen.getByText(zh['notice.action-failed'])).toBeTruthy()
+  rerender(toast({ seq: 3, kind: 'stream-failed' }))
+  expect(screen.getByText(zh['notice.stream-failed'])).toBeTruthy()
 })

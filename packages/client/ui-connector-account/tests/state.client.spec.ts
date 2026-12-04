@@ -161,6 +161,21 @@ it('marks the page unlinked and logs a terminal stream failure, keeping the last
   expect(warn).toHaveBeenCalledWith(expect.stringContaining('connector accounts stream failed'), expect.any(Error))
   expect(b.streams).toHaveLength(1)
   expect([...b.state().accounts.keys()]).toEqual([FIXTURE])
+  // The failure is also reported through the page's notice surface, outside the section.
+  await vi.waitFor(() => { expect(b.state().notice).toEqual({ seq: 1, kind: 'stream-failed' }) })
+})
+
+it('reports no notice for a stream the page stopped on purpose', async () => {
+  const b = fixture()
+  vi.spyOn(b.ctx.logger, 'warn').mockImplementation(() => {})
+  await b.publish(entry(FIXTURE))
+  b.browser.reconnect()
+  await vi.waitFor(() => { expect(b.streams).toHaveLength(2) })
+  await b.publish(entry(OTHER))
+  // The first stream stopped only to be replaced, and disposal stops the second.
+  expect(b.state().notice).toBeUndefined()
+  await b.browser.dispose()
+  expect(b.state().notice).toBeUndefined()
 })
 
 it('opens a new stream on reconnect and clears the outage once it delivers', async () => {

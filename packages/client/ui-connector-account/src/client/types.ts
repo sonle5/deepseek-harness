@@ -8,6 +8,8 @@ import type { ConnectorAccountEntry, ConnectorOperationId } from '../types.ts'
 export type ConnectorAccountNotice =
   | { readonly seq: number; readonly kind: 'succeeded'; readonly text: LocalizedText }
   | { readonly seq: number; readonly kind: 'action-failed' }
+  /** The Host stream stopped; the account sections show the outage with Reconnect. */
+  | { readonly seq: number; readonly kind: 'stream-failed' }
 
 /** What this browser shows: the Host's accounts, the stream state, the openable pages, and the latest notice. */
 export interface ConnectorAccountsState {

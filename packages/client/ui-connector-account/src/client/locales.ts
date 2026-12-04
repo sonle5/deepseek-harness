@@ -16,6 +16,7 @@ export const zh = {
   'outage.open': '打开授权页',
   'failure.details': '排障信息：{details}',
   'notice.action-failed': '操作未完成，请重试',
+  'notice.stream-failed': '已失去与账号服务的连接。请从插件页重新连接。',
 }
 
 /** Every key the shared account surfaces translate. */
@@ -33,6 +34,7 @@ export const en: Record<ConnectorAccountKey, string> = {
   'outage.open': 'Open authorization page',
   'failure.details': 'Diagnostic: {details}',
   'notice.action-failed': 'The action did not finish. Try again.',
+  'notice.stream-failed': 'Lost connection to the account service. Reconnect from the Plugins page.',
 }
 
 /** Japanese dictionary. */
@@ -47,6 +49,7 @@ export const ja: Record<ConnectorAccountKey, string> = {
   'outage.open': '認証ページを開く',
   'failure.details': '診断情報：{details}',
   'notice.action-failed': '操作が完了しませんでした。もう一度お試しください。',
+  'notice.stream-failed': 'アカウントサービスへの接続が失われました。プラグイン画面から再接続してください。',
 }
 
 /** Spanish dictionary. */
@@ -61,6 +64,7 @@ export const es: Record<ConnectorAccountKey, string> = {
   'outage.open': 'Abrir página de autorización',
   'failure.details': 'Diagnóstico: {details}',
   'notice.action-failed': 'La acción no se completó. Inténtelo de nuevo.',
+  'notice.stream-failed': 'Se perdió la conexión con el servicio de cuentas. Vuelva a conectar desde la página de complementos.',
 }
 
 /** French dictionary. */
@@ -75,6 +79,7 @@ export const fr: Record<ConnectorAccountKey, string> = {
   'outage.open': 'Ouvrir la page d’autorisation',
   'failure.details': 'Diagnostic : {details}',
   'notice.action-failed': 'L’action n’a pas abouti. Réessayez.',
+  'notice.stream-failed': 'La connexion au service de comptes est perdue. Reconnectez-vous depuis la page des extensions.',
 }
 
 /** German dictionary. */
@@ -89,6 +94,7 @@ export const de: Record<ConnectorAccountKey, string> = {
   'outage.open': 'Autorisierungsseite öffnen',
   'failure.details': 'Diagnose: {details}',
   'notice.action-failed': 'Die Aktion wurde nicht abgeschlossen. Versuchen Sie es erneut.',
+  'notice.stream-failed': 'Verbindung zum Kontodienst verloren. Stellen Sie auf der Plugins-Seite die Verbindung wieder her.',
 }
 
 /** Russian dictionary. */
@@ -103,6 +109,7 @@ export const ru: Record<ConnectorAccountKey, string> = {
   'outage.open': 'Открыть страницу авторизации',
   'failure.details': 'Диагностика: {details}',
   'notice.action-failed': 'Действие не завершено. Повторите попытку.',
+  'notice.stream-failed': 'Связь со службой аккаунтов потеряна. Подключитесь заново со страницы плагинов.',
 }
 
 /** Portuguese dictionary. */
@@ -117,6 +124,7 @@ export const pt: Record<ConnectorAccountKey, string> = {
   'outage.open': 'Abrir página de autorização',
   'failure.details': 'Diagnóstico: {details}',
   'notice.action-failed': 'A ação não foi concluída. Tente novamente.',
+  'notice.stream-failed': 'A conexão com o serviço de contas foi perdida. Reconecte na página de plugins.',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

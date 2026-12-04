@@ -64,7 +64,7 @@ The registrant imports the registry's types with `import type` from the package 
 | Section | Title, status, buttons, detail, notes, failure, and hint. Buttons, including a confirmation's, are disabled while a call the section made is pending. While the Host stream is down, the section shows the outage and Reconnect in place of the last status, detail, notes, failure, and buttons, and offers Open authorization page for the operation this browser started and still follows. A failure shows the registrant's text, then its diagnostic items |
 | Title tag | The display's `badge`, shown only on the enabled bundle's page or one of its row pages, and only while the display has one |
 | Activation prompt | Open while the phase is `disconnected` after the bundle is switched on; Connect opens the bundle page and starts the display's `connect` operation, if it names one, and is disabled while the Host stream is down. Reconnecting from any bundle's section enables it again. It waits while the account is checking or connecting and dismisses itself once the account is connected or unavailable |
-| Notice | The latest outcome in this browser, outside the Plugins panel's lifetime: the operation's success text, or the shared failure copy with a warning icon |
+| Notice | The latest outcome in this browser, outside the Plugins panel's lifetime: the operation's success text, the shared failure copy with a warning icon, or, when the Host stream stops, the lost-stream copy naming Reconnect |
 
 ### Following operations
 
@@ -72,7 +72,7 @@ Each browser opens one stream when the Web app loads, and the Host checks every 
 
 ### Shared copy
 
-The `connectorAccount` dictionary holds the copy every account shares: Close, Cancel, Later, the diagnostic label, the failure notice, and the outage line, hint, Reconnect, and Open authorization page labels. Every other string comes from the registrant.
+The `connectorAccount` dictionary holds the copy every account shares: Close, Cancel, Later, the diagnostic label, the failure notice, the lost-stream notice, and the outage line, hint, Reconnect, and Open authorization page labels. Every other string comes from the registrant.
 
 -----
 

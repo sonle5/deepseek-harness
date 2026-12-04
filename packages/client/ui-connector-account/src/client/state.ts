@@ -6,7 +6,6 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { RemoteStream } from '@deepseek-ai/dsh-api-gateway/client'
 import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { LocalizedText } from '@deepseek-ai/dsh-package-manifest'
 import type { ConnectorAccountEntry, ConnectorAccountsView, ConnectorOperationId } from '../types.ts'
 import type { ConnectorAccountNotice, ConnectorAccountsState } from './types.ts'
 
@@ -133,7 +132,7 @@ export class BrowserAccounts {
 
   /** Report that a Remote call this browser made did not finish; the Host keeps the diagnostic. */
   failed(): void {
-    this.notify({ kind: 'action-failed' })
+    this.notify('action-failed', {})
   }
 
   /** Clear the notice once it has been shown. */
@@ -161,6 +160,11 @@ export class BrowserAccounts {
     })
     this.stream = stream
     this.observing = this.observe(stream)
+    // A stream this page replaced stops failing quietly; the one that replaced it reports if it stops.
+    void this.observing.then(() => {
+      if (stream !== this.stream || this.disposed) return
+      this.notify('stream-failed', {})
+    })
   }
 
   /** Stop the current stream; the observer of an old stream ignores what it delivers afterwards. */
@@ -170,6 +174,10 @@ export class BrowserAccounts {
     void current?.dispose()
   }
 
+  /**
+   * Follow one stream until it stops, showing each view it delivers.
+   * @param stream - the logical stream this page opened.
+   */
   private async observe(stream: RemoteStream<ConnectorAccountsView>): Promise<void> {
     try {
       for await (const item of stream) {
@@ -206,16 +214,21 @@ export class BrowserAccounts {
     if (result?.id !== followed.id) return
     this.followed.delete(entry.key)
     this.patch({ openPages: this.openablePages() })
-    if (result.notice !== undefined) this.notify({ kind: 'succeeded', text: result.notice })
+    if (result.notice !== undefined) this.notify('succeeded', { text: result.notice })
   }
 
-  private notify(
-    notice: { readonly kind: 'succeeded'; readonly text: LocalizedText } | { readonly kind: 'action-failed' },
+  /**
+   * Report the latest outcome through the page's notice surface.
+   * @param kind - which outcome it reports.
+   * @param notice - the outcome's own fields, such as the success text the registrant wrote.
+   */
+  private notify<K extends ConnectorAccountNotice['kind']>(
+    kind: K,
+    notice: Omit<Extract<ConnectorAccountNotice, { kind: K }>, 'seq' | 'kind'>,
   ): void {
     if (this.disposed) return
     this.seq += 1
-    const next: ConnectorAccountNotice = { ...notice, seq: this.seq }
-    this.patch({ notice: next })
+    this.patch({ notice: { ...notice, kind, seq: this.seq } as ConnectorAccountNotice })
   }
 
   private patch(change: Partial<ConnectorAccountsState>): void {

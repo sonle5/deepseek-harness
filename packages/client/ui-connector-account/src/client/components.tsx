@@ -252,7 +252,15 @@ export function ConnectorAccountActivationEntry(
 export function ConnectorAccountToastEntry({ useConnectorAccounts, resolveText, dismissNotice, t }: FaceProps): ReactNode {
   const notice = useConnectorAccounts(state => state.notice)
   if (notice === undefined) return null
-  return notice.kind === 'action-failed'
-    ? <Toast key={notice.seq} text={t('notice.action-failed')} icon={<IconWarningOutlineRegular />} onDone={dismissNotice} />
-    : <Toast key={notice.seq} text={resolveText(notice.text)} tone="success" onDone={dismissNotice} />
+  switch (notice.kind) {
+    case 'succeeded':
+      return <Toast key={notice.seq} text={resolveText(notice.text)} tone="success" onDone={dismissNotice} />
+    case 'action-failed':
+      return <Toast key={notice.seq} text={t('notice.action-failed')} icon={<IconWarningOutlineRegular />} onDone={dismissNotice} />
+    case 'stream-failed':
+      return <Toast key={notice.seq} text={t('notice.stream-failed')} icon={<IconWarningOutlineRegular />} onDone={dismissNotice} />
+    /* v8 ignore next -- closed notice union */
+    default:
+      assertNever(notice)
+  }
 }

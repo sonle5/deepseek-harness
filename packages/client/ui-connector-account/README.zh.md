@@ -64,7 +64,7 @@ export function apply(ctx: Context): void {
 | 区块 | 标题、状态、按钮、说明、附加行、失败信息和提示。区块发起的调用未返回时，按钮（包括确认框的按钮）不可用。Host 流中断时，区块以断开提示和“重新连接”代替最后的状态、说明、附加行、失败信息和按钮；对于本浏览器启动且仍在跟随的操作，提供“打开授权页”。失败时先显示注册方的文案，再显示其诊断项 |
 | 标题旁标签 | 显示 display 的 `badge`，只出现在已启用插件包的页面或其某一行的页面上，且只在 display 带有标签时显示 |
 | 开启引导 | 插件包开启后，阶段为 `disconnected` 时打开；“连接”会打开插件包页面，并在 display 给出 `connect` 时启动该操作；Host 流中断时它不可用，从任一区块重新连接后恢复。账号检查中或连接中时继续等待，已连接或不可用时自动关闭 |
-| 提示 | 本浏览器的最新结果，不受插件面板生命周期限制：操作成功的文本，或带警告图标的共用失败文案 |
+| 提示 | 本浏览器的最新结果，不受插件面板生命周期限制：操作成功的文本、带警告图标的共用失败文案，或 Host 流停止时提示重新连接的断开文案 |
 
 ### 跟随操作
 
@@ -72,7 +72,7 @@ export function apply(ctx: Context): void {
 
 ### 共用文案
 
-`connectorAccount` 字典包含所有账号共用的文案：关闭、取消、稍后、排障信息标签、失败提示，以及断开提示、说明、重新连接和打开授权页的标签。其余文案都来自注册方。
+`connectorAccount` 字典包含所有账号共用的文案：关闭、取消、稍后、排障信息标签、失败提示、断开提示，以及断开文案、说明、重新连接和打开授权页的标签。其余文案都来自注册方。
 
 -----
 
@@ -84,7 +84,7 @@ export function apply(ctx: Context): void {
 
 Host 一半 `ConnectorAccounts` 是一个 Remote 服务。`register()` 观察账号来源，每条 `watch` 流在每次变化后读取每个账号的条目，并合并在下一次读取前到达的变化：键和包、文案、`present(view)`、进行中的操作，以及带成功文本的最新结果。`start` 和 `cancel` 按键路由到该账号的来源。
 
-[`dsh-api-remotes`](../../api/remotes/README.zh.md) 挂载生成的 `connectorAccounts` Remote。浏览器一半通过 `BrowserAccounts` 打开一条 `watch` 流；它的一个 store 保存按键索引的 Host 账号、流是否在推送，以及最新提示，同时记住本浏览器发起的操作。它为页面注册一个 `plugins.detail.badge` 条目和一个 `shell.overlay` 提示，并为每个带包名的账号注册以包名为键的 `plugins.bundle.config` 和 `plugins.bundle.activation`，全部使用 `connectorAccount` 命名空间。各界面收到 `start` 和 `cancel` 两个回调：它们调用 Remote 并返回其结果；按钮把启动成功时返回的操作报告给 `BrowserAccounts`，结果为失败或调用被 reject 时报告失败提示。流失败或重试时在同一 store 中把页面标记为未连接，各界面通过 face 调用 `BrowserAccounts.reconnect` 和 `openPage`。Host 撤下的账号会失去其插件包条目；卸载时撤下所有条目和流。
+[`dsh-api-remotes`](../../api/remotes/README.zh.md) 挂载生成的 `connectorAccounts` Remote。浏览器一半通过 `BrowserAccounts` 打开一条 `watch` 流；它的一个 store 保存按键索引的 Host 账号、流是否在推送，以及最新提示，同时记住本浏览器发起的操作。它为页面注册一个 `plugins.detail.badge` 条目和一个 `shell.overlay` 提示，并为每个带包名的账号注册以包名为键的 `plugins.bundle.config` 和 `plugins.bundle.activation`，全部使用 `connectorAccount` 命名空间。各界面收到 `start` 和 `cancel` 两个回调：它们调用 Remote 并返回其结果；按钮把启动成功时返回的操作报告给 `BrowserAccounts`，结果为失败或调用被 reject 时报告失败提示。流失败或重试时在同一 store 中把页面标记为未连接，并把停止的流报告为断开提示；各界面通过 face 调用 `BrowserAccounts.reconnect` 和 `openPage`。Host 撤下的账号会失去其插件包条目；卸载时撤下所有条目和流。
 
 | 文件 | 职责 |
 |---|---|

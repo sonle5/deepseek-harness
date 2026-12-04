@@ -1,13 +1,24 @@
 // @vitest-environment jsdom
 /** The folder-refusal notice renders the latest Host message, and the plugin channel keeps it current. */
 import { afterEach, expect, it, vi } from 'vitest'
+import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { cleanup, render } from '@testing-library/react'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { FolderFailureNotice, type FolderFailureNoticeInjected } from '../src/client/FolderFailureNotice.tsx'
 import { createFolderFailureStore, type FolderFailure } from '../src/client/folder-failure-store.ts'
 import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
+
+type NoticeProps = Parameters<typeof FolderFailureNotice>[0]
+const unused = (): never => { throw new Error('This isolated notice does not consume framework hooks') }
+const standard: GlobalStandardProps = {
+  usePanelInfo: unused, useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused,
+  useWorkspaces: unused, useContextMenu: contextMenuHook(), useResource: unused,
+  ...allowAllAccess,
+}
 
 /**
  * Mount the notice with the failure already current. React discards a component whose first render fails, so the
@@ -22,8 +33,9 @@ function mount(failure: FolderFailure | null) {
     dismiss: dismissing,
   }
   const useFailure = <S,>(selector: (value: FolderFailure | null) => S): S => selector(failure)
-  // The framework supplies the remaining owner and scope props at the real seat.
-  const props = { ...injected, useFailure, t: makeTranslate(en) } as Parameters<typeof FolderFailureNotice>[0]
+  const props: NoticeProps = {
+    ...standard, ...injected, sessionId: 's-folder-failure' as SessionId, useFailure, t: makeTranslate(en),
+  }
   const view = render(<FolderFailureNotice {...props} />)
   return { view, dismissing }
 }

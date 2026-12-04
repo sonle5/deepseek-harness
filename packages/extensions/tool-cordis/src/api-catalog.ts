@@ -348,6 +348,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the agent, or undefined when no live agent has that id.',
       },
       {
+        signature: 'async evict(id: SessionId): Promise<boolean>',
+        description: 'Evict one live agent through the teardown its creator was given: stop the loop, await its exit, unregister the agent, remove its Session from the store, and unwind its scope — the same completion AgentHandle.dispose reaches. The caller that wants a stored Session gone calls this before deleting its log, so no live loop keeps writing into removed storage.\n\nOne lifecycle gets one eviction: concurrent calls join the same promise rather than running the disposer twice, because AgentHandle.dispose is not required to be idempotent. The captured disposer acts on that exact entry and never looks the id up again, so evicting an id cannot reach a later lifecycle of the same id. An agent adopted from no handle (one `register`ed by its own startup owner) reports `false` rather than inventing a teardown the registry does not own.',
+        parameters: [{ name: 'id', description: 'the agent and Session id to evict.' }],
+        returns: 'whether a live agent with an owned teardown was evicted.',
+      },
+      {
         signature: 'list(): Agent[]',
         description: 'All live agents, in registration order.',
         parameters: [],

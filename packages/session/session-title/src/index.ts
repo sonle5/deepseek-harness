@@ -263,7 +263,12 @@ function collectSessionTitleMessages(
 
 const titleViewSchema: ZodType<string | null> = zod.string().min(1).nullable()
 
-/** Latest logged title text and its client view. */
+/**
+ * Latest logged title text and its client view. A stored title is folded
+ * through the current text normalization, so a title accepted under older
+ * normalization rules (such as a Markdown label prefix) is refolded when its
+ * projection cache is rebuilt.
+ */
 export const titleProjectionDefinition = {
   key: 'title',
   stateVersion: 1,
@@ -274,7 +279,10 @@ export const titleProjectionDefinition = {
     : state),
   wire: {
     viewSchema: titleViewSchema,
-    view: state => state,
+    // Text normalization belongs to the view: a checkpoint row keeps the
+    // stored text, so a cache row written by an older title rule still
+    // renders the current normalization without refolding the log.
+    view: state => state === null ? null : normalizeSessionTitle(state, Number.MAX_SAFE_INTEGER),
   },
 } satisfies ProjectionDefinition<'title', string | null>
 

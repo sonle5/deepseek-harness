@@ -175,6 +175,8 @@ describe('first-prompt LLM title provider', () => {
     [['**Continuing Previous', ' Session**\n\nThe only message is "continue".'], 'Continuing Previous Session'],
     [['\n  *Greeting*  \n'], 'Greeting'],
     [['**a** and **b**\nnote'], '**a** and **b**'],
+    [['**Session Title:** 4K Film Deliverable Final Walkthrough'], '4K Film Deliverable Final Walkthrough'],
+    [['## Session Title'], 'Session Title'],
     [['Use **bold** for emphasis'], 'Use **bold** for emphasis'],
     [['Fix *args* handling'], 'Fix *args* handling'],
     [['*args'], '*args'],

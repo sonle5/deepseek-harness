@@ -362,6 +362,7 @@ it('exposes the Composer switcher on the application main frame only', async () 
     setBounds(bounds: unknown): Promise<void>
     hide(): Promise<void>
     retry(): Promise<void>
+    revealReport(): Promise<void>
     onSelect(listener: (product: unknown) => void): () => void
   }
   expect(api.protocolVersion).toBe(1)
@@ -371,12 +372,16 @@ it('exposes the Composer switcher on the application main frame only', async () 
   await api.setBounds(bounds)
   await api.hide()
   await api.retry()
+  // The failure screen's Show log reaches main through this method; without it the
+  // application document has no route to the report main persisted.
+  await api.revealReport()
   expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
     [COMPOSER_SWITCHER_IPC.state],
     [COMPOSER_SWITCHER_IPC.show, bounds],
     [COMPOSER_SWITCHER_IPC.bounds, bounds],
     [COMPOSER_SWITCHER_IPC.hide],
     [COMPOSER_SWITCHER_IPC.retry],
+    [COMPOSER_SWITCHER_IPC.revealReport],
   ])
   const states = vi.fn()
   const offState = api.subscribe(states)

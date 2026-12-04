@@ -168,6 +168,7 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     setBounds: (bounds: ComposerBounds) => ipcRenderer.invoke(COMPOSER_SWITCHER_IPC.bounds, bounds),
     hide: () => ipcRenderer.invoke(COMPOSER_SWITCHER_IPC.hide),
     retry: () => ipcRenderer.invoke(COMPOSER_SWITCHER_IPC.retry),
+    revealReport: () => ipcRenderer.invoke(COMPOSER_SWITCHER_IPC.revealReport),
     onSelect: (listener: (product: ComposerProduct | 'toggle') => void): (() => void) => {
       const receive = (_event: Electron.IpcRendererEvent, product: ComposerProduct | 'toggle'): void => { listener(product) }
       ipcRenderer.on(COMPOSER_SWITCHER_IPC.select, receive)

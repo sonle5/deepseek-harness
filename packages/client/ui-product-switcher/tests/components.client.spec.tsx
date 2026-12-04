@@ -25,6 +25,7 @@ function surfaceProps(overrides: Partial<ComposerSurfaceProps> = {}): ComposerSu
     setBounds: vi.fn(async () => {}),
     hide: vi.fn(async () => {}),
     retryComposer: vi.fn(async () => {}),
+    revealReport: vi.fn(async () => {}),
     ...overrides,
   }
 }
@@ -375,11 +376,62 @@ describe('ComposerSurface', () => {
     expect(retryComposer).toHaveBeenCalledTimes(1)
   })
 
-  it('does not offer a retry for an incompatible Composer', () => {
+  it('shows the recorded cause verbatim under the fixed headline', () => {
     stubResizeObserver()
-    render(<ComposerSurface {...surfaceProps({ state: state({ status: 'failed', incompatible: true, visible: false }) })} />)
+    // The cause is the sidecar supervisor's own diagnostic text; it is rendered
+    // as-is, in every language, so a bug report carries what actually failed.
+    const cause = 'nexus composer sidecar exited with 1: listen EADDRINUSE: address already in use 127.0.0.1:3000'
+    const props = surfaceProps({ t: makeTranslate(zh), state: state({ status: 'failed', error: cause, visible: false }) })
+    render(<ComposerSurface {...props} />)
+    expect(screen.getByRole('status').textContent).toBe(zh['status.failed'])
+    expect(screen.getByLabelText(zh['status.details']).textContent).toBe(cause)
+    // Selectable: the detail is real rendered text, not a tooltip attribute.
+    expect(screen.getByText(cause)).toBeTruthy()
+  })
+
+  it('shows no detail block when the failure carries no cause', () => {
+    stubResizeObserver()
+    render(<ComposerSurface {...surfaceProps({ state: state({ status: 'failed', visible: false }) })} />)
+    expect(screen.queryByText(en['status.details'])).toBeNull()
+  })
+
+  it('does not offer a retry for an incompatible Composer, but still shows its cause', () => {
+    stubResizeObserver()
+    render(<ComposerSurface {...surfaceProps({
+      state: state({ status: 'failed', incompatible: true, error: 'bridge protocol 2, expected 1', visible: false }),
+    })} />)
     expect(screen.getByRole('status').textContent).toBe(en['status.incompatible'])
+    expect(screen.getByText('bridge protocol 2, expected 1')).toBeTruthy()
     expect(screen.queryByRole('button', { name: en['status.retry'] })).toBeNull()
+  })
+
+  it('reveals the failure report and keeps the action when the report is gone', async () => {
+    stubResizeObserver()
+    const reportPath = '/Users/me/Library/Logs/Superharness/crash-2026-11-01T00-00-00-000Z-composer.log'
+    const revealReport = vi.fn(async () => {})
+    const props = surfaceProps({
+      state: state({ status: 'failed', error: 'boom', reportPath, visible: false }), revealReport,
+    })
+    const view = render(<ComposerSurface {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: en['status.showLog'] }))
+    await act(async () => {})
+    expect(revealReport).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(en['status.revealFailed'])).toBeNull()
+    revealReport.mockImplementationOnce(() => Promise.reject(new Error('gone')))
+    view.rerender(<ComposerSurface {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: en['status.showLog'] }))
+    await act(async () => {})
+    expect(screen.getByText(en['status.revealFailed'])).toBeTruthy()
+    // A later successful reveal clears the notice.
+    fireEvent.click(screen.getByRole('button', { name: en['status.showLog'] }))
+    await act(async () => {})
+    expect(screen.queryByText(en['status.revealFailed'])).toBeNull()
+  })
+
+  it('offers no log action before a report exists', () => {
+    stubResizeObserver()
+    render(<ComposerSurface {...surfaceProps({ state: state({ status: 'failed', error: 'boom', visible: false }) })} />)
+    expect(screen.queryByRole('button', { name: en['status.showLog'] })).toBeNull()
   })
 
   it('adds the Codex restart note to a failure', () => {
@@ -387,6 +439,15 @@ describe('ComposerSurface', () => {
     render(<ComposerSurface {...surfaceProps({ state: state({ status: 'failed', codexRestartRequired: true, visible: false }) })} />)
     expect(screen.getByRole('status').textContent).toContain(en['status.codexRestart'])
     expect(screen.getByRole('button', { name: en['status.retry'] })).toBeTruthy()
+  })
+
+  it('keeps the log action on a permanent failure that offers no retry', () => {
+    stubResizeObserver()
+    render(<ComposerSurface {...surfaceProps({
+      state: state({ status: 'failed', incompatible: true, error: 'missing binary', reportPath: '/logs/crash-x-composer.log', visible: false }),
+    })} />)
+    expect(screen.getByRole('button', { name: en['status.showLog'] })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: en['status.retry'] })).toBeNull()
   })
 
   it('shows the running-separately banner when another Composer owns routing', () => {

@@ -46,7 +46,7 @@ export interface CrashReportInput {
 export const CRASH_REPORT_PREFIX = 'crash-'
 
 /** The exact generated file name syntax; pruning touches only files that match it. */
-const CRASH_REPORT_NAME = /^crash-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-(?:host|web-boot|renderer|main)\.log$/u
+const CRASH_REPORT_NAME = /^crash-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-(?:host|web-boot|renderer|main|composer)\.log$/u
 
 /** Reports kept after pruning, newest first by file name. */
 export const CRASH_REPORTS_RETAINED = 10

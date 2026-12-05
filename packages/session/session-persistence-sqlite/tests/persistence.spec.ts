@@ -7,6 +7,7 @@ import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { meta, oneTurnLog, runPersistenceContract } from '../../session-persistence/tests/contract.ts'
 import { persistenceFixture } from './fixtures/persistence.ts'
+import type { SqliteSessionPersistence } from '../src/persistence.ts'
 import { headSegment, storedEvents } from './fixtures/store.ts'
 
 runPersistenceContract('sqlite', async () => {
@@ -158,7 +159,7 @@ describe('permanent delete', () => {
     const tombstone = join(project, '.gone.deleting-0123456789ab')
     await mkdir(tombstone)
 
-    await (persistence as unknown as { sweepDeleted(): Promise<void> }).sweepDeleted()
+    await (persistence as SqliteSessionPersistence).sweepDeleted()
 
     expect(await readdir(project)).toEqual([])
   })

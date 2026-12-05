@@ -95,6 +95,27 @@ describe('sessions.deleteSession', () => {
   })
 })
 
+describe('sessions.deleteSession live-agent refusal', () => {
+  it('refuses with the running reason while an Agent the registry does not own is still live', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    const session = ctx.sessions.create(SESSION, { meta: { cwd: '/source' } })
+    await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as never)
+    ctx.provide('workspaceRegistry', { forgetSession: vi.fn(async () => {}) } as never)
+    ctx.provide('sessionPersistence', { delete: vi.fn(async () => {}) } as never)
+    const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
+
+    // A startup-registered agent keeps its own teardown, so eviction reports false and the delete must refuse.
+    expect(await remote.deleteSession({ sessionId: SESSION })).toMatchObject({
+      ok: false,
+      error: { code: 'session/delete-unavailable', details: { sessionId: SESSION, reason: 'running' } },
+    })
+    await ctx.fiber.dispose()
+  })
+})
+
 describe('sessions.deleteSession over the real Session, Agent and Workspace registries', () => {
   it('evicts the live agent, deletes the stored log, and clears the Workspace entries', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-session-delete-')))

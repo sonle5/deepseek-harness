@@ -531,6 +531,22 @@ describe('RowActionToast', () => {
     }
   })
 
+  it.each([
+    ['zh', t, '已删除 1 个会话', '已删除 2 个会话'],
+    ['en', tEn, 'Deleted 1 chat', 'Deleted 2 chats'],
+  ] as const)('reports a permanent delete without an undo action in %s', async (_locale, translate, one, many) => {
+    const { notify } = await toastSurface(undefined, translate)
+    notify({ kind: 'deletedMany', sessionIds: [sid('one')] })
+    const single = screen.getByRole('alert')
+    expect(single.textContent).toContain(one)
+    expect(single.querySelector('button')).toBeNull()
+
+    notify({ kind: 'deletedMany', sessionIds: [sid('one'), sid('two')] })
+    expect(screen.getByRole('alert').textContent).toContain(many)
+    // Nothing to undo: a delete offers no action at all.
+    expect(screen.getByRole('alert').querySelector('button')).toBeNull()
+  })
+
   it('renders nothing without a notice', async () => {
     await toastSurface()
     expect(screen.queryByRole('alert')).toBeNull()
@@ -818,6 +834,26 @@ describe('SessionDeleteConfirmDialog', () => {
     expect(deleteSessions).toHaveBeenCalledWith([sid('one'), sid('two')])
   })
 
+  it('disables both close controls while the delete is in flight and shows its status', async () => {
+    const pending = Promise.withResolvers<undefined>()
+    const deleteSessions = vi.fn(() => pending.promise)
+    const { settleSessionDelete, ask } = deleteDialog(deleteSessions)
+    ask([{ sessionId: sid('one'), displayTitle: 'Old chat', running: false }])
+
+    act(() => { fireEvent.click(screen.getByRole('button', { name: '删除' })) })
+
+    expect(screen.getByRole('button', { name: '取消' }).getAttribute('disabled')).not.toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('正在删除…')
+    // The mask click is the one close path still live; it settles the dialog while the
+    // request finishes, which the owner treats as closed and never reopens.
+    const mask = document.querySelector<HTMLElement>('[aria-hidden="true"][class*="mask"]')!
+    act(() => { fireEvent.click(mask) })
+    expect(settleSessionDelete).toHaveBeenCalled()
+    await act(async () => { pending.resolve(undefined) })
+    // The dialog is gone by the time the request settles.
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('keeps the dialog open with a rejection surfaced, and Cancel settles without deleting', async () => {
     const deleteSessions = vi.fn<SessionDeleteConfirmInjected['deleteSessions']>()
       .mockRejectedValueOnce(new Error('delete exploded'))
@@ -827,6 +863,11 @@ describe('SessionDeleteConfirmDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除' }))
     await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('delete exploded') })
     expect(settleSessionDelete).not.toHaveBeenCalled()
+
+    // A non-Error rejection is reported as text.
+    deleteSessions.mockRejectedValueOnce('plain failure')
+    fireEvent.click(screen.getByRole('button', { name: '删除' }))
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toBe('plain failure') })
 
     deleteSessions.mockResolvedValueOnce(undefined)
     fireEvent.click(screen.getByRole('button', { name: '删除' }))

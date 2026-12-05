@@ -1611,6 +1611,32 @@ describe('archive follow-up lifecycle', () => {
   })
 })
 
+describe('permanent forget of a Session', () => {
+  it('drops the archive and pin entries and every membership, then writes nothing more', async () => {
+    const dir = await makeDir('forget')
+    const result = await harness({ sessions: [header('gone', dir, 100), header('kept', dir, 200)] })
+    const home = result.registry.list()[0]!
+    await home.attachSession(brandString<SessionId>('gone'))
+    await result.registry.pinSession(brandString<SessionId>('gone'))
+    await result.registry.archiveSession(brandString<SessionId>('gone'), { stopActivity: true })
+    result.changes.length = 0
+
+    await result.registry.forgetSession(brandString<SessionId>('gone'))
+
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(result.registry.pinnedSessionIds).toEqual([])
+    expect(home.sessionIds).toEqual(['kept'])
+    const writes = result.changes.length
+    expect(writes).toBeGreaterThan(0)
+    // Nothing left to forget: a repeat resolves without writing.
+    await result.registry.forgetSession(brandString<SessionId>('gone'))
+    expect(result.changes).toHaveLength(writes)
+    // A Session the registry never mentioned is the same no-op.
+    await result.registry.forgetSession(brandString<SessionId>('never-seen'))
+    expect(result.changes).toHaveLength(writes)
+  })
+})
+
 describe('session move between Workspaces', () => {
   it('regroups a session under the target and keeps it there across restart', async () => {
     const from = await makeDir('move-from')

@@ -1634,13 +1634,30 @@ describe('permanent forget of a Session', () => {
     // A Session the registry never mentioned is the same no-op.
     await result.registry.forgetSession(brandString<SessionId>('never-seen'))
     expect(result.changes).toHaveLength(writes)
-    // Pinned with no membership left: dropping the pin alone rewrites the state.
+    // Archived with no membership left: clearing the archive entry alone rewrites the state.
     const alone = brandString<SessionId>('kept')
-    await result.registry.pinSession(alone)
+    await result.registry.archiveSession(alone, { stopActivity: true })
+    // Archive detaches membership through the same operation, so re-attach and detach
+    // while archived to leave the entry with nothing else accounting for it.
+    await home.attachSession(alone)
     await home.detachSession(alone)
     expect(home.sessionIds).toEqual([])
-    const pinnedWrites = result.changes.length
+    expect(result.registry.archivedSessionIds).toContain(alone)
+    const archivedWrites = result.changes.length
     await result.registry.forgetSession(alone)
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(result.changes.length).toBeGreaterThan(archivedWrites)
+    // Pinned with no membership left: clearing the pin alone rewrites the state.
+    const pinnedId = 'second'
+    result.setSessions([header('gone', dir, 100), header('kept', dir, 200), header(pinnedId, dir, 300)])
+    const pinned = brandString<SessionId>(pinnedId)
+    await result.registry.pinSession(pinned)
+    for (const entity of result.registry.list()) {
+      if (entity.sessionIds.includes(pinned)) await entity.detachSession(pinned)
+    }
+    expect(result.registry.pinnedSessionIds).toContain(pinned)
+    const pinnedWrites = result.changes.length
+    await result.registry.forgetSession(pinned)
     expect(result.registry.pinnedSessionIds).toEqual([])
     expect(result.changes.length).toBeGreaterThan(pinnedWrites)
   })

@@ -843,7 +843,7 @@ describe('SessionDeleteConfirmDialog', () => {
     ]) {
       const { settleSessionDelete, ask } = deleteDialog(deleteSessions)
       ask([{ sessionId: sid('one'), displayTitle: 'Old chat', running: false }])
-      act(dismiss)
+      await act(dismiss)
       expect(settleSessionDelete).toHaveBeenCalledOnce()
       cleanup()
     }

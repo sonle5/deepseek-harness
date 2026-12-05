@@ -349,11 +349,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     hooks: { deleteRequest },
     settleSessionDelete: () => { deleteRequest.set(null) },
     deleteSessions: async (sessionIds) => {
-      let failure: Error | undefined
-      for (const sessionId of sessionIds) {
-        const result = await ctx.remote.session.deleteSession({ sessionId })
-        failure ??= result.ok ? undefined : new Error(result.error.message)
-      }
+      const failure = await uiWorkspace.deleteSessions(sessionIds)
       if (failure === undefined) notify({ kind: 'deletedMany', sessionIds: [...sessionIds] })
       else throw failure
     },

@@ -96,6 +96,15 @@ export class SqliteSessionPersistence extends SessionPersistence {
   }
 
   /**
+   * Reclaim artifacts a crash left behind: the legacy JSONL reader's delete
+   * tombstones. Startup runs this once, before any Session is listed.
+   * @returns resolution once leftovers are removed or their failure is reported.
+   */
+  async sweepDeleted(): Promise<void> {
+    await this.jsonl.sweepDeleted()
+  }
+
+  /**
    * Claim the existing artifact lock before a new Session first commits.
    * @param header - pending Session metadata.
    * @returns the held artifact lock.
@@ -247,12 +256,13 @@ export class SqliteSessionPersistence extends SessionPersistence {
   async delete(id: SessionId, options?: SessionPersistenceDeleteOptions): Promise<void> {
     options?.signal?.throwIfAborted()
     await this.start()
-    // With a routing record, the Session was committed here; removing its row
-    // first then its record keeps a crash from leaving a record without a row.
+    // The routing record goes first: a crash then leaves a complete Session
+    // whose legacy reader still shows it, never a record `selected()` cannot
+    // resolve to a row.
     if (await this.selected(id, options?.signal) !== undefined) {
-      await this.sqlite.remove(id, options?.signal)
       await rm(this.markerPath(id), { force: true })
       this.publishedRoutes.delete(id)
+      await this.sqlite.remove(id, options?.signal)
       return
     }
     // Otherwise it is a legacy JSONL Session this provider only reads until an

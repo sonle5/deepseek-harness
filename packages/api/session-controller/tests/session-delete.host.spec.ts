@@ -23,7 +23,6 @@ import ToolRuntime from '@deepseek-ai/dsh-tools'
 import Storage from '@deepseek-ai/dsh-storage'
 import * as StorageDomain from '@deepseek-ai/dsh-storage-domain'
 import * as StorageJson from '@deepseek-ai/dsh-storage-json'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { createSessionTestRemote } from './test-remote.ts'
 
@@ -114,7 +113,6 @@ describe('sessions.deleteSession over the real Session, Agent and Workspace regi
     await ctx.plugin(LlmRuntime)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
-    await ctx.plugin(NativeToolExecutor)
     await ctx.plugin(AgentLoop, { agents: [] })
     // The registry path every consumer uses, so the stored Session exists and owns a write handle.
     await ctx.agents.create({ sessionId: SESSION, meta: { cwd: root } })

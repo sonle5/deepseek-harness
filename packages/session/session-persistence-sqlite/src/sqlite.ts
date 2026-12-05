@@ -1416,13 +1416,13 @@ export class SqliteStore {
   }
 
   /**
-   * Permanently remove one Trace and every row reachable only from it. One
-   * `IMMEDIATE` transaction drops the append-only triggers, deletes the Trace,
-   * its ancestor ranges, its unreferenced frames and segments, and restores the
-   * triggers; the write lock is held throughout, so no other writer appends
-   * into a Segment being removed. A Segment an earlier Trace still shares
-   * through its ancestry stays.
-   * @param id - the Trace to remove.
+   * Permanently remove one Session and every row reachable only from it. One
+   * `IMMEDIATE` transaction drops the append-only guards, deletes the Session
+   * row, then deletes each of its Segments with its events and cold archive
+   * locators once no other Session reaches it, and restores the guards at the
+   * end; the write lock is held throughout, so no writer appends into a Segment
+   * being removed. A prefix an earlier forked Session still shares stays.
+   * @param id - the Session to remove.
    * @param signal - optional cancellation checked before the transaction.
    */
   async remove(id: SessionId, signal?: AbortSignal): Promise<void> {
@@ -1431,36 +1431,41 @@ export class SqliteStore {
     if (!await this.exists()) return
     const db = await this.database()
     this.check(); signal?.throwIfAborted()
-    this.transaction(db, () => {
-      const trace = this.row(db, id)
-      // Another surface already removed this Trace.
-      if (trace === undefined) return
-      const segments = this.statement(db, `SELECT a.ancestor_uuid AS segment_uuid FROM segment_ancestors a
-        WHERE a.segment_uuid = ?`)
-        .all(trace.tail_segment_uuid).map(row => z.object({ segment_uuid: z.string() }).parse(row).segment_uuid)
-      const owned = new Set<string>([trace.tail_segment_uuid, ...segments])
-      // The guards stay dropped until the transaction commits: restoring them
-      // inside it would reject the deletes that follow.
-      db.exec('DROP TRIGGER frames_no_delete; DROP TRIGGER ancestors_no_delete')
-      this.statement(db, 'DELETE FROM traces WHERE trace_uuid = ?').run(id)
-      for (const segment of owned) {
-        const shared = this.statement(db, `SELECT 1 FROM traces WHERE tail_segment_uuid = ?
-          UNION ALL SELECT 1 FROM segment_ancestors WHERE ancestor_uuid = ? OR segment_uuid = ? LIMIT 1`)
-          .get(segment, segment, segment)
-        if (shared !== undefined) continue
-        this.statement(db, 'DELETE FROM frames WHERE segment_uuid = ?').run(segment)
-        this.statement(db, 'DELETE FROM segment_ancestors WHERE segment_uuid = ? OR ancestor_uuid = ?').run(segment, segment)
-        this.statement(db, 'DELETE FROM segments WHERE segment_uuid = ?').run(segment)
+    const segments = this.transaction(db, () => {
+      if (this.row(db, id) === undefined) return undefined
+      const members = z.object({ member_id: z.number().int() }).array()
+        .parse(this.statement(db, 'store/session-segments').all(id)).map(row => row.member_id)
+      // The guards stay dropped until the transaction ends: restoring them
+      // earlier would reject the deletes that follow.
+      db.exec('DROP TRIGGER events_no_delete; DROP TRIGGER paths_no_delete')
+      try {
+        this.statement(db, 'store/delete-session').run(id)
+        const shared = this.statement(db, 'store/segment-shared')
+        const events = this.statement(db, 'store/delete-segment-events')
+        const cold = this.statement(db, 'store/delete-segment-cold')
+        const paths = this.statement(db, 'store/delete-segment-paths')
+        const segment = this.statement(db, 'store/delete-segment')
+        for (const member of members) {
+          if (shared.get(id, member) !== undefined) continue
+          events.run(member)
+          cold.run(member)
+          paths.run(member, member)
+          segment.run(member)
+        }
+      } finally {
+        this.createDeleteGuards(db)
       }
-      this.createDeleteGuards(db)
+      return members
     })
-    // The row-derived chain cache must not outlive the row.
+    // Row-derived caches and opened handles describe rows that are gone.
+    if (segments !== undefined) this.chains.delete(id)
     for (const handle of this.handles) if (handle.id === id) this.handles.delete(handle)
   }
 
+  /** Reinstate the guards an in-transaction delete drops. */
   private createDeleteGuards(db: DatabaseSync): void {
-    db.exec(`CREATE TRIGGER frames_no_delete BEFORE DELETE ON frames BEGIN SELECT RAISE(ABORT, 'frames are append-only'); END;
-      CREATE TRIGGER ancestors_no_delete BEFORE DELETE ON segment_ancestors
+    db.exec(`CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+      CREATE TRIGGER paths_no_delete BEFORE DELETE ON segment_paths
         BEGIN SELECT RAISE(ABORT, 'segment ancestry is immutable'); END;`)
   }
 

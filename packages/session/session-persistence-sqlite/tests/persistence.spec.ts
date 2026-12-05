@@ -82,6 +82,14 @@ describe('SQLite persistence plugin', () => {
   })
 })
 
+/** A closing turn that follows a fork marker, keeping the child log contiguous and valid. */
+function secondTurn(startSeq: number, turn = 2): SessionEvent[] {
+  return [
+    { type: 'turn/start', seq: SessionSeq(startSeq), time: 9, data: { turn } },
+    { type: 'turn/end', seq: SessionSeq(startSeq + 1), time: 10, data: { turn, reason: { kind: 'completed' } } },
+  ]
+}
+
 describe('permanent delete', () => {
   it('removes a fork child without touching the prefix Segment its parent still shares', async () => {
     const fixture = await persistenceFixture()
@@ -113,6 +121,34 @@ describe('permanent delete', () => {
     }
   })
 
+  it('removes the parent Session while the child keeps the prefix it shares', async () => {
+    const fixture = await persistenceFixture()
+    const { persistence } = await fixture.mount('sqlite')
+    const parent = await persistence.create(meta('fork-parent', '/work'))
+    const events = oneTurnLog()
+    await parent.append(events)
+    await parent.close()
+    // A fork stores its own complete copy; the guard is that removing either one leaves the other whole.
+    const cut = events.length
+    const marker: SessionEvent<'session/end-seed'> = { type: 'session/end-seed', seq: SessionSeq(cut), time: 0, data: { inherited: true } }
+    const childEvents = [...events, marker, ...secondTurn(cut + 1)]
+    const child = await persistence.create({ ...meta('fork-child', '/work'), isSeeded: true }, {
+      inheritedEventCount: SessionLogOffset(cut),
+      parentSource: { sessionId: parent.id, endSeq: SessionLogOffset(cut), events: childEvents },
+    })
+    await child.close()
+
+    await persistence.delete(parent.id)
+
+    expect(await persistence.stat(parent.id)).toBeUndefined()
+    const reader = await persistence.open(child.id, 'read')
+    try {
+      expect((await reader.read()).events).toEqual(childEvents)
+    } finally {
+      await reader.close()
+    }
+  })
+
   it('leaves the append-only guards in place after a delete', async () => {
     const fixture = await persistenceFixture()
     const { persistence } = await fixture.mount('sqlite')
@@ -121,11 +157,12 @@ describe('permanent delete', () => {
     await writer.close()
     await persistence.delete(writer.id)
 
+    // The fixture's own store mounts the database under the storage root.
     const db = new DatabaseSync(join(fixture.root, '.segments', 'sessions.sqlite'))
     try {
-      const guards = db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN ('frames_no_delete', 'ancestors_no_delete') ORDER BY name").all()
+      const guards = db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name IN ('events_no_delete', 'paths_no_delete') ORDER BY name").all()
         .map(row => (row as { name: string }).name)
-      expect(guards).toEqual(['ancestors_no_delete', 'frames_no_delete'])
+      expect(guards).toEqual(['events_no_delete', 'paths_no_delete'])
     } finally {
       db.close()
     }

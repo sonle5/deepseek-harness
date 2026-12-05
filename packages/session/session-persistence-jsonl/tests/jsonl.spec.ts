@@ -2,7 +2,7 @@ import { type MessageId, createMessage } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { appendFile, mkdtemp, mkdir, open, rm, readFile, writeFile, readdir, stat, symlink, utimes } from 'node:fs/promises'
+import { appendFile, mkdtemp, mkdir, open, rename, rm, readFile, writeFile, readdir, stat, symlink, utimes } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -389,6 +389,28 @@ describe('permanent delete', () => {
     expect(await readdir(project)).toEqual([])
     expect(await stat(sessionPath).catch(() => undefined)).toBeUndefined()
     await ctx.fiber.dispose()
+  })
+})
+
+describe('permanent-delete tombstones at startup', () => {
+  it('reclaims a tombstone a crash left before the provider serves listings', async () => {
+    const dir = await freshRoot()
+    const m = meta('crashed-delete', '/work')
+    const first = new Context()
+    await first.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
+    await writeLog(first.sessionPersistence, m, oneTurnLog())
+    await first.fiber.dispose()
+    // Simulate the crash: the directory carries only its tombstone name.
+    const project = projectDir(dir, m.cwd)
+    const encoded = encodeSegment(m.id)
+    await rename(join(project, encoded), join(project, `.${encoded}.deleting-0123456789ab`))
+
+    const restarted = new Context()
+    await restarted.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
+
+    expect(await readdir(project)).toEqual([])
+    expect((await restarted.sessionPersistence.list()).map(snapshot => snapshot.header.id)).not.toContain(m.id)
+    await restarted.fiber.dispose()
   })
 })
 

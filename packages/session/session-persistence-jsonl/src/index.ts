@@ -652,21 +652,23 @@ export class JsonlSessionPersistence extends SessionPersistence {
    * @returns whether a directory was removed.
    */
   private async removeDirectory(dir: string, signal?: AbortSignal): Promise<boolean> {
+    // The lease is held through the rename and removal: releasing it first
+    // would let another process open the Session and append into a directory
+    // this call is about to delete.
     const lease = await this.acquireLease(brandString<SessionId>(basename(dir)), undefined, dir)
-    let tombstone: string
+    let tombstone: string | undefined
     try {
       signal?.throwIfAborted()
       tombstone = join(dirname(dir), `.${basename(dir)}.deleting-${randomBytes(6).toString('hex')}`)
+      try {
+        await rename(dir, tombstone)
+      } catch (error: unknown) {
+        // A vanished directory means another surface already removed the Session.
+        if (isENOENT(error)) return false
+        throw error
+      }
     } finally {
-      // The lock is a file inside the directory; its descriptor outlives the rename.
       await lease.release()
-    }
-    try {
-      await rename(dir, tombstone)
-    } catch (error: unknown) {
-      // A vanished directory means another surface already removed the Session.
-      if (isENOENT(error)) return false
-      throw error
     }
     await rm(tombstone, { recursive: true, force: true })
     return true
@@ -674,20 +676,8 @@ export class JsonlSessionPersistence extends SessionPersistence {
 
   /** Remove tombstones a crash left behind; startup calls this before listings. */
   async sweepDeleted(): Promise<void> {
-    for (const project of await this.listProjectDirs()) {
-      let names: string[]
-      try {
-        names = await readdir(project)
-      } catch (error: unknown) {
-        if (isENOENT(error)) continue
-        throw error
-      }
-      for (const name of names) {
-        if (TOMBSTONE_PATTERN.test(name)) await rm(join(project, name), { recursive: true, force: true })
-      }
-    }
+    await sweepDeletedTombstones(this.root)
   }
-
   /**
    * List every stored session visible to this process: materialized artifacts
    * plus this process's created-but-unmaterialized sessions.
@@ -2020,6 +2010,30 @@ export const Config: z<Config> = z.object({
  * @param config - the storage root, physical encoding, and listing concurrency.
  * @returns resolves when the service is ready.
  */
+/**
+ * Remove every delete tombstone under one JSONL root. A crash between a
+ * delete's rename and removal leaves these; startup reclaims them before any
+ * listing serves Sessions.
+ * @param root - the backend's session root directory.
+ * @returns resolution once every tombstone is removed.
+ */
+async function sweepDeletedTombstones(root: string): Promise<void> {
+  let projects: Dirent[]
+  try {
+    projects = await readdir(root, { withFileTypes: true })
+  } catch (error: unknown) {
+    if (isENOENT(error)) return
+    throw error
+  }
+  for (const project of projects) {
+    if (!project.isDirectory()) continue
+    const dir = join(root, project.name)
+    for (const name of await readdir(dir)) {
+      if (TOMBSTONE_PATTERN.test(name)) await rm(join(dir, name), { recursive: true, force: true })
+    }
+  }
+}
+
 export async function apply(ctx: Context, config: Config): Promise<void> {
   let service!: Fiber
   // Keep this generator synchronous so thenable disposers are registered as functions, not awaited.
@@ -2035,4 +2049,11 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield service.dispose
   }, 'session-persistence-jsonl resources')
   await service.await()
+  // A crash between a delete's rename and removal leaves a tombstone whose
+  // bytes are reclaimed here, before any Session is listed.
+  try {
+    await sweepDeletedTombstones(resolve(config.root))
+  } catch (error: unknown) {
+    ctx.logger.warn(`session-persistence-jsonl: leftover delete tombstones were not removed: ${String(error)}`)
+  }
 }

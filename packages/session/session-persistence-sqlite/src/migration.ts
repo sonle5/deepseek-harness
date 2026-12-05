@@ -8,7 +8,7 @@ import type { SessionAccess, SessionHandle, SessionPersistenceOpenOptions } from
 import type { SqliteStore } from './sqlite.ts'
 
 /** Historical reads, plus removal of a legacy Session this provider never imported. */
-export type JsonlBackend = Pick<JsonlSessionPersistence, 'stat' | 'hasStoredJsonl' | 'prepare' | 'list' | 'deleteJsonl'>
+export type JsonlBackend = Pick<JsonlSessionPersistence, 'stat' | 'hasStoredJsonl' | 'prepare' | 'list' | 'deleteJsonl' | 'sweepDeleted'>
 
 /** Owns pending legacy opens until import, ownership handoff, and cleanup finish. */
 export class LegacySessionMigration {

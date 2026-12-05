@@ -640,6 +640,16 @@ archiveSession(sessionId: SessionId, options: ArchiveSessionOptions = {}): Promi
 unarchiveSession(sessionId: SessionId): Promise<void>
 
 /**
+ * Forget a Session permanently removed from storage: drop it from the archive
+ * and pin sets and from every Workspace that accounts it. Unlike unarchive,
+ * nothing is kept for restoration, so its positions are discarded. A Session
+ * the registry does not mention resolves without writing.
+ * @param sessionId - The removed Session.
+ * @returns resolution after durability.
+ */
+forgetSession(sessionId: SessionId): Promise<void>
+
+/**
  * Pin one session durably, prepending it to the registry-global pin set.
  * The session must exist (live or in session persistence) and must not be
  * archived. An already pinned id resolves without writing or reordering.

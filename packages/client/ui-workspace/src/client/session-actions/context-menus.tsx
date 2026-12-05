@@ -128,8 +128,8 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
       run: () => { (restoring ? actions.unarchiveSession : actions.archiveSession)(target.sessionId) },
     }]
   }, [actions.sessionSelection])
-  // Delete sits after Archive, in the row menu and the Archived-only menu
-  // alike, and covers the same selection Archive does.
+  // Delete follows Archive in the footer band of the row menu and the
+  // Archived-only menu alike, and covers the same selection Archive does.
   register('delete', 700, ['session/deleteSession'], (target) => {
     if (!allowed(target, 'session/deleteSession')) return []
     const n = selectionTargets(
@@ -138,7 +138,7 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     return [{
       id: 'delete',
       label: n > 1 ? t('menu.deleteSelected', { n }) : t('menu.deleteSession'),
-      icon: { key: 'workspace.delete' }, separatorBefore: true,
+      icon: { key: 'workspace.delete' }, separatorBefore: true, afterContent: true,
       run: () => { actions.requestSessionDelete(target.sessionId) },
     }]
   }, [actions.sessionSelection])

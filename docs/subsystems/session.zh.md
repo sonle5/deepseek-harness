@@ -1019,6 +1019,13 @@ workspaceDesktop(): { name: string; available: boolean; fileManager: 'finder' | 
 @Remote('setDirectory') setDirectory(request: SessionSetDirectoryRequest): Promise<SessionSetDirectoryValue>
 
 /**
+ * Permanently delete one Session and everything stored for it.
+ * @param request - Session identity to delete.
+ * @returns the deleted Session id.
+ */
+@Remote('deleteSession') deleteSession(request: SessionDeleteRequest): Promise<SessionDeleteValue>
+
+/**
  * Fork one cold-readable exact event prefix into a new Session. An omitted
  * boundary selects the latest completed-turn prefix; an open cut receives
  * synthetic fork closers.
@@ -1351,6 +1358,27 @@ A Session became visible or its Agent was created or disposed. Consumers upsert 
  */
 'api-session/added'(summary: SessionSummary): void
 ```
+
+Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
+
+<a id="api-sessiondeleted--emit"></a>
+
+#### `api-session/deleted` — emit
+
+A Session was permanently deleted, so every surface drops its row. Distinct from `api-session/removed`, which also reports a Session that merely left the live registry and is still stored.
+
+```ts cordis-catalog
+/**
+ * A Session was permanently deleted, so every surface drops its row. Distinct
+ * from `api-session/removed`, which also reports a Session that merely left
+ * the live registry and is still stored.
+ * @mode emit
+ * @param sessionId - deleted Session identity.
+ */
+'api-session/deleted'(sessionId: SessionId): void
+```
+
+Types: [SessionId](core.zh.md)
 
 Source: [`packages/api/session-controller/src/types.ts`](../../packages/api/session-controller/src/types.ts)
 

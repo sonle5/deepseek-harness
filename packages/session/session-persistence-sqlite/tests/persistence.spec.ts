@@ -223,7 +223,7 @@ describe('permanent delete', () => {
     await expect(store.remove(writer.id)).resolves.toBeUndefined()
   })
 
-  it('reports a Session whose record survives a row removed by another writer', async () => {
+  it('removes a Session whose record survives a row removed by another writer', async () => {
     const fixture = await persistenceFixture()
     const { persistence } = await fixture.mount('sqlite')
     const writer = await persistence.create(meta('record-survives', '/work'))

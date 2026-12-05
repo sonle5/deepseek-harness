@@ -6,14 +6,14 @@
   en: 5a99861537ef4a93
   zh: c5e5db0b2004c7e4
 /agent-note-permanent-thread-delete-across-both-session-persistence-backends/problem:
-  en: 070d0c5e3f245510
-  zh: 6730af9086ba9d32
+  en: 146c5854426ccfc2
+  zh: cffd90e3caa669aa
 /agent-note-permanent-thread-delete-across-both-session-persistence-backends/decision:
   en: e17d7668ff679f8d
   zh: 5d23feb071ebcf1c
 /agent-note-permanent-thread-delete-across-both-session-persistence-backends/decision/storage-both-backends:
-  en: 2d75eab986e41184
-  zh: 6c8f9c1dd9166600
+  en: 12393a32536d771a
+  zh: 83b01e8b399f1490
 /agent-note-permanent-thread-delete-across-both-session-persistence-backends/decision/api-session-controller:
   en: e3850fa4dcf1aea3
   zh: 376b36fcef2a2bde

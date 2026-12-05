@@ -261,6 +261,9 @@ export class SqliteSessionPersistence extends SessionPersistence {
     // resolve to a row.
     if (await this.selected(id, options?.signal) !== undefined) {
       await rm(this.markerPath(id), { force: true })
+      // The removal must be durable before the rows go: a lost `rm` would
+      // leave a record the next run cannot resolve to a Session.
+      await this.syncDirectory()
       this.publishedRoutes.delete(id)
       await this.sqlite.remove(id, options?.signal)
       return

@@ -6,7 +6,7 @@ English | [中文](2026-12-03-permanent-thread-delete.zh.md)
 
 ## Problem
 
-Archive is the only way to retire a thread. The archive set is a durable registry record, and the Session log stays on disk untouched, so an archived thread is always recoverable and still occupies storage. Users have no way to remove a thread for good, and the sidebar menu, the Archived-only menu and the multi-selection from [#160](https://github.com/sonle5/deployments/deepseek-harness/issues/160) offer no such action.
+Archive is the only way to retire a thread. The archive set is a durable registry record, and the Session log stays on disk untouched, so an archived thread is always recoverable and still occupies storage. Users have no way to remove a thread for good, and the sidebar menu, the Archived-only menu and the multi-selection from [#160](https://github.com/sonle5/deepseek-harness/issues/160) offer no such action.
 
 Deleting is not a client-only change. A thread's durable state lives in more than one place: the Session log written by `SessionPersistence`, the archive and pin sets in the workspace registry, the SQLite provider's routing records, and derived read models such as the search index. A delete that misses one of them reappears after a relaunch, or leaves a row that opens into a missing log.
 
@@ -18,7 +18,7 @@ One destructive operation at the Session capability seam, plus one orchestration
 
 `SessionPersistence.delete(id)` is abstract, so every backend states the same preconditions and postconditions: a session is gone from `stat`, `list` and `open` afterwards, and an unknown id resolves without an error, which makes a repeated request from a second surface a no-op.
 
-- **JSONL** refuses while a write handle owns the id (`SessionAlreadyOwnedError`). Otherwise the whole Session directory — every generation and the write lease — is renamed to a `.deleting-<hex>` tombstone beside it and removed. The lease is held across the rename and removal, so no other process can open the Session in that window. Listing skips tombstones, and the provider sweeps them on startup, so a crash between the rename and the removal reclaims the bytes on the next run.
+- **JSONL** refuses while a write handle owns the id (`SessionAlreadyOwnedError`). Otherwise the whole Session directory — every generation and the write lease — is renamed to a `.deleting-<hex>` tombstone beside it and removed. The lease is held across the rename, so no other process can open the Session in that window. Listing skips tombstones, and the provider sweeps them on startup, so a crash between the rename and the removal reclaims the bytes on the next run.
 - **SQLite** refuses while a write handle owns the id. With a routing record present, the provider removes the record first and then the rows, so a crash leaves a complete Session its legacy reader still shows rather than a record without a row. The row deletion is one `IMMEDIATE` transaction: the append-only guards are dropped, the Session row goes, then each Segment of its history — with its events, cold archive locator and path rows — goes once no other Session reaches it, and the guards are restored at the end. A prefix an earlier fork still shares stays. The schema version is unchanged. A Session that exists only as a legacy JSONL artifact is removed through the JSONL backend's `deleteJsonl`.
 
 ### API: Session controller

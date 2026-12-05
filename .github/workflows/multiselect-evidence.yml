@@ -1,4 +1,4 @@
-name: Thread delete evidence (Issue 160 PR 2, temporary)
+name: Multi-select archive evidence (Issue 160, temporary)
 
 on:
   pull_request:
@@ -47,7 +47,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.1
         if: always()
         with:
-          name: thread-delete-evidence-${{ matrix.label }}
+          name: multiselect-evidence-${{ matrix.label }}
           path: ${{ runner.temp }}/evidence
           if-no-files-found: warn
           retention-days: 7

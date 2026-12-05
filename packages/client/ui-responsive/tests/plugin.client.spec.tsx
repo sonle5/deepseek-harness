@@ -155,6 +155,20 @@ describe('useMediaQuery', () => {
       await runtime.dispose()
     }
   })
+  it('reports no match instead of throwing where matchMedia is absent', async () => {
+    // jsdom has no `matchMedia`, and the assembled bundle evaluates client code there; a structural hook read while
+    // booting must render its fallback rather than take the slot's subtree down through the error boundary.
+    vi.stubGlobal('matchMedia', undefined)
+    const runtime = await bench()
+    try {
+      await runtime.mount(UiResponsiveService)
+      runtime.slots.register({ name: SLOT, id: 'probe' }, MediaProbe)
+      const view = runtime.renderSlot(SLOT, { query: '(max-width: 640px)' })
+      expect(view.container.textContent).toBe('miss')
+    } finally {
+      await runtime.dispose()
+    }
+  })
 })
 
 describe('useMobile', () => {

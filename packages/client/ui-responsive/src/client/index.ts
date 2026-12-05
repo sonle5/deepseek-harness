@@ -52,7 +52,11 @@ export default class UiResponsiveService extends Service {
     const mediaQuery = (query: string): HostObservable<boolean> => {
       let source = sources.get(query)
       if (source === undefined) {
-        const list = window.matchMedia(query)
+        // Environments without `matchMedia` (jsdom, some embedded WebViews) report no match instead of throwing: a
+        // structural hook read while the bundle boots must not take its slot's subtree down.
+        const list = typeof window.matchMedia === 'function'
+          ? window.matchMedia(query)
+          : { matches: false, addEventListener: () => {}, removeEventListener: () => {} }
         source = {
           getSnapshot: () => list.matches,
           subscribe: (listener) => {

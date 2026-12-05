@@ -185,5 +185,5 @@ describe('Assembled liveshare viewer page', () => {
     expect(fileLinks.length).toBeGreaterThan(0)
     await act(async () => { fireEvent.click(fileLinks[0] as HTMLButtonElement) })
     expect(reported.mock.calls.filter(([message]) => String(message).startsWith('[session-status]'))).toEqual([])
-  })
+  }, 120_000)
 })

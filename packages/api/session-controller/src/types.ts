@@ -211,6 +211,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
      * directory (`missing-directory`). Nothing was written.
      */
     'session/directory-unavailable': { readonly sessionId: SessionId; readonly reason: 'running' | 'missing-directory' }
+    /**
+     * The Session cannot be permanently deleted: it is still live (`running`),
+     * or its stored log could not be removed (`storage`).
+     */
+    'session/delete-unavailable': { readonly sessionId: SessionId; readonly reason: 'running' | 'storage' }
     'agent-preset/conflict': {
       readonly sessionId: SessionId
       readonly requestedPreset: string
@@ -758,6 +763,14 @@ declare module '@deepseek-ai/cordis' {
      * @param sessionId - removed Session identity.
      */
     'api-session/removed'(sessionId: SessionId): void
+    /**
+     * A Session was permanently deleted, so every surface drops its row. Distinct
+     * from `api-session/removed`, which also reports a Session that merely left
+     * the live registry and is still stored.
+     * @mode emit
+     * @param sessionId - deleted Session identity.
+     */
+    'api-session/deleted'(sessionId: SessionId): void
     /**
      * One Agent changed running state.
      * @mode emit

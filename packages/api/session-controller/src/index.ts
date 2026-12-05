@@ -204,6 +204,9 @@ export class SessionController extends TypertRemoteService {
     ctx.on('session/created', (session) => {
       ctx.emit('api-session/added', this.listState.summaryFor(session))
     })
+    ctx.on('api-session/deleted', (sessionId) => {
+      ctx.emit('api-session/removed', sessionId)
+    })
     ctx.on('session/disposed', (session) => {
       ctx.emit('api-session/removed', session.id)
     })

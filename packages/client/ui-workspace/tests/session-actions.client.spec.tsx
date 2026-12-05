@@ -834,6 +834,21 @@ describe('SessionDeleteConfirmDialog', () => {
     expect(deleteSessions).toHaveBeenCalledWith([sid('one'), sid('two')])
   })
 
+  it('closes an idle dialog through Escape, the close button, and the mask', async () => {
+    const deleteSessions = vi.fn(async () => {})
+    for (const dismiss of [
+      () => fireEvent.keyDown(document, { key: 'Escape' }),
+      () => fireEvent.click(screen.getByRole('button', { name: '关闭' })),
+      () => fireEvent.click(document.querySelector<HTMLElement>('[aria-hidden="true"][class*="mask"]')!),
+    ]) {
+      const { settleSessionDelete, ask } = deleteDialog(deleteSessions)
+      ask([{ sessionId: sid('one'), displayTitle: 'Old chat', running: false }])
+      act(dismiss)
+      expect(settleSessionDelete).toHaveBeenCalledOnce()
+      cleanup()
+    }
+  })
+
   it('disables both close controls while the delete is in flight and shows its status', async () => {
     const pending = Promise.withResolvers<undefined>()
     const deleteSessions = vi.fn(() => pending.promise)
@@ -844,13 +859,18 @@ describe('SessionDeleteConfirmDialog', () => {
 
     expect(screen.getByRole('button', { name: '取消' }).getAttribute('disabled')).not.toBeNull()
     expect(screen.getByRole('status').textContent).toBe('正在删除…')
-    // The mask click is the one close path still live; it settles the dialog while the
-    // request finishes, which the owner treats as closed and never reopens.
+    // Escape, the header close button, and a mask click all reach the guard, which
+    // keeps the dialog (and its outcome) on screen until the request settles.
+    act(() => { fireEvent.keyDown(document, { key: 'Escape' }) })
+    act(() => { fireEvent.click(screen.getByRole('button', { name: '关闭' })) })
     const mask = document.querySelector<HTMLElement>('[aria-hidden="true"][class*="mask"]')!
     act(() => { fireEvent.click(mask) })
-    expect(settleSessionDelete).toHaveBeenCalled()
+    expect(settleSessionDelete).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
     await act(async () => { pending.resolve(undefined) })
-    // The dialog is gone by the time the request settles.
+    // Settled: the dialog closes itself.
+    expect(settleSessionDelete).toHaveBeenCalledOnce()
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 

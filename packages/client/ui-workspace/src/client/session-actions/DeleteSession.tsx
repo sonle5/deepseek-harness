@@ -39,8 +39,12 @@ function DeleteConfirmForm({ request, deleteSessions, onSettle, t }: {
   const [error, setError] = useState<string | null>(null)
   const only = request.sessions.length === 1 ? request.sessions[0] : undefined
   const stopsRunning = request.sessions.some(session => session.running)
-  // Both close controls are disabled while the request runs, so closing settles only a finished dialog.
-  const close = (): void => { onSettle() }
+  // Escape, the mask, and the header close button all reach this guard, so a
+  // dismissal request cannot drop a request whose outcome is still unknown.
+  const close = (): void => {
+    if (deleting) return
+    onSettle()
+  }
   const confirm = () => {
     setDeleting(true)
     setError(null)

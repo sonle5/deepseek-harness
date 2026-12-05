@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DatabaseSync } from 'node:sqlite'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
-import { readdir } from 'node:fs/promises'
+import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { meta, oneTurnLog, runPersistenceContract } from '../../session-persistence/tests/contract.ts'
 import { persistenceFixture } from './fixtures/persistence.ts'
@@ -147,6 +147,37 @@ describe('permanent delete', () => {
     } finally {
       await reader.close()
     }
+  })
+
+  it('reclaims legacy JSONL tombstones at startup through its legacy reader', async () => {
+    const fixture = await persistenceFixture()
+    const { persistence } = await fixture.mount('sqlite')
+    // A tombstone beside a real project directory is what a crashed JSONL delete leaves.
+    const project = join(fixture.root, '--work--')
+    await mkdir(project, { recursive: true })
+    const tombstone = join(project, '.gone.deleting-0123456789ab')
+    await mkdir(tombstone)
+
+    await (persistence as unknown as { sweepDeleted(): Promise<void> }).sweepDeleted()
+
+    expect(await readdir(project)).toEqual([])
+  })
+
+  it('deletes a Session that exists only as a legacy JSONL artifact, and ignores an unknown id', async () => {
+    const fixture = await persistenceFixture()
+    const legacy = await fixture.mount('jsonl')
+    const m = meta('legacy-only', '/work')
+    const writer = await legacy.persistence.create(m)
+    await writer.append(oneTurnLog())
+    await writer.close()
+    await legacy.context.fiber.dispose()
+    const { persistence } = await fixture.mount('sqlite')
+
+    await persistence.delete(m.id)
+
+    expect(await persistence.stat(m.id)).toBeUndefined()
+    // An unknown id stays a no-op later in the same run.
+    await expect(persistence.delete(m.id)).resolves.toBeUndefined()
   })
 
   it('leaves the append-only guards in place after a delete', async () => {

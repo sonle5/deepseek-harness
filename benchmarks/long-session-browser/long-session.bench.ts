@@ -13,7 +13,7 @@ import { HISTORY_TURNS, SESSION_ID, FIRST, DONE, DELTAS, PACE_MS, syntheticHisto
 
 const SAMPLES = 3
 const TAIL = '[data-chat-flow-key^="9:turn-tail"]'
-const REFERENCE = { open: 200, page: 260, trajectory: 160, first: 1100, streamTask: 1800, input: 500, streamWall: 1000 }
+const REFERENCE = { open: 200, page: 260, trajectory: 160, first: 1100, streamTask: 2350, input: 500, streamWall: 1000 }
 const EXPECTED_OPEN_CI_MS = 900
 const EXPECTED_PAGE_CI_MS = 700
 const EXPECTED_TRAJECTORY_CI_MS = 520
@@ -147,6 +147,20 @@ it('accepts recorded hosted paging and Trajectory medians and rejects slower end
     expect(budget).toBe(expectedBudget)
     expect(() => expectEndpointWithinBudget(budget + 1, budget)).toThrow()
   }
+})
+
+it('leaves complete wall time and main-thread task time the same 25% margin', () => {
+  // Recorded medians from standard-hosted run 47471277357, both shards green.
+  const recorded = { streamTask: 4388.622, streamWall: 4842.472921 }
+  const task = ciTimeBudget(REFERENCE.streamTask)
+  const wall = ciTimeBudget(REFERENCE.streamWall) + REPLAY_DURATION_MS
+  expect(task - recorded.streamTask).toBeGreaterThanOrEqual(1300)
+  expect(wall - recorded.streamWall).toBeGreaterThanOrEqual(1500)
+  expectEndpointWithinBudget(recorded.streamTask, task)
+  expectEndpointWithinBudget(recorded.streamWall, wall)
+  // The former 1800 ms allowance left the task median 111 ms under its gate.
+  expect(ciTimeBudget(1800) - recorded.streamTask).toBeLessThan(150)
+  expect(() => expectEndpointWithinBudget(task + 1, task)).toThrow()
 })
 
 it('waits for visible marker text in the latest Assistant step', async () => {

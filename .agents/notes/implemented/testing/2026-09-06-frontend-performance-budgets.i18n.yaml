@@ -9,17 +9,17 @@
   en: 9bf1200b5f980008
   zh: d2dc07922817c581
 /agent-note-frontend-large-session-performance-budgets/decision:
-  en: 5d377756cc0a3104
-  zh: d6def2a657e05558
+  en: a6b22f1211f0fe80
+  zh: bfd0d0e5a4f2ad14
 /agent-note-frontend-large-session-performance-budgets/calibration:
-  en: 2bbee3ec0bc9e618
-  zh: b4f937d7f4f09ae5
+  en: 106aee813f4458c9
+  zh: a9d220509f5c4879
 /agent-note-frontend-large-session-performance-budgets/calibration/actual-ci-runs:
   en: d4d6aebafcdb8c12
   zh: 112d3ca1a4ea8ae1
 /agent-note-frontend-large-session-performance-budgets/calibration/standard-hosted-expectations-and-input-scheduling:
-  en: 346cd1b3d5acf0ea
-  zh: 42e08cd387f982c8
+  en: 9ae610bdaa5eee9d
+  zh: b191a6153e10b7d6
 /agent-note-frontend-large-session-performance-budgets/calibration/older-page-control-preparation:
   en: de392f6c19df72ee
   zh: 32cbabf9ebcacbcc
@@ -32,6 +32,9 @@
 /agent-note-frontend-large-session-performance-budgets/calibration/streaming-assistant-visibility:
   en: cddc82fc1b19f8b4
   zh: b4c299e8ba222e13
+/agent-note-frontend-large-session-performance-budgets/calibration/main-thread-task-margin:
+  en: 35ec6073e550c383
+  zh: c640be5142af0433
 /agent-note-frontend-large-session-performance-budgets/alternatives-considered:
   en: 4d2a4a64ccd14507
   zh: 8a4aaf4d4abea13d

@@ -429,7 +429,7 @@ describe('tombstone sweep edge paths', () => {
     try {
       await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
       // A startup sweep that cannot read the root warns and leaves the provider serving.
-      readdirFailure.mockImplementation(() => Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' })) as never)
+      readdirFailure.mockImplementation(() => Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' })))
       await expect(sweepStartupTombstones(ctx, dir)).resolves.toBeUndefined()
       expect(logged.some(line => /leftover delete tombstones were not removed/.test(line))).toBe(true)
     } finally {

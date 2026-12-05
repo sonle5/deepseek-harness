@@ -139,7 +139,7 @@ it('keeps ordered legacy Session menu rows before Archive and removes them with 
     await observe('menu-open', false, true)
     const menu = page.getByRole('menu')
     await menu.waitFor()
-    expect(await menu.getByRole('separator').count()).toBe(3)
+    expect(await menu.getByRole('separator').count()).toBe(4)
     const exportRow = menu.getByRole('menuitem', { name: 'Export session', exact: true })
     expect(await exportRow.locator('..').getByRole('separator').isVisible()).toBe(true)
     await compareOrRefreshGolden(

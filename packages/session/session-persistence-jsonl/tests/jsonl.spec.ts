@@ -11,6 +11,8 @@ import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq, type SessionId } 
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
+import type { JsonlSessionPersistence as JsonlBackendClass } from '../src/index.ts'
+import { sweepDeletedTombstones, sweepStartupTombstones } from '../src/index.ts'
 import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath,
   logPath, parseGenerationLogFilename, projectDir, projectKey, scanLog, sessionDir, SessionLogScanner,
@@ -385,7 +387,71 @@ describe('permanent delete', () => {
     // Listing skips the tombstone; the startup sweep that reclaims it is covered below.
     expect((await ctx.sessionPersistence.list()).map(snapshot => snapshot.header.id)).not.toContain(m.id)
     expect(await stat(sessionPath).catch(() => undefined)).toBeUndefined()
+    // A live provider sweeps its own root on demand, through the typed class.
+    const service = ctx.get('sessionPersistence') as JsonlBackendClass
+    await expect(service.sweepDeleted()).resolves.toBeUndefined()
+    expect(await readdir(project)).toEqual([])
+    // A directory that vanishes between lookup and rename is another surface's delete:
+    // recreate it as a real Session, then remove it underneath the rename.
+    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
+    const vanish = vi.spyOn(fsPromises, 'rename').mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'ENOENT' }))
+    await expect(ctx.sessionPersistence.delete(m.id)).resolves.toBeUndefined()
+    expect(vanish).toHaveBeenCalled()
+    // Any other rename failure is reported, and the Session stays whole.
+    vanish.mockRestore()
+    const denied = vi.spyOn(fsPromises, 'rename').mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
+    await expect(ctx.sessionPersistence.delete(m.id)).rejects.toThrow(/denied/)
+    expect(denied).toHaveBeenCalled()
+    denied.mockRestore()
+    expect((await ctx.sessionPersistence.list()).map(snapshot => snapshot.header.id)).toContain(m.id)
     await ctx.fiber.dispose()
+  })
+})
+
+describe('tombstone sweep edge paths', () => {
+  it('treats an absent root as nothing to sweep', async () => {
+    const dir = await freshRoot()
+    const ctx = new Context()
+    await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
+    await rm(dir, { recursive: true })
+    const service = ctx.get('sessionPersistence') as JsonlBackendClass
+    await expect(service.sweepDeleted()).resolves.toBeUndefined()
+    await ctx.fiber.dispose()
+  })
+
+  it('a sweep that cannot read the root reports the failure to its caller', async () => {
+    const dir = await freshRoot()
+    const ctx = new Context()
+    const logged: string[] = []
+    ctx.logger.warn = ((message: unknown) => { logged.push(String(message)) }) as typeof ctx.logger.warn
+    const fsPromises = await import('node:fs/promises')
+    const readdirFailure = vi.spyOn(fsPromises, 'readdir')
+    try {
+      await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
+      // A startup sweep that cannot read the root warns and leaves the provider serving.
+      readdirFailure.mockImplementation(() => Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' })) as never)
+      await expect(sweepStartupTombstones(ctx, dir)).resolves.toBeUndefined()
+      expect(logged.some(line => /leftover delete tombstones were not removed/.test(line))).toBe(true)
+    } finally {
+      readdirFailure.mockRestore()
+      await ctx.fiber.dispose()
+    }
+  })
+
+  it('skips non-directories at the root and reclaims tombstones beside real projects', async () => {
+    const dir = await freshRoot()
+    // A loose file at the root is not a project and is left alone.
+    await writeFile(join(dir, 'notes.txt'), 'x')
+    const project = join(dir, '--work--')
+    await mkdir(project, { recursive: true })
+    const tombstone = join(project, '.gone.deleting-0123456789ab')
+    await mkdir(tombstone)
+    await writeFile(join(dir, 'kept.txt'), 'y')
+
+    await sweepDeletedTombstones(dir)
+
+    expect(await readdir(project)).toEqual([])
+    expect(await readdir(dir)).toEqual(expect.arrayContaining(['--work--', 'kept.txt']))
   })
 })
 

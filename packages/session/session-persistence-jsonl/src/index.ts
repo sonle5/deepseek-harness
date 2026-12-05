@@ -2017,7 +2017,7 @@ export const Config: z<Config> = z.object({
  * @param root - the backend's session root directory.
  * @returns resolution once every tombstone is removed.
  */
-async function sweepDeletedTombstones(root: string): Promise<void> {
+export async function sweepDeletedTombstones(root: string): Promise<void> {
   let projects: Dirent[]
   try {
     projects = await readdir(root, { withFileTypes: true })
@@ -2031,6 +2031,21 @@ async function sweepDeletedTombstones(root: string): Promise<void> {
     for (const name of await readdir(dir)) {
       if (TOMBSTONE_PATTERN.test(name)) await rm(join(dir, name), { recursive: true, force: true })
     }
+  }
+}
+
+/**
+ * Reclaim delete tombstones at startup, reporting rather than failing the
+ * provider: an unreadable root must not stop the app from serving listings.
+ * @param ctx - plugin context used for the warning.
+ * @param root - the backend's session root directory.
+ * @returns resolution once the sweep settles.
+ */
+export async function sweepStartupTombstones(ctx: Context, root: string): Promise<void> {
+  try {
+    await sweepDeletedTombstones(root)
+  } catch (error: unknown) {
+    ctx.logger.warn(`session-persistence-jsonl: leftover delete tombstones were not removed: ${String(error)}`)
   }
 }
 
@@ -2051,9 +2066,5 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   await service.await()
   // A crash between a delete's rename and removal leaves a tombstone whose
   // bytes are reclaimed here, before any Session is listed.
-  try {
-    await sweepDeletedTombstones(resolve(config.root))
-  } catch (error: unknown) {
-    ctx.logger.warn(`session-persistence-jsonl: leftover delete tombstones were not removed: ${String(error)}`)
-  }
+  await sweepStartupTombstones(ctx, resolve(config.root))
 }

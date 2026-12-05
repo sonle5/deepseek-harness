@@ -43,6 +43,8 @@ import type {
   SessionCancelRequest,
   SessionCancelValue,
   SessionCreateRequest,
+  SessionDeleteRequest,
+  SessionDeleteValue,
   SessionCreateValue,
   SessionForkRequest,
   SessionForkValue,
@@ -323,6 +325,36 @@ export class SessionCommandController {
         { cause: error },
       )
     }
+  }
+
+  /**
+   * Permanently remove one Session: evict a live Agent and its Session, drop
+   * the Workspace entries, remove the stored log, and announce the removal so
+   * derived read models and clients drop the row. The stored log goes last, so
+   * no live loop is ever left writing into removed storage.
+   * @param request - Session identity to remove.
+   * @returns the removed Session id.
+   */
+  async deleteSession(request: SessionDeleteRequest): Promise<SessionDeleteValue> {
+    const { sessionId } = request
+    const persisted = this.ctx.get('sessionPersistence')
+    if (persisted === undefined) throw new RemoteError('gateway/internal', 'deleting a session requires Session persistence', {})
+    try {
+      // Eviction stops the loop and releases the Session's write ownership.
+      await this.ctx.agents.evict(sessionId)
+      // A startup-owned Agent keeps its own teardown; delete refuses rather than
+      // removing a log underneath a live writer.
+      if (this.ctx.agents.get(sessionId) !== undefined) {
+        throw new RemoteError('session/delete-unavailable', `session "${sessionId}" is still live`, { sessionId, reason: 'running' })
+      }
+      await this.ctx.workspaceRegistry.forgetSession(sessionId)
+      await persisted.delete(sessionId)
+    } catch (error: unknown) {
+      if (error instanceof RemoteError) throw error
+      throw new RemoteError('session/delete-unavailable', `session "${sessionId}" could not be deleted`, { sessionId, reason: 'storage' }, { cause: error })
+    }
+    this.ctx.emit('api-session/deleted', sessionId)
+    return { sessionId }
   }
 
   /**

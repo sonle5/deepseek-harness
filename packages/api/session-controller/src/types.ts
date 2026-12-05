@@ -345,6 +345,17 @@ export interface SessionSetDirectoryValue {
   readonly cwd: string
 }
 
+/** Permanent Session delete request. */
+export interface SessionDeleteRequest {
+  readonly sessionId: SessionId
+}
+
+/** Acknowledgement of one permanent delete. */
+export interface SessionDeleteValue {
+  /** The Session that is no longer stored; both surfaces drop the row at this commit point. */
+  readonly sessionId: SessionId
+}
+
 /** Session fork request. */
 export interface SessionForkRequest {
   readonly sessionId: SessionId

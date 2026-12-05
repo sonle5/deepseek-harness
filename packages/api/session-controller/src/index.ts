@@ -56,6 +56,8 @@ import type {
   SessionPromptRequest,
   SessionReplaceTurnRequest,
   SessionPromptValue,
+  SessionDeleteRequest,
+  SessionDeleteValue,
   SessionMoveToWorkspaceRequest,
   SessionMoveToWorkspaceValue,
   SessionSetDirectoryRequest,
@@ -439,6 +441,16 @@ export class SessionController extends TypertRemoteService {
   @Remote('setDirectory')
   setDirectory(request: SessionSetDirectoryRequest): Promise<SessionSetDirectoryValue> {
     return this.commands.setDirectory(request)
+  }
+
+  /**
+   * Permanently delete one Session and everything stored for it.
+   * @param request - Session identity to delete.
+   * @returns the deleted Session id.
+   */
+  @Remote('deleteSession')
+  deleteSession(request: SessionDeleteRequest): Promise<SessionDeleteValue> {
+    return this.commands.deleteSession(request)
   }
 
   /**

@@ -103,20 +103,35 @@ export async function materializeStagedLinks(staging: string): Promise<void> {
 }
 
 /**
+ * Test-suite directories, editor history, and loose test files in third-party packages.
+ *
+ * No runtime load path reaches any of these, and they otherwise enter the
+ * executable through the `node_modules/**` asset globs, which pushes the
+ * linux-arm64 wheel past PyPI's 100 MB file limit. First-party `@deepseek-ai`
+ * packages keep their declared files.
+ */
+const THIRD_PARTY_TEST_GLOBS = [
+  'node_modules/**/{test,tests,__tests__,system-test,system_tests,.history}',
+  'node_modules/**/*.{test,spec}.{js,cjs,mjs,ts,mts,cts}',
+]
+
+/**
  * Delete third-party dependency test suites from the staged payload.
  *
- * No runtime load path reaches `test`, `tests`, or `__tests__` directories, and
- * they otherwise enter the executable through the `node_modules/**` asset globs
- * (6.7 MB raw), which pushes the linux-arm64 wheel past PyPI's 100 MB file limit.
- * First-party `@deepseek-ai` packages keep their declared files.
+ * No runtime load path reaches test suites, editor history, or loose test files,
+ * and they otherwise enter the executable through the `node_modules/**` asset
+ * globs (6.7 MB raw), which pushes the linux-arm64 wheel past PyPI's 100 MB file
+ * limit. First-party `@deepseek-ai` packages keep their declared files.
  * @param staging - Symlink-free deployed payload root.
- * @returns Removed directories, relative to `staging`.
+ * @returns Removed paths, relative to `staging`.
  */
 export async function removeStagedTestSuites(staging: string): Promise<string[]> {
   const removed: string[] = []
-  for await (const directory of glob('node_modules/**/{test,tests,__tests__}', {
-    cwd: staging, exclude: ['node_modules/@deepseek-ai/**'],
-  })) removed.push(directory)
-  await Promise.all(removed.map(directory => rm(join(staging, directory), { recursive: true, force: true })))
+  for (const pattern of THIRD_PARTY_TEST_GLOBS) {
+    for await (const path of glob(pattern, {
+      cwd: staging, exclude: ['node_modules/@deepseek-ai/**'],
+    })) removed.push(path)
+  }
+  await Promise.all(removed.map(path => rm(join(staging, path), { recursive: true, force: true })))
   return removed
 }

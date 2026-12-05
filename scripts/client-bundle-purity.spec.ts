@@ -721,7 +721,8 @@ describe('client bundle purity gate', () => {
     expect(chunks.map(chunk => chunk.fileName)).toEqual(['client.js'])
     const chunk = chunks[0]!
     // No baseline package module enters the bundle: the entry is its only source module.
-    expect(chunk.moduleIds.filter(id => !id.startsWith('\0'))).toEqual([entry])
+    // The build reports the real path, which on macOS differs from `tmpdir()`'s `/var` symlink.
+    expect(chunk.moduleIds.filter(id => !id.startsWith('\0'))).toEqual([realpathSync(entry)])
     const registrations: DshClientModuleManifest[] = []
     const load = (manifest: DshClientModuleManifest): void => { registrations.push(manifest) }
     runInNewContext(chunk.code, { window: { __ModuleLoader__: { load } } })

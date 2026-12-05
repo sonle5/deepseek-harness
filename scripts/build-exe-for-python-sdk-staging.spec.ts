@@ -127,6 +127,8 @@ it('removes third-party test suites and keeps runtime files and first-party pack
   const kept = [
     join(modules, 'qs', 'lib', 'index.js'),
     join(modules, 'testing-lib', 'index.js'),
+    // Exact basenames only: a package named for `test` as a substring keeps its files.
+    join(modules, 'latest', 'index.js'),
     join(modules, '@deepseek-ai', 'dsh-cua-macos', 'native', 'tests', 'swift', 'main.swift'),
   ]
   const removed = [
@@ -134,6 +136,9 @@ it('removes third-party test suites and keeps runtime files and first-party pack
     join(modules, '@protobufjs', 'base64', 'tests', 'index.js'),
     join(modules, 'zod', 'src', 'v4', 'classic', 'tests', 'string.test.ts'),
     join(modules, 'app', 'node_modules', 'fast-uri', '__tests__', 'uri.js'),
+    join(modules, 'gaxios', 'build', 'esm', 'system-test', 'test.install.js'),
+    join(modules, 'node-domexception', '.history', 'index_20210527213843.js'),
+    join(modules, 'minisearch', 'src', 'MiniSearch.test.js'),
   ]
   for (const file of [...kept, ...removed]) {
     await mkdir(join(file, '..'), { recursive: true })
@@ -143,5 +148,5 @@ it('removes third-party test suites and keeps runtime files and first-party pack
   await removeStagedTestSuites(staging)
 
   for (const file of kept) expect(existsSync(file)).toBe(true)
-  for (const file of removed) expect(existsSync(join(file, '..'))).toBe(false)
+  for (const file of removed) expect(existsSync(file)).toBe(false)
 })

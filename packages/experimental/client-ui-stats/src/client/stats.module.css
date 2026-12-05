@@ -913,6 +913,11 @@
   font: var(--dsw-font-xxs-12);
 }
 
+.summary {
+  margin-right: auto;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .controls {
   margin-left: auto;
   display: flex;

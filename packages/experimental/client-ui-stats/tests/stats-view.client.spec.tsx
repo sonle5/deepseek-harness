@@ -16,6 +16,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { StatsView } from '../src/client/StatsView.tsx'
+import { countsSummary } from '../src/client/StatsTable.tsx'
 import { zh } from '../src/client/locales.ts'
 import { createStatsPreferences, type StatsPreferences } from '../src/client/stats-preferences.ts'
 import css from '../src/client/stats.module.css'
@@ -35,6 +36,11 @@ const t = makeTranslate(zh)
 /** Translate one dictionary key with its interpolation params. */
 function say(key: keyof typeof zh, params?: Record<string, unknown>): string {
   return t(key, params)
+}
+
+/** The footer's pluralized turn/step reading for one pair of counts. */
+function summary(turns: number, steps: number): string {
+  return countsSummary(turns, steps, t)
 }
 
 /** One button by accessible name, typed for its disabled state. */
@@ -416,17 +422,16 @@ describe('empty state and footer', () => {
     mount({ turns: [], stepCount: 0 })
     expect(screen.getByText(say('empty'))).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
-    // The footer carries controls only: the totals row owns the counts.
-    expect(screen.queryByText(say('summary', { turns: 0, steps: 0 }))).toBeNull()
+    // The footer states the loaded window's counts in their pluralized forms; the totals row (off by
+    // default) reads a second, wider figure over everything loaded.
+    expect(screen.getByText(summary(0, 0))).toBeTruthy()
     expect(button(say('expand.all')).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: say('loadOlder') })).toBeNull()
   })
 
   it('renders every published turn with a summary and an expand-all button', () => {
     mount({ turns: [turn({ turn: 1 }), turn({ turn: 2 }), turn({ turn: 3 })], stepCount: 0 })
-    // A loaded window alone does not report a count: the totals row does, over
-    // everything loaded, so the footer stays free of a second, partial figure.
-    expect(screen.queryByText(say('summary', { turns: 3, steps: 0 }))).toBeNull()
+    expect(screen.getByText(summary(3, 0))).toBeTruthy()
     expect(bodyRows()).toHaveLength(3)
     expect(button(say('expand.all')).disabled).toBe(false)
     // Paging is a gesture: the table carries no load-earlier control at all.

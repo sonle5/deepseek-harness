@@ -12,8 +12,8 @@ import { totalsFromProjections } from './stats-totals.ts'
 import type { StatsPreferences } from './stats-preferences-contract.ts'
 import css from './stats.module.css'
 import {
-  COLUMNS, EMPTY_STEP_VIEW, LOAD_OLDER_THRESHOLD, TableButton, TotalsRow, createViewState, defaultTurnOpen,
-  isTimeRunning, totalSpan, turnRows,
+  COLUMNS, EMPTY_STEP_VIEW, LOAD_OLDER_THRESHOLD, TableButton, TotalsRow, countsSummary, createViewState,
+  defaultTurnOpen, isTimeRunning, totalSpan, turnRows,
   type StatsViewProps, type StatsViewInjected, type StepViewState, type ViewState,
 } from './StatsTable.tsx'
 
@@ -414,6 +414,9 @@ export function StatsView(props: StatsViewProps): ReactElement {
         )}
       </div>
       <div className={css.toolbar}>
+        <span className={css.summary}>
+          {countsSummary(turns.length, snapshot.stepCount, t)}
+        </span>
         <div className={css.controls}>
           <span className={css.controlLabel}>{t('table.showTotals')}</span>
           <Switch

@@ -18,6 +18,7 @@ import {
   type Profile,
 } from '@deepseek-ai/dsh-app-boot'
 import { provideCmdline } from '@deepseek-ai/dsh-cmdline'
+import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@deepseek-ai/dsh-launch-environment'
 import { type SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { PatchOptions } from '@deepseek-ai/cordis-plugin-include'
@@ -220,6 +221,17 @@ async function bootWeb(
   const rootConfig = join(profileDir, 'cordis.yml')
   await writeFile(rootConfig, '[]\n')
   return await boot('dsh-test', rootConfig, [...bundlePatches, ...overrides], async (bootCtx) => {
+    // Master's route-ready gate hides `web_search` from an Agent whose model
+    // route has no search credential, and the fork's CI runs
+    // `openai-completions`, which never exports `DEEPSEEK_API_KEY`. Pin one so
+    // this file's exact-catalog assertion is a property of the shipped
+    // composition rather than of whichever machine ran it. Only presence is
+    // read (no adapter here contacts the network), and the rest of the
+    // launcher's environment is preserved so the composition still sees it.
+    bootCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot([{
+      source: 'process',
+      values: { ...process.env as Record<string, string>, DEEPSEEK_API_KEY: 'search-key' },
+    }]))
     bootCtx.provide('profileContext', { name: surface, dir: profileDir, patchPath: profile.patchPath,
       installAnchor: INSTALL_ANCHOR, home, cwd: home,
       startedBundles: profileBundles ?? ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],

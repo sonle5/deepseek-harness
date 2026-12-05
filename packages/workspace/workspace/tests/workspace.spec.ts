@@ -1634,6 +1634,15 @@ describe('permanent forget of a Session', () => {
     // A Session the registry never mentioned is the same no-op.
     await result.registry.forgetSession(brandString<SessionId>('never-seen'))
     expect(result.changes).toHaveLength(writes)
+    // Pinned with no membership left: dropping the pin alone rewrites the state.
+    const alone = brandString<SessionId>('kept')
+    await result.registry.pinSession(alone)
+    await home.detachSession(alone)
+    expect(home.sessionIds).toEqual([])
+    const pinnedWrites = result.changes.length
+    await result.registry.forgetSession(alone)
+    expect(result.registry.pinnedSessionIds).toEqual([])
+    expect(result.changes.length).toBeGreaterThan(pinnedWrites)
   })
 })
 

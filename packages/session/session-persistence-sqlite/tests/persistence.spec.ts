@@ -2,13 +2,14 @@
 import { describe, expect, it } from 'vitest'
 import { DatabaseSync } from 'node:sqlite'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { meta, oneTurnLog, runPersistenceContract } from '../../session-persistence/tests/contract.ts'
 import { persistenceFixture } from './fixtures/persistence.ts'
 import type { SqliteSessionPersistence } from '../src/persistence.ts'
-import { headSegment, storedEvents } from './fixtures/store.ts'
+import { headSegment, routeOf, storedEvents } from './fixtures/store.ts'
 
 runPersistenceContract('sqlite', async () => {
   const fixture = await persistenceFixture()
@@ -179,6 +180,55 @@ describe('permanent delete', () => {
     expect(await persistence.stat(m.id)).toBeUndefined()
     // An unknown id stays a no-op later in the same run.
     await expect(persistence.delete(m.id)).resolves.toBeUndefined()
+  })
+
+  it('reports an unknown Session whose database row was removed outside the provider', async () => {
+    const fixture = await persistenceFixture()
+    const { persistence } = await fixture.mount('sqlite')
+    const writer = await persistence.create(meta('stale-record', '/work'))
+    await writer.append(oneTurnLog())
+    await writer.close()
+    expect(await routeOf(fixture.root, writer.id)).toBe('sqlite')
+    // A row removed outside the provider leaves the record behind, and the
+    // Session is then unknown rather than silently forgotten.
+    const db = new DatabaseSync(join(fixture.root, '.segments', 'sessions.sqlite'))
+    try {
+      db.prepare('DELETE FROM sessions WHERE session_id = ?').run(writer.id)
+    } finally {
+      db.close()
+    }
+
+    // The provider reports the record as unknown; the store's own removal is a
+    // no-op for a Session whose row is gone, which is what a concurrent
+    // remover leaves behind.
+    await expect(persistence.delete(writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
+    await expect((persistence as SqliteSessionPersistence)['sqlite'].remove(writer.id)).resolves.toBeUndefined()
+  })
+
+  it('removes nothing from a store whose database was never created', async () => {
+    const fixture = await persistenceFixture()
+    const { persistence } = await fixture.mount('sqlite')
+
+    // No database exists yet, so there is no row to remove and nothing to create.
+    await expect((persistence as SqliteSessionPersistence)['sqlite'].remove('never-created' as SessionId))
+      .resolves.toBeUndefined()
+    expect((await readdir(fixture.root)).filter(name => name.endsWith('.sqlite'))).toEqual([])
+  })
+
+  it('drops cached handles for the Session it removes', async () => {
+    const fixture = await persistenceFixture()
+    const { persistence } = await fixture.mount('sqlite')
+    const writer = await persistence.create(meta('segmented', '/work'))
+    await writer.append(oneTurnLog())
+    await writer.close()
+    // A read handle open at delete time describes rows the delete removes.
+    const reader = await persistence.open(writer.id, 'read')
+
+    await persistence.delete(writer.id)
+
+    expect(await persistence.stat(writer.id)).toBeUndefined()
+    // The open handle is dropped with the rows, so it can no longer read them.
+    await expect(reader.read()).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
   })
 
   it('leaves the append-only guards in place after a delete', async () => {

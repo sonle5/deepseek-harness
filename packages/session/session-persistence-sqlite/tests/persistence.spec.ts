@@ -201,6 +201,57 @@ describe('permanent delete', () => {
     await expect(persistence.delete(writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
   })
 
+  it('removes defensively when the database or the row is absent', async () => {
+    const fixture = await persistenceFixture()
+    const fresh = await fixture.mount('sqlite')
+    const freshStore = fixture.storeOf(fresh.persistence)
+    // No database exists yet, so there is no row to remove and nothing to create.
+    await expect(freshStore.remove('never-created' as never)).resolves.toBeUndefined()
+    expect((await readdir(fixture.root)).filter(name => name.endsWith('.sqlite'))).toEqual([])
+
+    const writer = await fresh.persistence.create(meta('row-less', '/work'))
+    await writer.append(oneTurnLog())
+    await writer.close()
+    const store = fixture.storeOf(fresh.persistence)
+    const db = new DatabaseSync(join(fixture.root, '.segments', 'sessions.sqlite'))
+    try {
+      db.prepare('DELETE FROM sessions WHERE session_id = ?').run(writer.id)
+    } finally {
+      db.close()
+    }
+    // The row is gone, which a concurrent remover leaves behind: removing it again is a no-op.
+    await expect(store.remove(writer.id)).resolves.toBeUndefined()
+  })
+
+  it('reports a Session whose record exists but whose row does not', async () => {
+    const fixture = await persistenceFixture()
+    const { persistence } = await fixture.mount('sqlite')
+    const parent = await persistence.create(meta('record-only-parent', '/work'))
+    await parent.append(oneTurnLog())
+    await parent.close()
+    const orphan = await persistence.create(meta('record-only-child', '/work'))
+    await orphan.close()
+    // Drop the child's row while its routing record stays, as a removal from
+    // outside the provider leaves it.
+    const db = new DatabaseSync(join(fixture.root, '.segments', 'sessions.sqlite'))
+    try {
+      db.prepare('DELETE FROM sessions WHERE session_id = ?').run(orphan.id)
+    } finally {
+      db.close()
+    }
+
+    // The provider resolves the record through its store, which finds no row.
+    await expect(persistence.delete(orphan.id)).resolves.toBeUndefined()
+    expect(await routeOf(fixture.root, orphan.id)).toBe('jsonl')
+    // The other Session is untouched.
+    const reader = await persistence.open(parent.id, 'read')
+    try {
+      expect((await reader.read()).events).toEqual(oneTurnLog())
+    } finally {
+      await reader.close()
+    }
+  })
+
   it('drops cached handles for the Session it removes', async () => {
     const fixture = await persistenceFixture()
     const { persistence } = await fixture.mount('sqlite')

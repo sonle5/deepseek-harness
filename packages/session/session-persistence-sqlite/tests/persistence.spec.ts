@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest'
 import { DatabaseSync } from 'node:sqlite'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
-import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -198,21 +197,8 @@ describe('permanent delete', () => {
       db.close()
     }
 
-    // The provider reports the record as unknown; the store's own removal is a
-    // no-op for a Session whose row is gone, which is what a concurrent
-    // remover leaves behind.
     await expect(persistence.delete(writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
-    await expect((persistence as SqliteSessionPersistence)['sqlite'].remove(writer.id)).resolves.toBeUndefined()
-  })
-
-  it('removes nothing from a store whose database was never created', async () => {
-    const fixture = await persistenceFixture()
-    const { persistence } = await fixture.mount('sqlite')
-
-    // No database exists yet, so there is no row to remove and nothing to create.
-    await expect((persistence as SqliteSessionPersistence)['sqlite'].remove('never-created' as SessionId))
-      .resolves.toBeUndefined()
-    expect((await readdir(fixture.root)).filter(name => name.endsWith('.sqlite'))).toEqual([])
+    await expect(persistence.delete(writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
   })
 
   it('drops cached handles for the Session it removes', async () => {

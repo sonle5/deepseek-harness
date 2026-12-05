@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import { IconFolderOpenOutlineRegular, PluginArtworkTerminal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconFolderOpenOutlineRegular, PluginArtworkTerminal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { TerminalGuide, type TerminalGuideInjected } from './TerminalGuide.tsx'
 import { LazyTerminalBody } from './LazyTerminalBody.tsx'
 import { TerminalTitle } from './TerminalTitle.tsx'
@@ -105,10 +105,6 @@ export function apply(ctx: Context): void {
     })
     return () => { ctx.uiWorkspace.useTerminalTabReplacement(undefined) }
   }, 'ui-sidebar-terminal.tab-replacement')
-  const theme: TerminalBodyInjected['hooks']['theme'] = {
-    getSnapshot: () => ctx.theme.getTheme(),
-    subscribe: listener => ctx.on('theme/change', listener),
-  }
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.guide.entry', () => ctx.slots.register({
     name: 'sidebar.right.tab.guide.entry', key: id, locale: namespace,
     inject: (sessionId): TerminalGuideInjected => ({
@@ -120,7 +116,7 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
     { name: 'sidebar.right.pane.tab', key: id, locale: namespace,
       inject: (sessionId): TerminalBodyInjected => ({
-        ...inject(sessionId), hooks: { theme }, chooseFolder: () => chooseFolder(sessionId),
+        ...inject(sessionId), chooseFolder: () => chooseFolder(sessionId),
       }),
     }, LazyTerminalBody,
   )), 'ui-sidebar-terminal.body')

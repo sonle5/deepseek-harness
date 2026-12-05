@@ -1,0 +1,8 @@
+- text: This computer
+- button "Choose workspace": workspace
+- button "Standard mode"
+- textbox "Describe a task"
+- button "Cancel"
+- img "Recording…"
+- button "Stop and transcribe"
+- button "Send message" [disabled]

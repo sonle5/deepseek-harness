@@ -161,7 +161,7 @@ export const pt = {
 /** Dictionary key domain of the product switcher namespace. */
 export type ProductSwitcherKey = keyof typeof en
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Product switcher labels and Composer placeholder states. */
     productSwitcher: ProductSwitcherKey

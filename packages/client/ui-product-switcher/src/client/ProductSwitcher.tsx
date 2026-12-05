@@ -19,9 +19,9 @@
  */
 import { useId, useState } from 'react'
 import clsx from 'clsx'
-import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from './locales.ts'
 import type { ComposerProduct } from './composer-bridge.ts'
 import type { ProductSwitcherInjected } from './contract.ts'

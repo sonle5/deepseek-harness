@@ -3,7 +3,8 @@
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
 - button "Ran code and coordinated subagents" [expanded]
-- button "Code Delegate through the official Claude bundle"
+- button "Delegate through the official Claude bundle 1 tool call" [expanded]
+- button "Source code"
 - button "Tool call subagent_claude_code · Read the fixture response"
 - paragraph: Waiting for the child result.
 - button "Copy"

@@ -26,10 +26,12 @@ it('keeps settings and expanded plugin dialogs clear of the Windows caption acro
       const reopenSidebar = page.locator('[data-shell-leading]').getByRole('button', { name: '打开侧边栏', exact: true })
       await openSettings(page, 'zh')
       const settings = page.getByRole('dialog', { name: '设置', exact: true })
-      const permissionText = settings.getByText('权限', { exact: true }).locator('..')
+      const permissionText = settings.getByText('会话默认权限', { exact: true }).locator('..')
       expect(await permissionText.evaluate(el => getComputedStyle(el).paddingRight)).toBe('48px')
       const cubes = settings.getByRole('button', { name: /浅色|深色|跟随系统/ })
-      expect(await cubes.first().evaluate(el => getComputedStyle(el).flexBasis)).toBe('180px')
+      const cubeBoxes = await cubes.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect()))
+      expect(cubeBoxes.every(box => box.width > 0 && box.height > 0)).toBe(true)
+      expect(Math.round(cubeBoxes[0]!.width)).toBe(Math.round(cubeBoxes[2]!.width))
       // The page fills the window below the caption, which stays the caption's own in windowed mode.
       for (const fullscreen of [false, true, false]) {
         await page.evaluate(value => document.documentElement.toggleAttribute('data-fullscreen', value), fullscreen)
@@ -95,7 +97,8 @@ it('keeps settings and expanded plugin dialogs clear of the Windows caption acro
         await expect.poll(async () => (await settings.boundingBox())?.y).toBe(0)
         expect((await settings.getByRole('button', { name: '返回应用', exact: true }).boundingBox())!.y).toBeGreaterThanOrEqual(platform === 'darwin' ? 48 : 0)
         expect(await permissionText.evaluate(el => getComputedStyle(el).paddingRight)).toBe(platform === 'darwin' ? '48px' : '16px')
-        expect(await cubes.first().evaluate(el => getComputedStyle(el).flexBasis)).toBe(platform === 'darwin' ? '180px' : '0px')
+        const cubeWidths = await cubes.evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().width)))
+        expect(new Set(cubeWidths).size).toBe(1)
         await page.keyboard.press('Escape')
         await settings.waitFor({ state: 'hidden' })
       }

@@ -3,7 +3,7 @@
  * Composer view. Kept in its own module so the components never import the
  * plugin entry that registers them.
  */
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   ComposerApp, ComposerBounds, ComposerChoice, ComposerProduct, ComposerSwitcherState,
 } from './composer-bridge.ts'

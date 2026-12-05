@@ -2,9 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ComponentProps, ReactNode } from 'react'
-import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots'
+import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { makeTranslate, responsiveHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ModelDirectoryState } from '../src/client/directory.ts'
 import { ModelSelect } from '../src/client/ModelSelect.tsx'
 import { en } from '../src/client/locales.ts'
@@ -42,7 +42,7 @@ function setup(autoFocus = true, extraOption?: ReactNode) {
     }
     return options?.fallback ?? null
   }
-  render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={select}
+  render(<ModelSelect {...responsiveHooks()} locked={false} available directory={directory} load={vi.fn()} select={select}
     openModelSettings={vi.fn()}
     resolveText={text => typeof text === 'string' ? text : text.en} t={makeTranslate(en)} renderSlot={renderSlot} />)
   const trigger = screen.getByRole('button', { name: /^Select model/ })
@@ -136,7 +136,7 @@ describe('keyless catalog', () => {
     })
     const openModelSettings = vi.fn()
     const select = vi.fn()
-    const view = () => render(<ModelSelect locked={false} available directory={directory}
+    const view = () => render(<ModelSelect {...responsiveHooks()} locked={false} available directory={directory}
       load={vi.fn()} select={select} openModelSettings={openModelSettings}
       resolveText={text => typeof text === 'string' ? text : text.en} t={makeTranslate(en)} renderSlot={() => null} />)
     return { directory, openModelSettings, select, view }
@@ -197,7 +197,7 @@ describe('keyless catalog', () => {
       failures: [{ id: 'deepseek-official', name: 'DeepSeek API', reason: 'missing-api-key' }],
       status: 'ready', pending: null, error: null,
     })
-    render(<ModelSelect locked={false} available directory={directory} load={vi.fn()} select={vi.fn()}
+    render(<ModelSelect {...responsiveHooks()} locked={false} available directory={directory} load={vi.fn()} select={vi.fn()}
       openModelSettings={vi.fn()} resolveText={text => typeof text === 'string' ? text : text.en}
       t={makeTranslate(en)} renderSlot={() => null} />)
     // The selected route is gone, but the catalog is usable: the unset trigger stays as before.

@@ -817,7 +817,7 @@ describe('toStreamChunks', () => {
     ])
   })
 
-  it('rejects invalid completed arguments without received text as MALFORMED_RESPONSE', async () => {
+  it('rejects invalid completed arguments without received text as INVALID_TOOL_ARGUMENTS', async () => {
     const toolCall = { type: 'toolCall' as const, id: 'call-1', name: 'f', arguments: {}, argumentsError: 'bad json' }
     const events = (stopReason: 'toolUse' | 'length') => feed(
       { type: 'toolcall_start', contentIndex: 0, partial: partialWithToolCall },
@@ -825,7 +825,7 @@ describe('toStreamChunks', () => {
       { type: 'done', reason: stopReason, message: assistant({ content: partialWithToolCall.content, stopReason }) },
     )
     await expect(collect(toStreamChunks(events('toolUse'))))
-      .rejects.toMatchObject({ code: 'MALFORMED_RESPONSE', message: 'Tool call "f": bad json' })
+      .rejects.toMatchObject({ code: 'INVALID_TOOL_ARGUMENTS', message: 'Tool call "f": bad json' })
     const truncated = await collect(toStreamChunks(events('length')))
     expect(truncated.some(chunk => chunk.type === 'block-end')).toBe(false)
     expect(truncated.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'max-tokens' } })

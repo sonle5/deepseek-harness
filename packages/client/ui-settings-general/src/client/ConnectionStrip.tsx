@@ -5,9 +5,9 @@
  * single-occupant seat.
  */
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ConnectionIndicator } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ConnectionIndicatorState } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { ConnectionIndicator } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { ConnectionIndicatorState } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConnectionState } from '@deepseek-ai/dsh-client-connection/client'
 import type { SettingsRootInjected } from './shell-contract.ts'
 import css from './ConnectionStrip.module.css'

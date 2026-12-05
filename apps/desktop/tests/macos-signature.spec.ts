@@ -111,6 +111,7 @@ describe('desktop macOS release signature', () => {
         sign: true,
         writeUpdateInfo: false,
       },
+      // This downstream build carries no release feed (`PRODUCT_IDENTITY.updatesEnabled` is false).
       publish: null,
     })
     expect(typeof config.artifactBuildCompleted).toBe('function')

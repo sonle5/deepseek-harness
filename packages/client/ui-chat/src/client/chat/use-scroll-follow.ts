@@ -1,6 +1,6 @@
 /** Independent bottom-follow intent and native scrolling, without paging or DOM observers. */
 import { useState } from 'react'
-import { prefersReducedMotion } from '@deepseek-ai/dsh-client-ui-primitives'
+import { prefersReducedMotion } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Scroll position, caller-supplied floor, and viewport height; raw measurements use the physical floor. */
 export interface ViewportMetrics {

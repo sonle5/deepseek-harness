@@ -17,9 +17,9 @@
  * visible and clickable, exactly as it does over every other main panel.
  */
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ComposerBounds, ComposerSwitcherState } from './composer-bridge.ts'
 import type { ProductSwitcherInjected } from './contract.ts'
 import css from './ComposerView.module.css'

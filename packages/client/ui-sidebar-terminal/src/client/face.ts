@@ -1,8 +1,7 @@
 /** Injected terminal commands and keyed observable state. */
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type { TerminalView, TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
-import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** The terminal's React-free model is resolved by sidebar occurrence. */
 export interface TerminalInjected {
@@ -17,10 +16,8 @@ export interface TerminalRecoveryCommands {
   readonly chooseFolder: () => Promise<void>
 }
 
-/** The terminal screen follows the resolved application theme through a framework hook. */
-export interface TerminalBodyInjected extends TerminalInjected, TerminalRecoveryCommands {
-  readonly hooks: { readonly theme: HostObservable<ThemeSnapshot> }
-}
+/** The terminal screen follows the resolved application theme through the `useTheme` standard prop. */
+export interface TerminalBodyInjected extends TerminalInjected, TerminalRecoveryCommands {}
 
 declare module '@deepseek-ai/dsh-client-ui-sidebar-right/client' {
   interface SidebarRightTabParamsMap {

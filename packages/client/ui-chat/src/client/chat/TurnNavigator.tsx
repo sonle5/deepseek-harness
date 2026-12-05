@@ -3,7 +3,7 @@ import {
   forwardRef, memo, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
   type CSSProperties, type ForwardedRef,
 } from 'react'
-import { prefersReducedMotion } from '@deepseek-ai/dsh-client-ui-primitives'
+import { prefersReducedMotion } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { defaultRangeExtractor, elementScroll, observeElementOffset, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
 import type { TurnRailItem } from './turn-rail-items.ts'

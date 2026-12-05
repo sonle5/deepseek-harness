@@ -4,8 +4,8 @@ import { useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
   IconBranchOutlineRegular, IconChevronDownOutlineRegular, IconFolderOpenOutlineRegular, Menu, MenuItemButton, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { LOCAL_REF_PREFIX } from '../branch-name.ts'
 import type { NS } from './locales.ts'

@@ -1,8 +1,8 @@
 /** Strict per-session header/body content inserted into the resident conversation layout. */
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, startTransition } from 'react'
 import clsx from 'clsx'
-import { Button, IconEllipsisOutlineRegular, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconEllipsisOutlineRegular, Menu, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
@@ -86,7 +86,8 @@ function deriveAncestry(list: SessionListState, id: SessionId): readonly Breadcr
       displayTitle: summary.displayTitle,
       subagent: summary.origin === 'subagent',
     })
-    if (summary.origin !== 'subagent') break
+    // Subagents and side conversations are not listed in the sidebar; their crumbs lead back to a listed ancestor.
+    if (summary.origin !== 'subagent' && summary.origin !== 'side') break
     cursor = summary.parentId
   }
   return chain
@@ -142,10 +143,15 @@ export function ConversationSessionHeader({
     if (typeof ResizeObserver === 'undefined') return
     // The delivered border-box width stands in for the cap when the cascade does
     // not apply, rounded like clientWidth so the thresholds match the first read.
+    // A transition keeps React 19 from rendering the fold inside this delivery
+    // together with synchronous updates from other observers, where the resized
+    // row would leave a ResizeObserver notification undelivered.
     const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        for (const size of entry.borderBoxSize) updateLimit(budget(Math.round(size.inlineSize)))
-      }
+      startTransition(() => {
+        for (const entry of entries) {
+          for (const size of entry.borderBoxSize) updateLimit(budget(Math.round(size.inlineSize)))
+        }
+      })
     })
     observer.observe(row, { box: 'border-box' })
     return () => { observer.disconnect() }
@@ -228,7 +234,7 @@ export function ConversationSessionHeader({
               {renderSlot('conversation.session.header.utilities', {})}
               {renderFactorySlot('contextMenu.button', {
                 target: { kind: 'sessionHeader', value: { sessionId } },
-                label: t('header.more'), className: css.headerMenuButton, size: 'sm',
+                label: t('header.more'), size: 'sm',
               })}
             </div>
           </>

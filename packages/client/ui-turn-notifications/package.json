@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-turn-notifications",
   "description": "Desktop system notifications for finished, failed and approval-waiting turns, the approval badge and their General settings switch",
-  "version": "0.2.3-alpha.2",
+  "version": "0.2.3-alpha.3",
   "publishConfig": {
     "access": "public"
   },
@@ -68,7 +68,7 @@
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
     "@deepseek-ai/dsh-session": "workspace:*",
     "@deepseek-ai/dsh-settings": "workspace:*",
-    "react": "^18.2.0"
+    "react": "^19.3.1"
   },
   "files": [
     "locale/*.json",

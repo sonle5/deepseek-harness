@@ -23,20 +23,20 @@ import {
   IconFlatListOutlineRegular, IconFolderCloseRegular, IconPlusOutlineRegular, IconProjectAddOutlineRegular,
   IconQueueOutlineRegular, IconSearchOutlineRegular, IconSlidersTwoOutlineRegular, IconTriangleRightFillRegular,
   IconWorkspaceTreeOutlineRegular, Menu, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   SessionListState, SessionSearchResultItem,
 } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import { CustomSectionBlock, SectionDialog, type SectionDropProps, type SectionView } from './CustomSections.tsx'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
-  deriveFlat, deriveGroups, derivePinned, deriveRecents, deriveSearchResults, orderByCreation, orderByRecency, orderPinned,
-  pinnedSectionIds, sessionSearchIndex, owningGroupKey, owningParentFolder, pinCurrentBlank, reconcileManualOrder,
+  currentRowSessionId, deriveFlat, deriveGroups, derivePinned, deriveRecents, deriveSearchResults, orderByCreation, orderByRecency,
+  orderPinned, pinnedSectionIds, sessionSearchIndex, owningGroupKey, owningParentFolder, pinCurrentBlank, reconcileManualOrder,
   sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
 import { ProjectRowItem, RecentSessionItem, SearchResultItem, SessionNodeItem, type RowDragProps } from './Rows.tsx'
@@ -293,7 +293,7 @@ function sectionDropProps(
 type SectionRowProps = Pick<
   Parameters<typeof SessionNodeItem>[0],
   | 'currentId' | 'now' | 'onOpen' | 'onRenameRequest' | 'renderSlot' | 'renderFactorySlot' | 'useContextMenu'
-  | 'useContextMenuTarget' | 'home' | 'useSessionAccess' | 'onSelect' | 't'
+  | 'useContextMenuOpener' | 'home' | 'useSessionAccess' | 'onSelect' | 't'
 >
 
 /**
@@ -339,7 +339,7 @@ function renderSections({
     return (
       <CustomSectionBlock key={section.id} section={section} empty={empty} drop={drop} t={rowProps.t}
         renderFactorySlot={rowProps.renderFactorySlot} useContextMenu={rowProps.useContextMenu}
-        useContextMenuTarget={rowProps.useContextMenuTarget}>
+        useContextMenuOpener={rowProps.useContextMenuOpener}>
         {groups}
         {sessions.map(node => (
           <SessionNodeItem
@@ -369,11 +369,9 @@ function renderSections({
   })
 }
 
-/** The Session shown in the main view, unless a main panel covers it. */
+/** The Session row shown in the main view, unless a main panel covers it. */
 function mainViewSessionId(list: SessionListState, panelActive: boolean): SessionId | undefined {
-  return panelActive
-    ? undefined
-    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
+  return panelActive ? undefined : currentRowSessionId(list)
 }
 
 /** Drag state of one top-level Session list and the drag props of its own rows. */
@@ -453,7 +451,7 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
 
 type SessionTreeProps = Pick<
   WorkspaceBrowserProps,
-  'useSessionStatus' | 'startSession' | 'open' | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
+  'useSessionStatus' | 'startSession' | 'open' | 'renderFactorySlot' | 'useContextMenuOpener' | 'useContextMenu'
   | 'insertWorkspaceBefore' | 'moveSession' | 't' | 'usePanelInfo'
   | 'useSessionAccess' | 'useWorkspaceAccess'
 > & PropsRenderSlots<
@@ -529,7 +527,7 @@ function SessionTree({
   rowState, onLeaveArchivedOnly,
   workspaceReady, animationResetKey, usePanelInfo, useSessionAccess, useWorkspaceAccess,
   onSessionRenameRequest,
-  renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu,
+  renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu,
   insertWorkspaceBefore, pinnedWorkspaceIds, moveSession,
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t,
@@ -810,7 +808,7 @@ function SessionTree({
           newShortcut={shortcuts.find(row => row.id === 'session.new')}
           group={group}
           pinned={workspaceId !== undefined && pinnedWorkspaceIds.includes(workspaceId)}
-          renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu} useContextMenuTarget={useContextMenuTarget}
+          renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu} useContextMenuOpener={useContextMenuOpener}
           useWorkspaceAccess={useWorkspaceAccess}
           containsCurrentDescendant={currentAncestors.has(group.key)}
           home={home}
@@ -872,7 +870,7 @@ function SessionTree({
               onRenameRequest={onSessionRenameRequest}
               renderSlot={renderSlot}
               renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-              useContextMenuTarget={useContextMenuTarget}
+              useContextMenuOpener={useContextMenuOpener}
               onReveal={node.id === revealSessionId && group.key === revealGroup
                 ? () => { onSessionRevealed(node.id) }
                 : undefined}
@@ -939,7 +937,7 @@ function SessionTree({
     },
     rowProps: {
       currentId: current, now, onOpen: open, onRenameRequest: onSessionRenameRequest, renderSlot, renderFactorySlot,
-      useContextMenu, useContextMenuTarget, home, useSessionAccess, onSelect, t,
+      useContextMenu, useContextMenuOpener, home, useSessionAccess, onSelect, t,
     },
     revealSessionId, onSessionRevealed, selectedSessionIds,
   })
@@ -971,7 +969,7 @@ function SessionTree({
 type ListRowProps = Pick<
   SessionTreeProps,
   | 'open' | 'onSessionRenameRequest' | 'revealSessionId' | 'onSessionRevealed' | 'renderSlot' | 'renderFactorySlot'
-  | 'useContextMenu' | 'useContextMenuTarget' | 'useSessionAccess' | 'home' | 'selectedSessionIds'
+  | 'useContextMenu' | 'useContextMenuOpener' | 'useSessionAccess' | 'home' | 'selectedSessionIds'
 > & {
   /** Apply one modifier click to a row, over the rows of the list that owns it. */
   onSelect: (sessionId: SessionId, gesture: SessionSelectGesture) => void
@@ -980,7 +978,7 @@ type ListRowProps = Pick<
 /** Top-level Session rows of one single-account list, each draggable within it. */
 function DraggableSessionRows({
   rows, rowDrag, currentId, open, onSessionRenameRequest, revealSessionId, onSessionRevealed,
-  renderSlot, renderFactorySlot, useContextMenu, useContextMenuTarget, useSessionAccess, home,
+  renderSlot, renderFactorySlot, useContextMenu, useContextMenuOpener, useSessionAccess, home,
   selectedSessionIds, onSelect, t,
 }: ListRowProps & Pick<SessionTreeProps, 't'> & {
   rows: readonly SessionNode[]
@@ -998,7 +996,7 @@ function DraggableSessionRows({
       onRenameRequest={onSessionRenameRequest}
       renderSlot={renderSlot}
       renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-      useContextMenuTarget={useContextMenuTarget}
+      useContextMenuOpener={useContextMenuOpener}
       onReveal={node.id === revealSessionId
         ? () => { onSessionRevealed(node.id) }
         : undefined}
@@ -1077,7 +1075,7 @@ function FlatList({
     rowProps: {
       currentId, now: Date.now(), onOpen: rowProps.open, onRenameRequest: rowProps.onSessionRenameRequest,
       renderSlot: rowProps.renderSlot, renderFactorySlot: rowProps.renderFactorySlot,
-      useContextMenu: rowProps.useContextMenu, useContextMenuTarget: rowProps.useContextMenuTarget,
+      useContextMenu: rowProps.useContextMenu, useContextMenuOpener: rowProps.useContextMenuOpener,
       home: rowProps.home, useSessionAccess: rowProps.useSessionAccess, onSelect, t,
     },
     revealSessionId: rowProps.revealSessionId, onSessionRevealed: rowProps.onSessionRevealed, selectedSessionIds,
@@ -1376,7 +1374,7 @@ export function WorkspaceBrowser({
   useSessionSelection,
   selectSession,
   clearSessionSelection,
-  renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu, useRemoteAccess,
+  renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu, useRemoteAccess,
   t,
 }: WorkspaceBrowserProps) {
   const home = useHostInfo(info => info.home)
@@ -1451,11 +1449,8 @@ export function WorkspaceBrowser({
   }
   const leaveArchivedOnly = (): void => { actions.setArchivedFilter('default') }
   const workspaceReady = workspacePhase === 'ready' && workspaceStreamState !== 'loading'
-  const mainSessionId = Object.values(list.byId)
-    .find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
-  const currentBlank = mainSessionId !== undefined && list.byId[mainSessionId]?.blank === true
-    ? mainSessionId
-    : undefined
+  const currentRowId = currentRowSessionId(list)
+  const currentBlank = currentRowId !== undefined && list.byId[currentRowId]?.blank === true ? currentRowId : undefined
   const ungroupedMemberIds = useMemo(() => {
     const accounted = new Set(workspaces.flatMap(workspace => workspace.sessionIds))
     return list.ids.filter(id => list.byId[id] !== undefined && !accounted.has(id))
@@ -1769,7 +1764,7 @@ export function WorkspaceBrowser({
           onSessionRevealed={acknowledgeSessionReveal}
           renderSlot={renderSlot}
           renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-          useContextMenuTarget={useContextMenuTarget}
+          useContextMenuOpener={useContextMenuOpener}
           home={home}
           selectedSessionIds={selectedSessionIds}
           selectSession={selectSession}
@@ -1928,7 +1923,7 @@ export function WorkspaceBrowser({
                 onSessionRenameRequest={requestSessionRename}
                 renderSlot={renderSlot}
                 renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                useContextMenuTarget={useContextMenuTarget}
+                useContextMenuOpener={useContextMenuOpener}
                 setSessionOrder={saveSessionOrder}
                 revealSessionId={listRevealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
@@ -1952,7 +1947,7 @@ export function WorkspaceBrowser({
                 onSessionRenameRequest={requestSessionRename}
                 renderSlot={renderSlot}
                 renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                useContextMenuTarget={useContextMenuTarget}
+                useContextMenuOpener={useContextMenuOpener}
                 workspaces={orderedWorkspaces}
                 ungroupedSessionIds={orderedUngroupedSessionIds}
                 workspaceReady={workspaceReady}

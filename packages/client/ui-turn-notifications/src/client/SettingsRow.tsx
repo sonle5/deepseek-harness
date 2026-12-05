@@ -1,7 +1,7 @@
 /** General settings row for the Desktop turn notification switch. */
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BlockedHint } from './BlockedHint.tsx'
 import css from './SettingsRow.module.css'
 import { useSwitchWrite } from './useSwitchWrite.ts'

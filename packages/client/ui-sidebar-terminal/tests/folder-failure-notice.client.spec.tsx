@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /** The folder-refusal notice renders the latest Host message, and the plugin channel keeps it current. */
 import { afterEach, expect, it, vi } from 'vitest'
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { cleanup, render } from '@testing-library/react'
 import { allowAllAccess, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { FolderFailureNotice, type FolderFailureNoticeInjected } from '../src/client/FolderFailureNotice.tsx'
 import { createFolderFailureStore, type FolderFailure } from '../src/client/folder-failure-store.ts'
 import { en } from '../src/client/locales.ts'
@@ -16,7 +16,7 @@ const unused = (): never => { throw new Error('This isolated notice does not con
 const standard: GlobalStandardProps = {
   usePanelInfo: unused, useSessions: unused, useSessionStatus: unused, useSessionRetainInfo: unused,
   useWorkspaces: unused, useContextMenu: contextMenuHook(), useResource: unused,
-  ...allowAllAccess,
+  ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
 }
 
 /**

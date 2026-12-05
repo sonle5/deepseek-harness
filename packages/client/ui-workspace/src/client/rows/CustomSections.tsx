@@ -4,13 +4,12 @@
  * view state; the owning list decides which rows a block contains and what a
  * drop onto it moves.
  */
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SectionActionRequest, WorkspaceBrowserProps } from '../contract/slots.ts'
 import css from './WorkspaceBrowser.module.css'
-import rowCss from './Rows.module.css'
 
 /** One custom section with its members resolved against the current lists. */
 export interface SectionView {
@@ -45,16 +44,18 @@ export interface SectionDropProps {
  * @returns the section block.
  */
 export function CustomSectionBlock({
-  section, empty, drop, children, t, renderFactorySlot, useContextMenu, useContextMenuTarget,
+  section, empty, drop, children, t, renderFactorySlot, useContextMenu, useContextMenuOpener,
 }: {
   section: Pick<SectionView, 'id' | 'name'>
   empty: boolean
   drop: SectionDropProps
   children: ReactNode
-} & Pick<WorkspaceBrowserProps, 't' | 'renderFactorySlot' | 'useContextMenu' | 'useContextMenuTarget'>) {
+} & Pick<WorkspaceBrowserProps, 't' | 'renderFactorySlot' | 'useContextMenu' | 'useContextMenuOpener'>) {
   const { getTriggerProps } = useContextMenu()
   const target = { kind: 'section' as const, value: { sectionId: section.id, name: section.name } }
-  const menuOpen = useContextMenuTarget(active => active?.kind === 'section' && active.value.sectionId === section.id)
+  // The heading gesture and its button share one opener id.
+  const menuOpener = useId()
+  const menuOpen = useContextMenuOpener(opener => opener === menuOpener)
   return (
     <div
       className={clsx(css.customSection, drop.over && css.customSectionDropTarget)}
@@ -82,14 +83,15 @@ export function CustomSectionBlock({
         className={clsx(css.customSectionHeading, menuOpen && css.customSectionMenuOpen)}
         data-row-key={`section:${section.id}`}
         role="treeitem"
-        {...getTriggerProps(target)}
+        {...getTriggerProps(target, undefined, menuOpener)}
       >
         <span className={css.sectionLabel}>{section.name}</span>
         <span className={css.customSectionActions}>
           {renderFactorySlot('contextMenu.button', {
             target,
             label: t('actions.section.aria', { name: section.name }),
-            className: rowCss.iconButton,
+            size: 'row',
+            opener: menuOpener,
           })}
         </span>
       </div>

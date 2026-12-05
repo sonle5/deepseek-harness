@@ -1,6 +1,6 @@
 /** The sidebar's Session search control, a `sidebar.session.action` layer beside New Session. */
 import clsx from 'clsx'
-import { IconSearchOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconSearchOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionSearchActionProps } from '../contract/slots.ts'
 import css from './SessionSearchAction.module.css'
 

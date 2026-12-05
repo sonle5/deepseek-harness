@@ -2,7 +2,7 @@
 import { memo, useCallback, useId } from 'react'
 import {
   IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, Tooltip,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConversationTurnVersions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
 import css from './TurnVersionSwitcher.module.css'

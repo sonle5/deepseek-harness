@@ -3,9 +3,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { MenuContribution, ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { MenuAction, MenuContribution, ContextMenuTargetMap } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {
   ArchiveSessionInjected, ForkSessionInjected, MoveSessionInjected, PinSessionInjected, RenameSessionInjected, SessionIdInjected,
@@ -94,10 +94,16 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
         },
     }]
   }, [ctx.uiSession.sessionStatus])
-  register('id', 450, [], target => [{
-    id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore: true,
-    run: () => actions.copySessionId(target.sessionId),
-  }])
+  const copyId = (sessionId: SessionId, separatorBefore: boolean): MenuAction => ({
+    id: 'copy', label: t('menu.sessionId'), icon: { key: 'workspace.copy' }, separatorBefore,
+    run: () => actions.copySessionId(sessionId),
+  })
+  register('id', 450, [], target => [copyId(target.sessionId, true)])
+  // The Session header shares the same copy entry, without the separator a row's archive follows.
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'session.id', target: 'sessionHeader', order: 200, observe: () => [ctx.locale],
+    resolve: ({ sessionId }) => [copyId(sessionId, false)],
+  }), 'ui-workspace: header id menu')
   const { copyThreadLink } = actions
   if (copyThreadLink !== undefined) {
     register('link', 460, [], target => [{

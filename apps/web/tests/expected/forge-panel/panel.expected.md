@@ -5,6 +5,9 @@
     - button "工作目录操作"
     - text: dsh-{{worktree}} 工作树 · 基于 release
     - button "工作树目录操作"
+    - button "本地变更 · 0 个文件，新增 0 行，删除 0 行": 本地变更
+    - text: +0 −0
+    - button "本地变更操作"
   - region "变更请求":
     - heading "变更请求" [level=2]
     - text: "1"

@@ -6,7 +6,8 @@
  * share from the return type.
  */
 import { defineStore, type EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { ArchivedFilter } from './tree.ts'
+import { reconcileManualOrder, type ArchivedFilter } from './tree.ts'
+import type { PinOrderSource } from './pin-order.ts'
 
 /** Browser-local order account for the hierarchy-free flat Session list. */
 export const FLAT_SESSION_ORDER_KEY = '__flat_session_order__'
@@ -75,6 +76,13 @@ type WorkspaceViewActions = {
   ) => void
   setPinnedSessionOrder: (draft: WorkspaceViewState, order: readonly string[]) => void
   pinSessionOrder: (draft: WorkspaceViewState, sessionId: string) => void
+  placeForkOrder: (
+    draft: WorkspaceViewState,
+    childId: string,
+    sourceId: string,
+    accountKeys: readonly string[],
+    source: PinOrderSource,
+  ) => void
   setArchivedFilter: (draft: WorkspaceViewState, filter: ArchivedFilter) => void
   setRecentsCollapsed: (draft: WorkspaceViewState, collapsed: boolean) => void
   createSection: (draft: WorkspaceViewState, name: string, memberKey?: string) => void
@@ -140,6 +148,18 @@ export function createWorkspaceViewStore(): EngineStoreHandle<WorkspaceViewState
       // A newly pinned Session drops its stale saved slot, so it leads the Pinned section.
       pinSessionOrder: (d, sessionId) => {
         d.pinnedSessionOrder = (d.pinnedSessionOrder ?? []).filter(id => id !== sessionId)
+      },
+      placeForkOrder: (d, childId, sourceId, accountKeys, source) => {
+        if (d.orderBy !== 'manual') return
+        const selected = new Set(accountKeys)
+        for (const [key, members] of Object.entries(source.members)) {
+          if (!selected.has(key) || d.sessionOrderByAccount[key]?.includes(childId)) continue
+          const order: string[] = reconcileManualOrder(members, d.sessionOrderByAccount[key], source.summaries, source.rowState)
+            .filter(id => id !== childId)
+          const at = order.indexOf(sourceId)
+          if (at === -1) continue
+          d.sessionOrderByAccount[key] = [...order.slice(0, at), childId, ...order.slice(at)]
+        }
       },
       setArchivedFilter: (d, filter: ArchivedFilter) => { d.archivedFilter = filter },
       setRecentsCollapsed: (d, collapsed: boolean) => { d.recentsCollapsed = collapsed },

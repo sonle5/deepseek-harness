@@ -24,13 +24,16 @@ function appearance(element: Locator) {
   })
 }
 
-/** The final font registration leaves its outer edge to the enclosing settings card. */
+/**
+ * The final font registration leaves its outer edge to the enclosing settings
+ * card: the group's last row must draw no separator of its own when the group
+ * ends the General column. The group's own bottom edge belongs to the card.
+ */
 function fontEndSeparators(expander: Locator) {
   return expander.evaluate((button) => {
-    const details = document.getElementById(button.getAttribute('aria-controls')!)
-    const row = details?.lastElementChild ?? button.parentElement!.parentElement!
-    const group = (details ?? row).parentElement!
-    return [row, group].filter(element => parseFloat(getComputedStyle(element).borderBottomWidth) > 0).length
+    const group = button.parentElement!.parentElement!.parentElement!
+    const finalRow = group.lastElementChild!
+    return parseFloat(getComputedStyle(finalRow).borderBottomWidth) > 0 ? 1 : 0
   })
 }
 
@@ -266,9 +269,9 @@ it('shares settings card materials and control sizes in both palettes', async ()
     await expect.poll(() => page.evaluate(() => document.body.hasAttribute('data-ds-dark-theme'))).toBe(palette === 'dark')
     const selectedChoice = await appearance(dialog.getByRole('button', { name: label, exact: true }))
     const unselectedChoice = await appearance(dialog.getByRole('button', { name: palette === 'light' ? '深色' : '浅色', exact: true }))
-    expect(selectedChoice.radius).toBe('20px')
+    expect(selectedChoice.radius).toBe('18px')
     expect(selectedChoice.height).toBeGreaterThanOrEqual(82)
-    expect(unselectedChoice).toMatchObject({ radius: '20px', height: selectedChoice.height, stroke: 'rgba(0, 0, 0, 0)' })
+    expect(unselectedChoice).toMatchObject({ radius: '18px', height: selectedChoice.height, stroke: 'rgba(0, 0, 0, 0)' })
     expect(unselectedChoice.fill).not.toBe('rgba(0, 0, 0, 0)')
     expect(selectedChoice.fill).not.toBe(unselectedChoice.fill)
     expect(selectedChoice.stroke).not.toBe(unselectedChoice.stroke)

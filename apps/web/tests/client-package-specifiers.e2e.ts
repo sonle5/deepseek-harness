@@ -30,7 +30,7 @@ it('gives a prebuilt plugin the same exports for require(<package>) and require(
       const page = await browser.newPage({ locale: 'en-US' })
       const console = watchConsole(page)
       await page.goto(scaffold.authenticatedUrl)
-      await page.getByRole('button', { name: 'New session', exact: true }).first().waitFor()
+      await page.getByRole('button', { name: 'New thread', exact: true }).first().waitFor()
       const entryId = await scaffold.ctx.loader.create({ name: '@fixture/package-specifiers' })
       const read = (): Promise<unknown> => page.evaluate(() =>
         (window as Window & { __fixturePackageSpecifiers?: unknown }).__fixturePackageSpecifiers ?? null)

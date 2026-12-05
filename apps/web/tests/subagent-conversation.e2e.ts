@@ -820,7 +820,7 @@ describe('web e2e: persisted subagent conversation and human continuation', () =
       })
       expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual(defaults)
       await saveFailureShot(page, 'web-subagent-model-selection-preview')
-      const input = page.getByRole('textbox', { name: 'Message or run a task, / commands, @ files or sessions' })
+      const input = page.getByRole('textbox', { name: 'Message or run a task' })
       await input.fill('/')
       await page.getByRole('option', { name: /^Model/ }).click()
       await page.getByRole('option', { name: 'DeepSeek-V4-Flash', exact: true }).click()

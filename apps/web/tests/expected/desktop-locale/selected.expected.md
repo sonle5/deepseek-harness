@@ -1,4 +1,5 @@
 - dialog "Settings":
+  - button "Back to app"
   - text: Settings
   - navigation:
     - button "General"
@@ -6,7 +7,6 @@
     - button "Plugins"
     - button "Agent presets"
   - button "Open configuration file"
-  - button "Close"
   - heading "General" [level=2]
   - region "Preferences":
     - heading "Preferences" [level=3]
@@ -21,6 +21,16 @@
     - button "Decrease font size"
     - text: px
     - button "More font settings"
+    - text: Code font size Used for code blocks, inline code, diffs, and terminal output 11
+    - button "Increase code font size"
+    - button "Decrease code font size"
+    - text: px Terminal font size Used for the sidebar terminal 13
+    - button "Increase terminal font size"
+    - button "Decrease terminal font size"
+    - text: px Reduce motion Turn off non-essential animations and transitions. When off, follows the system setting
+    - switch "Reduce motion"
+    - text: Automatically archive inactive sessions Archive sessions that are not pinned after this many days without activity
+    - button "Off"
   - region "Chat experience":
     - heading "Chat experience" [level=3]
     - text: Default session permission Choose the default permission mode for new sessions
@@ -44,7 +54,7 @@
     - button "Edit shortcuts"
   - region "Data management":
     - heading "Data management" [level=3]
-    - text: Upload session log when using the official model API Help improve DeepSeek models and products.
+    - text: Upload session log when using the official model API Sends Session logs to DeepSeek with official DeepSeek API requests to help improve DeepSeek models.
     - switch "Upload session log when using the official model API"
   - region "Version and updates":
     - heading "Version and updates" [level=3]

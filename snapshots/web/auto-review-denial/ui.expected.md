@@ -8,24 +8,24 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More conversation views"
 - text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools, ran code, ran commands" [expanded]
+- button "Edit message"
+- status: Completed · 1 denied tool call
+- button "Completed in {{duration}} · 1 denied tool call" [expanded]
 - text: Failed
 - button "Tool call Rejected by Auto review"
+- button "Ran code and ran commands" [expanded]
 - button "Catch an Auto-denied inner call 1 tool call" [expanded]
 - button "Source code"
 - text: Failed
 - button "Bash Rejected by Auto review"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto review"': Auto review
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
-- button "1 turns 2 steps"
+- button "1 turn 2 steps"
 
 ## Expanded
 
@@ -37,28 +37,28 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More conversation views"
 - text: Inspect the protected operation, but do not run it unless authorized. {{clock}}
 - button "Copy"
-- status: Completed
-- button "Completed in {{duration}}" [expanded]
-- button "Called tools, ran code, ran commands" [expanded]
+- button "Edit message"
+- status: Completed · 1 denied tool call
+- button "Completed in {{duration}} · 1 denied tool call" [expanded]
 - text: Failed
 - button "Tool call Rejected by Auto review" [expanded]
 - text: "OUT Tool was not executed. Reason: raw reason"
 - button "Inspect"
+- button "Ran code and ran commands" [expanded]
 - button "Catch an Auto-denied inner call 1 tool call" [expanded]
 - button "Source code"
 - text: Failed
 - button "Bash Rejected by Auto review" [expanded]
 - text: "OUT Tool was not executed. Reason: ptc raw reason"
 - button "Inspect"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto review"': Auto review
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
-- button "1 turns 2 steps"
+- button "1 turn 2 steps"
 
 ## Trajectory
 
@@ -70,7 +70,6 @@
   - tablist:
     - tab "Chat"
     - tab "Trajectory" [selected]
-  - button "More conversation views"
 - toolbar "Trajectory toolbar":
   - button "Use actual duration": Duration
   - button "Collapse turns": Turns
@@ -119,9 +118,9 @@
     - region "Rendered result":
       - heading "Rendered result" [level=3]
       - text: "Error: Auto review rejected tool \"bash\"; its body was not executed"
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto review"': Auto review
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
-- button "1 turns 2 steps"
+- button "1 turn 2 steps"

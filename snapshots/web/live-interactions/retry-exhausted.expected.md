@@ -7,20 +7,19 @@
   - tablist:
     - tab "Chat" [selected]
     - tab "Trajectory"
-  - button "More conversation views"
 - text: Reply with a one-sentence description of event sourcing, then stop. {{clock}}
 - button "Copy"
+- button "Edit message"
 - status: Failed
 - button "Failed" [disabled] [expanded]
-- button "Injected context"
 - status: Retried model request (2/2) · {{duration}}
 - button "Retried model request (2/2) {{duration}}"
 - status:
   - text: This turn failedupstream 503
   - code: SERVER
-- textbox "Message or run a task, / commands, @ files or sessions"
+- textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Workspace Write"': Workspace Write
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Continue generating"
-- text: 1 turns 1 steps
+- text: 1 turn 1 step

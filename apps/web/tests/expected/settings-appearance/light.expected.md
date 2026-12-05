@@ -13,17 +13,17 @@
     "height": 36
   },
   "selectedChoice": {
-    "radius": "20px",
+    "radius": "18px",
     "border": "1px",
     "stroke": "rgb(97, 102, 107)",
     "fill": "rgb(235, 238, 242)",
     "height": 84
   },
   "unselectedChoice": {
-    "radius": "20px",
+    "radius": "18px",
     "border": "1px",
     "stroke": "rgba(0, 0, 0, 0)",
-    "fill": "rgb(245, 246, 247)",
+    "fill": "rgb(250, 250, 250)",
     "height": 84
   },
   "usage": {

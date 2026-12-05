@@ -185,7 +185,7 @@ describe('web e2e: workspace recency', () => {
     await expect.poll(titles).toEqual(['New thread', ...TITLES])
     await pick('Manual')
     await expect.poll(titles).toEqual(['New thread', ...TITLES])
-    await assertFixtureInventory(SNAPSHOT_DIR, ['sidebar.expected.md', 'manual-blank.expected.md'])
+    await assertFixtureInventory(SNAPSHOT_DIR, ['sidebar.expected.md', 'manual-blank.expected.md', 'manual-fork.expected.md'])
     expect(tripwire.pageErrors).toEqual([])
     expect(tripwire.warnings).toEqual([])
   })

@@ -1663,6 +1663,24 @@ describe('permanent forget of a Session', () => {
   })
 })
 
+describe('forget without archive or pin', () => {
+  it('detaches a member that is neither archived nor pinned', async () => {
+    const dir = await makeDir('forget-member')
+    const result = await harness({ sessions: [header('m1', dir, 100), header('m2', dir, 200)] })
+    const workspace = result.registry.list()[0]!
+    expect(workspace.sessionIds).toEqual(['m2', 'm1'])
+    const writes = result.changes.length
+
+    await result.registry.forgetSession(brandString<SessionId>('m1'))
+
+    // No archive or pin entry to clear, but the membership still goes.
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(result.registry.pinnedSessionIds).toEqual([])
+    expect(workspace.sessionIds).toEqual(['m2'])
+    expect(result.changes.length).toBeGreaterThan(writes)
+  })
+})
+
 describe('session move between Workspaces', () => {
   it('regroups a session under the target and keeps it there across restart', async () => {
     const from = await makeDir('move-from')

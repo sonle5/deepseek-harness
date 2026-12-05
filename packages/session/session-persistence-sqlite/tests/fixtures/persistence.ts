@@ -1,5 +1,6 @@
 /** Isolated persistence providers sharing one test-owned storage directory. @module */
 import { Context } from '@deepseek-ai/cordis'
+import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +14,9 @@ import SessionStore from '@deepseek-ai/dsh-session'
  * Allocate private storage and close every mounted provider before removing it.
  * @returns storage root and factories for independently owned providers.
  */
+/** The provider's private store, read only by fixture helpers. */
+interface ProviderStore extends SessionPersistence { readonly sqlite: import('../../src/sqlite.ts').SqliteStore }
+
 export async function persistenceFixture() {
   const root = await mkdtemp(join(tmpdir(), 'dsh-sqlite-persistence-'))
   const contexts: Context[] = []
@@ -36,5 +40,16 @@ export async function persistenceFixture() {
       : await context.plugin(JsonlPersistence, { root, compression })
     return { context, persistence: context.sessionPersistence, provider }
   }
-  return { root, mount }
+  /**
+   * The store behind a mounted SQLite provider, for the defensive branches its
+   * public operations guard against but cannot reach on their own.
+   * @param persistence - the provider the fixture mounted.
+   * @returns the store instance that provider owns.
+   */
+  function storeOf(persistence: SessionPersistence): import('../../src/sqlite.ts').SqliteStore {
+    // The provider keeps its store private; this reaches it for the branches no
+    // public operation can trigger, and the declaration stays inside the fixture.
+    return (persistence as ProviderStore).sqlite
+  }
+  return { root, mount, storeOf }
 }

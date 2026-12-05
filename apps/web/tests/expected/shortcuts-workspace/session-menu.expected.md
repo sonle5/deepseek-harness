@@ -9,3 +9,5 @@
   - menuitem "Open in"
   - separator
   - menuitem "Archive session"
+  - separator
+  - menuitem "Delete chat"

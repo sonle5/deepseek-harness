@@ -9,7 +9,7 @@ import { z } from 'zod'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import { SessionPersistence, SessionAlreadyExistsError, SessionPersistenceNotFoundError, materializeCreateHeader } from '@deepseek-ai/dsh-session-persistence'
-import type { SessionAccess, SessionPersistenceCreateOptions, SessionPersistenceOpenOptions,
+import type { SessionAccess, SessionPersistenceCreateOptions, SessionPersistenceDeleteOptions, SessionPersistenceOpenOptions,
   SessionPersistenceStatOptions, SessionPersistenceListOptions, SessionPersistenceSnapshot } from '@deepseek-ai/dsh-session-persistence'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import type { SessionHeader } from '@deepseek-ai/dsh-session'
@@ -93,6 +93,15 @@ export class SqliteSessionPersistence extends SessionPersistence {
    */
   async start(): Promise<void> {
     await this.sqlite.start()
+  }
+
+  /**
+   * Reclaim artifacts a crash left behind: the legacy JSONL reader's delete
+   * tombstones. Startup runs this once, before any Session is listed.
+   * @returns resolution once leftovers are removed or their failure is reported.
+   */
+  async sweepDeleted(): Promise<void> {
+    await this.jsonl.sweepDeleted()
   }
 
   /**
@@ -242,6 +251,26 @@ export class SqliteSessionPersistence extends SessionPersistence {
     }
     options?.signal?.throwIfAborted()
     return [...entries.filter(entry => !known.has(entry.header.id)), ...segmented]
+  }
+
+  async delete(id: SessionId, options?: SessionPersistenceDeleteOptions): Promise<void> {
+    options?.signal?.throwIfAborted()
+    await this.start()
+    // The routing record goes first: a crash then leaves a complete Session
+    // whose legacy reader still shows it, never a record `selected()` cannot
+    // resolve to a row.
+    if (await this.selected(id, options?.signal) !== undefined) {
+      await rm(this.markerPath(id), { force: true })
+      // The removal must be durable before the rows go: a lost `rm` would
+      // leave a record the next run cannot resolve to a Session.
+      await this.syncDirectory()
+      this.publishedRoutes.delete(id)
+      await this.sqlite.remove(id, options?.signal)
+      return
+    }
+    // Otherwise it is a legacy JSONL Session this provider only reads until an
+    // open imports it; the artifact leaves, and an unknown id stays a no-op.
+    await this.jsonl.deleteJsonl(id, options)
   }
 
   async flush(): Promise<void> { await this.sqlite.flush() }

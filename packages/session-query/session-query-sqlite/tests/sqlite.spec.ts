@@ -189,6 +189,7 @@ class TestPersistence extends SessionPersistence {
     })
   }
 
+  delete(): Promise<void> { return Promise.resolve() }
   async list(options?: SessionPersistenceListOptions): Promise<readonly SessionPersistenceSnapshot[]> {
     TestPersistence.listSignals.push(options?.signal)
     TestPersistence.listStarted?.()

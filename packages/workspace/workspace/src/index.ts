@@ -454,6 +454,32 @@ export class WorkspaceRegistry extends Service {
   }
 
   /**
+   * Forget a Session permanently removed from storage: drop it from the archive
+   * and pin sets and from every Workspace that accounts it. Unlike unarchive,
+   * nothing is kept for restoration, so its positions are discarded. A Session
+   * the registry does not mention resolves without writing.
+   * @param sessionId - The removed Session.
+   * @returns resolution after durability.
+   */
+  forgetSession(sessionId: SessionId): Promise<void> {
+    return this.enqueueOperation(async () => {
+      const state = this.requireState()
+      const archived = state.archivedSessionIds.includes(sessionId)
+      const pinned = state.pinnedSessionIds.includes(sessionId)
+      const accounted = this.list().filter(entity => entity.sessionIds.includes(sessionId))
+      if (!archived && !pinned && accounted.length === 0) return
+      if (archived || pinned) {
+        await this.setState({
+          ...state,
+          archivedSessionIds: state.archivedSessionIds.filter(id => id !== sessionId),
+          pinnedSessionIds: state.pinnedSessionIds.filter(id => id !== sessionId),
+        })
+      }
+      for (const entity of accounted) await entity.detachSession(sessionId)
+    })
+  }
+
+  /**
    * The registry-global pin set: sessions surfaced ahead of every unpinned
    * session on grouping surfaces. Pinning never touches workspace accounting.
    * @returns Session ids in pin order (most recently pinned first).

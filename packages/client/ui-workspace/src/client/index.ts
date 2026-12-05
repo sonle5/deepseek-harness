@@ -49,6 +49,7 @@ import {
   type ArchiveSessionInjected, type DirectoryFlowSlotName, type ForkSessionInjected, menuOpenStateFactory, type MoveSessionInjected,
   type PinSessionInjected,
   type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest, type SessionArchiveConfirmTarget,
+  type SessionDeleteConfirmInjected, type SessionDeleteConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SectionActionRequest, type SessionIdInjected, type SessionSearchActionInjected,
   type WorkspaceBrowserInjected,
@@ -61,6 +62,7 @@ import { EMPTY_SELECTION, selectSession, selectionTargets, type SessionSelection
 import { SessionSearchAction } from './rows/SessionSearchAction.tsx'
 import { WorkspaceBrowser } from './rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from './session-actions/ArchiveSession.tsx'
+import { SessionDeleteConfirmDialog } from './session-actions/DeleteSession.tsx'
 import { derive } from './session-actions/derived.ts'
 import { startAutoArchive } from './auto-archive.ts'
 import { AutoArchiveRow, type AutoArchiveRowInjected } from './settings/AutoArchiveRow.tsx'
@@ -328,6 +330,30 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   })
   installWorkspaceShortcuts(ctx, uiWorkspace, shortcutControls, archiveInjected().archiveSession,
     (reason) => { notify({ kind: 'shortcutForkFailed', reason }) }, markSession)
+  // Permanent delete asks once per batch: the dialog names the Session or
+  // counts and lists the batch, says it cannot be undone, and warns when a
+  // running turn will stop.
+  const deleteRequest = createSnapshotStore<SessionDeleteConfirmRequest | null>(null)
+  const requestSessionDelete = (sessionId: SessionId): void => {
+    const targets = targetsOf(sessionId)
+    const summary = sessions.list.getSnapshot().byId
+    deleteRequest.set({
+      sessions: targets.map(id => ({
+        sessionId: id,
+        displayTitle: summary[id]?.displayTitle ?? id,
+        running: summary[id]?.running === true,
+      })),
+    })
+  }
+  const deleteConfirmInjected = (): SessionDeleteConfirmInjected => ({
+    hooks: { deleteRequest },
+    settleSessionDelete: () => { deleteRequest.set(null) },
+    deleteSessions: async (sessionIds) => {
+      const failure = await uiWorkspace.deleteSessions(sessionIds)
+      if (failure === undefined) notify({ kind: 'deletedMany', sessionIds: [...sessionIds] })
+      else throw failure
+    },
+  })
   const archiveConfirmInjected = (): SessionArchiveConfirmInjected => ({
     hooks: { archiveRequest },
     settleSessionArchive: () => { archiveRequest.set(null) },
@@ -587,7 +613,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
   }, SessionMenu))
   registerSessionMenus(ctx, {
     ...pinInjected(), ...archiveInjected(), ...renameInjected(), ...forkInjected(), ...sessionIdInjected(),
-    ...moveInjected(), markSession, sessionSelection,
+    ...moveInjected(), requestSessionDelete, markSession, sessionSelection,
   })
   ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
     yield ctx.slots.register({ name: 'sidebar.workspaces.session.row.action', id: 'archive', order: 100, locale: NS, inject: archiveInjected }, ArchiveSessionRowButton)
@@ -602,6 +628,9 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.session-archive', locale: NS, inject: archiveConfirmInjected,
     }, SessionArchiveConfirmDialog)
+    yield ctx.slots.register({
+      name: 'shell.overlay', id: 'workspace.session-delete', locale: NS, inject: deleteConfirmInjected,
+    }, SessionDeleteConfirmDialog)
     yield ctx.slots.register({
       name: 'shell.overlay', id: 'workspace.row-toast', inject: rowToastInjected,
       children: { 'workspace.toast': { kind: 'keyed', scope: 'root' } },

@@ -6,3 +6,4 @@ Move to project
 Move to section
 Copy Session ID
 Archive session
+Delete chat

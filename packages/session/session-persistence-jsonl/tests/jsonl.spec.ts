@@ -382,11 +382,8 @@ describe('permanent delete', () => {
     await expect(ctx.sessionPersistence.delete(m.id)).rejects.toThrow(/disk full/)
     expect(await readdir(project)).toEqual([expect.stringMatching(/^\.deleted-at\.deleting-[0-9a-f]{12}$/)])
 
-    // Listing skips the tombstone, and the next startup removes it.
+    // Listing skips the tombstone; the startup sweep that reclaims it is covered below.
     expect((await ctx.sessionPersistence.list()).map(snapshot => snapshot.header.id)).not.toContain(m.id)
-    const store = ctx.sessionPersistence as unknown as { sweepDeleted(): Promise<void> }
-    await store.sweepDeleted()
-    expect(await readdir(project)).toEqual([])
     expect(await stat(sessionPath).catch(() => undefined)).toBeUndefined()
     await ctx.fiber.dispose()
   })

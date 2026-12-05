@@ -12,7 +12,7 @@ import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import type { JsonlSessionPersistence as JsonlBackendClass } from '../src/index.ts'
-import { sweepDeletedTombstones, sweepStartupTombstones } from '../src/index.ts'
+import { sweepDeletedTombstones, sweepStartupTombstones } from '../src/sweep.ts'
 import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath,
   logPath, parseGenerationLogFilename, projectDir, projectKey, scanLog, sessionDir, SessionLogScanner,

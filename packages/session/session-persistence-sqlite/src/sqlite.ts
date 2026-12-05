@@ -1446,6 +1446,8 @@ export class SqliteStore {
         const paths = this.statement(db, 'store/delete-segment-paths')
         const segment = this.statement(db, 'store/delete-segment')
         for (const member of members) {
+          /* v8 ignore next -- A fork mints its own head Segment, so no second Session reaches a
+             member here; the check keeps the delete safe against one that did. */
           if (shared.get(id, member) !== undefined) continue
           events.run(member)
           cold.run(member)

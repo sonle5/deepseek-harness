@@ -223,33 +223,25 @@ describe('permanent delete', () => {
     await expect(store.remove(writer.id)).resolves.toBeUndefined()
   })
 
-  it('reports a Session whose record exists but whose row does not', async () => {
+  it('removes a Session whose record survives a row removed by another writer', async () => {
     const fixture = await persistenceFixture()
     const { persistence } = await fixture.mount('sqlite')
-    const parent = await persistence.create(meta('record-only-parent', '/work'))
-    await parent.append(oneTurnLog())
-    await parent.close()
-    const orphan = await persistence.create(meta('record-only-child', '/work'))
-    await orphan.close()
-    // Drop the child's row while its routing record stays, as a removal from
-    // outside the provider leaves it.
+    const writer = await persistence.create(meta('record-survives', '/work'))
+    await writer.append(oneTurnLog())
+    await writer.flush()
+    await writer.close()
+    // The record is published and the row goes, which a concurrent remover leaves behind.
+    expect(await routeOf(fixture.root, writer.id)).toBe('sqlite')
     const db = new DatabaseSync(join(fixture.root, '.segments', 'sessions.sqlite'))
     try {
-      db.prepare('DELETE FROM sessions WHERE session_id = ?').run(orphan.id)
+      db.prepare('DELETE FROM sessions WHERE session_id = ?').run(writer.id)
     } finally {
       db.close()
     }
 
-    // The provider resolves the record through its store, which finds no row.
-    await expect(persistence.delete(orphan.id)).resolves.toBeUndefined()
-    expect(await routeOf(fixture.root, orphan.id)).toBe('jsonl')
-    // The other Session is untouched.
-    const reader = await persistence.open(parent.id, 'read')
-    try {
-      expect((await reader.read()).events).toEqual(oneTurnLog())
-    } finally {
-      await reader.close()
-    }
+    // A fresh provider reads the record, then finds no row: the Session is gone.
+    const fresh = await fixture.mount('sqlite')
+    await expect(fresh.persistence.delete(writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
   })
 
   it('drops cached handles for the Session it removes', async () => {

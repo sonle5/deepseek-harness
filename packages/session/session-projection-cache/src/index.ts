@@ -100,8 +100,8 @@ interface DirtyState {
  * domain at init, checkpoints live sessions on a throttled write-behind
  * (count/interval triggers from {@link Config}) plus three mandatory points —
  * session creation, `turn/end`, and session disposal (the live-to-cold
- * moment) — and serves the
- * cached rows for a session header. Every durable write is fail-soft:
+ * moment) — serves the cached rows for a session header, and drops a record
+ * when its Session is deleted for good. Every durable write is fail-soft:
  * failures log a warning and the cache self-heals on the next write.
  */
 export class SessionProjectionCache extends Service {
@@ -111,6 +111,13 @@ export class SessionProjectionCache extends Service {
 
   private table?: KvTable<SessionId, CheckpointRecord>
   private readonly dirty = new Map<Session, DirtyState>()
+  /**
+   * Ids whose record was deleted for good. A write already awaiting the log
+   * flush, or a cold read of a log removed meanwhile, would otherwise queue
+   * its `put` behind the delete and put the conversation back. A recreated id
+   * (a new lifecycle in the same slot) lifts the block.
+   */
+  private readonly deleted = new Set<SessionId>()
 
   constructor(ctx: Context, public config: Config) {
     super(ctx, 'sessionProjectionCache')
@@ -261,14 +268,17 @@ export class SessionProjectionCache extends Service {
 
   /**
    * Forget one permanently deleted Session's record so no conversation copy
-   * outlives the stored log. Write-behind for the id stops first, so an armed
-   * interval cannot restore the record after it is removed. Fail-soft like
-   * every other write: a failed removal logs a warning, keeps the record for
-   * the next startup sweep, and resolves `false`.
+   * outlives the stored log. The id is blocked before the record is removed,
+   * so write-behind armed for it and every later write (a checkpoint awaiting
+   * its log flush, a cold-read write-back) are dropped instead of restoring
+   * the record, until a Session is created under that id again. Fail-soft
+   * like every other write: a failed removal logs a warning, keeps the record
+   * for the next startup sweep, and resolves `false`.
    * @param id - the deleted session whose record is removed.
    * @returns whether a record was durably removed.
    */
   async deletedSession(id: SessionId): Promise<boolean> {
+    this.deleted.add(id)
     // A Session the caller is deleting is not writing, so it holds no armed interval.
     /* v8 ignore next -- write-behind cannot be pending for an evicted Session */
     for (const [session, state] of [...this.dirty]) {
@@ -312,6 +322,7 @@ export class SessionProjectionCache extends Service {
    * @returns resolution after durability and event emission.
    */
   async write(session: Session): Promise<void> {
+    if (this.deleted.has(session.id)) return
     const rows = this.ctx.sessionProjections.checkpoint(session)
     this.markClean(session)
     // Durability barrier: the checkpoint cut was taken above, so flushing
@@ -322,6 +333,8 @@ export class SessionProjectionCache extends Service {
     // already gone; persistence's own retirement drain covers that path and
     // any residual overreach is caught by the cold read's anchored floor.
     if (this.ctx.sessions.get(session.id) === session) await this.ctx.sessions.flush(session)
+    // The delete raced this flush: the record it removed must not come back.
+    if (this.deleted.has(session.id)) return
     await this.put(
       session.id,
       identityOf(session.header, session.inheritedEventCount),
@@ -357,6 +370,8 @@ export class SessionProjectionCache extends Service {
     )
     // Refresh the row so the next cold read seeds from it; fail-soft and
     // fire-and-forget — a failed write-back only costs a longer tail replay.
+    // A deleted Session's log can still be read mid-delete; its record stays gone.
+    if (this.deleted.has(meta.id)) return restored.snapshot
     void this.put(meta.id, identity, restored.checkpoint).catch((error: unknown) => {
       this.ctx.logger.warn(`session projection cache: cold-read write-back for "${meta.id}" failed (cache stays stale): ${String(error)}`)
     })
@@ -392,7 +407,10 @@ export class SessionProjectionCache extends Service {
     // get its first row only at detach — so a crash, or a fork held live in
     // the store, would leave the seed-derived values (the title) unreadable
     // on the cold list. The creation write captures the seed-derived cut.
+    // A recreated id is a new lifecycle in a deleted Session's slot, so it
+    // caches again (the stored-log identity still keeps the two apart).
     this.ctx.on('session/created', (session: Session) => {
+      this.deleted.delete(session.id)
       void this.flushSoft(session, 'create')
     })
 

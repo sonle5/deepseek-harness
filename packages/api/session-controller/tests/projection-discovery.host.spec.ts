@@ -28,11 +28,14 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 const contexts: Context[] = []
 const roots: string[] = []
 const readAudits: Array<() => void> = []
+/** The current harness's corpus-listing audit; a cache-mounted case replaces it. */
+let auditCorpusLists: (() => void) | undefined
 
 afterEach(async () => {
   try {
     for (const audit of readAudits.splice(0)) audit()
   } finally {
+    auditCorpusLists = undefined
     vi.restoreAllMocks()
     try {
       await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
@@ -54,7 +57,16 @@ async function harness(withPersistence = true) {
   await ctx.sessionProjections.register(titleProjectionDefinition)
   if (withPersistence) {
     await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'logs'), compression: 'none' })
+    // Discovery never lists the corpus; a case whose projection cache lists at
+    // startup replaces this audit with one that allows exactly those calls.
+    const list = vi.spyOn(ctx.sessionPersistence, 'list')
+    auditCorpusLists = () => {
+      expect(list).not.toHaveBeenCalled()
+    }
   }
+  // Read the case's binding, which replaced the harness audit when it mounts a cache.
+  const corpusAudit = (): void => auditCorpusLists?.()
+  readAudits.push(corpusAudit)
   const controller = await createSessionTestController(ctx, {
     defaultModelSelection: () => ({ provider: 'test', model: 'test' }),
     cwd: root,
@@ -136,10 +148,13 @@ async function seedCache(
   await fixture.ctx.plugin(Storage)
   await fixture.ctx.plugin(StorageJson, { root: cacheRoot })
   await fixture.ctx.plugin(StorageDomain, { backend: 'json' })
-  // The cache's startup sweep reads the stored corpus; discovery itself never does.
+  // The cache's own startup sweep lists the corpus once (and fails, so the
+  // seeded record stays); discovery itself must never list it.
   const list = vi.spyOn(fixture.ctx.sessionPersistence, 'list')
   await fixture.ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60_000 })
-  list.mockClear()
+  auditCorpusLists = () => {
+    expect(list).toHaveBeenCalledTimes(1)
+  }
   const write = vi.spyOn(fixture.ctx.sessionProjectionCache, 'write').mockRejectedValue(new Error('unexpected cache write'))
   const hydrate = vi.spyOn(fixture.ctx.sessionProjectionCache, 'hydratePrepared').mockImplementation(() => {
     throw new Error('unexpected cached hydration')

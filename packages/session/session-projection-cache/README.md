@@ -66,7 +66,7 @@ The log leads and the cache follows: a live checkpoint flushes the session's buf
 
 Upgrades never block startup or expose an unproven fold. Records stamped with a version in the spec's `compatibleVersions` remain structurally readable for a current checkpoint rewrite, but a missing or older `formatVersion` never matches a current Session and therefore cannot seed hydration. A lifecycle-matching predecessor title remains available only through the listing hint above because title text is invariant across the adjacent Session-format edges and its row still passes the current projection `stateVersion` and schema. Once the format matches, absent lineage fields decode as the unseeded lineage — exact for unseeded sessions, while a seeded caller fails the identity match and refolds cold. A stored record that still fails schema validation is moved aside as `<id>.json.bak.<stamp>` under the domain's `invalidRecords: 'backup-and-skip'` policy, logged with its cause, and rebuilt by the next checkpoint.
 
-A record never outlives its Session log as a readable document. `deletedSession(id)` removes one Session's record durably and stops its pending write-behind (fail-soft: a failure logs a warning, keeps the record, and resolves `false`); the Session command that permanently deletes a chat calls it after the stored log is gone. At startup, when `sessionPersistence` is present, the service lists stored Sessions and removes every record whose id has neither a stored log nor a live Session, so an instance killed mid-delete or a build predating the removal self-heals on its next boot. A listing failure fails the cache's start rather than risking a record a deployment still stores.
+A deleted Session's record does not stay readable. `deletedSession(id)` blocks every later write for that id and removes the record durably; a failed removal logs a warning, keeps the record, and resolves `false`, so the record then stays until a startup sweep. The Session command that permanently deletes a chat calls it after the stored log is gone, which covers a checkpoint still awaiting its log flush and a cold read that starts mid-delete. At startup the service lists stored Sessions through `sessionPersistence` and removes every record whose id has neither a stored log nor a live Session, so an instance killed mid-delete or a build predating the removal repairs itself on its next boot; a failed listing fails the cache's start rather than risk a record a deployment still stores.
 
 -----
 
@@ -84,7 +84,7 @@ The cache is a fold shortcut over the projection registry's checkpoint face, sto
 
 ### Read and write ownership
 
-The cache stores one version-stamped document per session in the `session_projcache` domain. It does not depend on a session-persistence backend, call `locate`, or inspect per-session directories. A malformed or stale record reads as absent, and consumers that require a cold value own any log refold.
+The cache stores one version-stamped document per session in the `session_projcache` domain. It never calls `locate`, never inspects per-session directories, and reads no log: the folder read it needs, the id set of stored Sessions at startup, comes from `sessionPersistence.list()`. A malformed or stale record reads as absent, and consumers that require a cold value own any log refold.
 
 ### Source map
 
@@ -128,7 +128,7 @@ These limits define where the cache needs operational care. They are current pac
 
 - **No eviction or retention surface beyond Session deletion** — live Sessions' records accumulate until their Session is deleted; pruning anything else is out-of-band maintenance, same stance as session persistence itself.
 - **Interval throttle is per-session coarse** — the timer arms at the first dirty event after a clean write; a steady sub-threshold trickle writes once per interval, not a sliding window.
-- **No cache-side cold refold** — the cache serves and refreshes its rows but never reads the session log (it does not depend on the persistence layer); a consumer that needs a guaranteed cold snapshot refolds from the log itself.
+- **No cache-side cold refold** — the cache serves and refreshes its rows and never reads a session log; its only persistence read is the startup listing of stored Session ids, so a consumer that needs a guaranteed cold snapshot refolds from the log itself.
 - **Every schema or domain-version change must prove its upgrade story** — a change to the stored record schema or the domain version lands in the same PR with an archived fixture of the previously shipped on-disk format under `tests/fixtures/` and test cases in `tests/fixtures.spec.ts` proving the chosen disposition: read-compat recovery (`compatibleVersions`), current-version rewrite, or backup-and-skip salvage. A bump whose old records are simply discarded still proves that the discard neither causes startup to fail nor poisons the tree.
 
 <a id="dev-note"></a>

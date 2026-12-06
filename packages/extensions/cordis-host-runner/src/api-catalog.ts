@@ -4037,7 +4037,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'sessionProjectionCache',
     summary: 'The persisted projection cache service.',
-    description: 'The persisted projection cache service. Opens the `session_projcache` domain at init, checkpoints live sessions on a throttled write-behind (count/interval triggers from Config) plus three mandatory points — session creation, `turn/end`, and session disposal (the live-to-cold moment) — and serves the cached rows for a session header. Every durable write is fail-soft: failures log a warning and the cache self-heals on the next write.',
+    description: 'The persisted projection cache service. Opens the `session_projcache` domain at init, checkpoints live sessions on a throttled write-behind (count/interval triggers from Config) plus three mandatory points — session creation, `turn/end`, and session disposal (the live-to-cold moment) — serves the cached rows for a session header, and drops a record when its Session is deleted for good. Every durable write is fail-soft: failures log a warning and the cache self-heals on the next write.',
     methods: [
       {
         signature: 'cachedSnapshot( meta: SessionHeader, keys?: ProjectionKeySelection, ): ProjectionSnapshot | undefined',
@@ -4056,6 +4056,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Hydrate projection cells for an already-prepared Session without another persistence read. The cache seeds matching rows; the supplied exact log advances every unit to the observation cut. No checkpoint is written because the logical observation may contain recovery events not yet durable.',
         parameters: [{ name: 'session', description: 'exact unpublished Session retained by persistence.' }, { name: 'events', description: 'exact logical event prefix represented by the observation.' }],
         returns: 'all projection values at the event cut.',
+      },
+      {
+        signature: 'async deletedSession(id: SessionId): Promise<boolean>',
+        description: 'Forget one permanently deleted Session\'s record so no conversation copy outlives the stored log. The id is blocked before the record is removed, so write-behind armed for it and every later write (a checkpoint awaiting its log flush, a cold-read write-back) are dropped instead of restoring the record, until a Session is created under that id again. Fail-soft like every other write: a failed removal logs a warning, keeps the record for the next startup sweep, and resolves `false`.',
+        parameters: [{ name: 'id', description: 'the deleted session whose record is removed.' }],
+        returns: 'whether a record was durably removed.',
       },
       {
         signature: 'async write(session: Session): Promise<void>',

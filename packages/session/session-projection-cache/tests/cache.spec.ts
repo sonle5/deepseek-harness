@@ -11,7 +11,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -141,7 +141,6 @@ interface HarnessOptions {
 
 const contexts: Context[] = []
 const roots: string[] = []
-const cleanups: (() => Promise<void>)[] = []
 
 async function harness(options: HarnessOptions = {}) {
   const root = options.root ?? await mkdtemp(join(tmpdir(), 'dsh-projcache-'))
@@ -241,7 +240,6 @@ async function seedRecord(
 
 afterEach(async () => {
   vi.useRealTimers()
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })))
 })
@@ -987,19 +985,84 @@ describe('SessionProjectionCache record removal', () => {
   })
 
   it('contains a durable removal failure: logs a warning and keeps the record for a retry', async () => {
-    const { ctx, root, note, cache } = await harness()
+    const { ctx, note, cache } = await harness()
     const id = brandString<SessionId>('remove-fails')
     const created = whenWritten(ctx, id)
     const session = ctx.sessions.create(id)
     await created
-    // Lockdown of the document's directory makes its atomic rename fail.
-    const dir = dirname(recordPath(root, id))
-    await chmod(dir, 0o500)
-    cleanups.push(async () => { await chmod(dir, 0o700) })
+    // The medium refuses the removal: the record stays for the next sweep.
+    vi.spyOn(ctx.storageDomain.get(projectionCacheDomainSpec.name)!.table('sessions'), 'delete')
+      .mockRejectedValue(new Error('medium read-only'))
 
     expect(await cache.deletedSession(id)).toBe(false)
     expect(note).toHaveBeenCalledWith(expect.stringContaining(`record removal for "${id}" failed`))
     expect(cache.cachedSnapshot(session.header)).toBeDefined()
+  })
+
+  it('drops a checkpoint that was awaiting its log flush when the Session is deleted', async () => {
+    const { ctx, root, cache } = await harness()
+    const id = brandString<SessionId>('late-write')
+    const created = whenWritten(ctx, id)
+    const session = ctx.sessions.create(id)
+    await created
+    // Hold the durability barrier so the checkpoint is in flight, then delete.
+    const release = Promise.withResolvers<null>()
+    const reached = Promise.withResolvers<null>()
+    vi.spyOn(ctx.sessions, 'flush').mockImplementation(async () => {
+      reached.resolve(null)
+      await release.promise
+      return false
+    })
+    const write = cache.write(session)
+    await reached.promise
+    expect(await cache.deletedSession(id)).toBe(true)
+    release.resolve(null)
+    await write
+
+    // The late write must not put the plaintext record back.
+    expect(cache.cachedSnapshot(session.header)).toBeUndefined()
+    expect(await storedRows(root, id)).toBeUndefined()
+    expect(await readdir(join(root, projectionCacheDomainSpec.name, 'sessions'))).not.toContain(`${id}.json`)
+  })
+
+  it('drops a cold-read write-back issued after the Session is deleted', async () => {
+    const { root, cache } = await harness()
+    // A record reaches the medium with no live Session, as a cold read leaves it.
+    const id = brandString<SessionId>('late-cold')
+    const header = headerOf(id)
+    cache.coldSnapshot(header, SessionLogOffset(0), [])
+    await vi.waitFor(async () => {
+      expect(await storedRows(root, id)).toBeDefined()
+    })
+    expect(await cache.deletedSession(id)).toBe(true)
+
+    cache.coldSnapshot(header, SessionLogOffset(0), [])
+
+    expect(cache.cachedSnapshot(header)).toBeUndefined()
+    expect(await storedRows(root, id)).toBeUndefined()
+  })
+
+  it('drops a write that started before the delete and resumed after it', async () => {
+    const { ctx, root, cache } = await harness()
+    const id = brandString<SessionId>('forgotten')
+    const created = whenWritten(ctx, id)
+    const session = ctx.sessions.create(id)
+    await created
+    expect(await cache.deletedSession(id)).toBe(true)
+    // The store keeps handing out the deleted Session for a moment.
+    vi.spyOn(ctx.sessions, 'get').mockReturnValue(session)
+
+    // Neither an explicit checkpoint nor a detach recreates the record.
+    await cache.write(session)
+    mark(session, ['again'])
+    endTurn(session)
+    await new Promise(resolve => setTimeout(resolve, 10))
+
+    // The cold read of a log that still exists mid-delete leaves it gone too.
+    cache.coldSnapshot(session.header, SessionLogOffset(0), [])
+
+    expect(cache.cachedSnapshot(session.header)).toBeUndefined()
+    expect(await storedRows(root, id)).toBeUndefined()
   })
 })
 

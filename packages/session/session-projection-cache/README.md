@@ -66,6 +66,8 @@ The log leads and the cache follows: a live checkpoint flushes the session's buf
 
 Upgrades never block startup or expose an unproven fold. Records stamped with a version in the spec's `compatibleVersions` remain structurally readable for a current checkpoint rewrite, but a missing or older `formatVersion` never matches a current Session and therefore cannot seed hydration. A lifecycle-matching predecessor title remains available only through the listing hint above because title text is invariant across the adjacent Session-format edges and its row still passes the current projection `stateVersion` and schema. Once the format matches, absent lineage fields decode as the unseeded lineage — exact for unseeded sessions, while a seeded caller fails the identity match and refolds cold. A stored record that still fails schema validation is moved aside as `<id>.json.bak.<stamp>` under the domain's `invalidRecords: 'backup-and-skip'` policy, logged with its cause, and rebuilt by the next checkpoint.
 
+A record never outlives its Session log as a readable document. `deletedSession(id)` removes one Session's record durably and stops its pending write-behind (fail-soft: a failure logs a warning, keeps the record, and resolves `false`); the Session command that permanently deletes a chat calls it after the stored log is gone. At startup, when `sessionPersistence` is present, the service lists stored Sessions and removes every record whose id has neither a stored log nor a live Session, so an instance killed mid-delete or a build predating the removal self-heals on its next boot. A listing failure fails the cache's start rather than risking a record a deployment still stores.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -124,7 +126,7 @@ None; the cache never assembles or sends provider requests.
 
 These limits define where the cache needs operational care. They are current package constraints, not a task backlog.
 
-- **No eviction or retention surface** — records accumulate per session; pruning stored checkpoints is out-of-band maintenance, same stance as session persistence itself.
+- **No eviction or retention surface beyond Session deletion** — live Sessions' records accumulate until their Session is deleted; pruning anything else is out-of-band maintenance, same stance as session persistence itself.
 - **Interval throttle is per-session coarse** — the timer arms at the first dirty event after a clean write; a steady sub-threshold trickle writes once per interval, not a sliding window.
 - **No cache-side cold refold** — the cache serves and refreshes its rows but never reads the session log (it does not depend on the persistence layer); a consumer that needs a guaranteed cold snapshot refolds from the log itself.
 - **Every schema or domain-version change must prove its upgrade story** — a change to the stored record schema or the domain version lands in the same PR with an archived fixture of the previously shipped on-disk format under `tests/fixtures/` and test cases in `tests/fixtures.spec.ts` proving the chosen disposition: read-compat recovery (`compatibleVersions`), current-version rewrite, or backup-and-skip salvage. A bump whose old records are simply discarded still proves that the discard neither causes startup to fail nor poisons the tree.

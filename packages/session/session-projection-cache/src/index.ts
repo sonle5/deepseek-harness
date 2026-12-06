@@ -16,7 +16,8 @@
  * @module @deepseek-ai/dsh-session-projection-cache
  */
 
-import { Context, Service } from '@deepseek-ai/cordis'
+import { Service } from '@deepseek-ai/cordis'
+import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { snapshotJsonValue } from '@deepseek-ai/dsh-util-values'
 import { SessionLogOffset } from '@deepseek-ai/dsh-session'
@@ -32,6 +33,7 @@ import type {
   ProjectionSnapshot,
   SessionProjectionMap,
 } from '@deepseek-ai/dsh-session-projection'
+import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import type { KvTable } from '@deepseek-ai/dsh-storage-domain'
 import { projectionCacheDomainSpec } from './spec.ts'
 import type { CheckpointIdentity, CheckpointRecord } from './spec.ts'
@@ -114,12 +116,24 @@ export class SessionProjectionCache extends Service {
     super(ctx, 'sessionProjectionCache')
   }
 
-  /** Open the domain and install the write-behind listeners. */
+  /** Open the domain, install the write-behind listeners, and sweep orphaned records. */
   protected async [Service.init](): Promise<void> {
     const domain = await this.ctx.storageDomain.open(projectionCacheDomainSpec)
     this.ctx.effect(() => () => domain.close(), 'sessionProjectionCache.domainClose')
     this.table = domain.table('sessions')
     this.installWritePath()
+    // Only a deployment that also lends the service the persistence layer can
+    // tell an orphaned record from a live one.
+    const persistence = this.ctx.get('sessionPersistence')
+    /* v8 ignore next -- persistence is mandatory for this package's deployments */
+    if (persistence !== undefined) await this.sweepOrphans(persistence)
+  }
+
+  /** Drop one Session's dirty bookkeeping and its armed interval trigger. */
+  private clearDirty(session: Session, state: DirtyState): void {
+    /* v8 ignore next -- an evicted Session has no armed interval */
+    if (state.timer !== undefined) clearTimeout(state.timer)
+    this.dirty.delete(session)
   }
 
   /**
@@ -243,6 +257,49 @@ export class SessionProjectionCache extends Service {
       // stale schema cannot make a valid Session unreadable.
       return this.ctx.sessionProjections.hydrate(session, {}, events, SessionLogOffset(0))
     }
+  }
+
+  /**
+   * Forget one permanently deleted Session's record so no conversation copy
+   * outlives the stored log. Write-behind for the id stops first, so an armed
+   * interval cannot restore the record after it is removed. Fail-soft like
+   * every other write: a failed removal logs a warning, keeps the record for
+   * the next startup sweep, and resolves `false`.
+   * @param id - the deleted session whose record is removed.
+   * @returns whether a record was durably removed.
+   */
+  async deletedSession(id: SessionId): Promise<boolean> {
+    // A Session the caller is deleting is not writing, so it holds no armed interval.
+    /* v8 ignore next -- write-behind cannot be pending for an evicted Session */
+    for (const [session, state] of [...this.dirty]) {
+      if (session.id === id) this.clearDirty(session, state)
+    }
+    try {
+      return await this.requireTable().delete(id)
+    } catch (error: unknown) {
+      this.ctx.logger.warn(`session projection cache: record removal for "${id}" failed (the next startup sweep retries): ${String(error)}`)
+      return false
+    }
+  }
+
+  /**
+   * Remove every record whose Session has neither a stored log nor a live
+   * Session in this process: a Session created while the listing runs is live,
+   * so its record is kept. NOT fail-soft — a failed listing rejects the
+   * cache's start, because nothing can then tell an orphaned record apart.
+   * @param persistence - the stored-session listing oracle.
+   * @returns resolution after the removal.
+   */
+  private async sweepOrphans(persistence: SessionPersistence): Promise<void> {
+    const listed = await persistence.list()
+    const stored = new Set(listed.map(snapshot => snapshot.header.id))
+    const cached = [...this.requireTable().keys()]
+    // A live Session has its log in this process before the log materializes,
+    // and its later detach checkpoint is a legitimate write.
+    const live = new Set(this.ctx.sessions.list().map(session => session.id))
+    const orphans = cached.filter(id => !stored.has(id) && !live.has(id))
+    // An empty batch is a no-op, so a clean startup costs one call and no write.
+    await this.requireTable().deleteMany(orphans)
   }
 
   /**

@@ -329,9 +329,11 @@ export class SessionCommandController {
 
   /**
    * Permanently remove one Session: evict a live Agent and its Session, drop
-   * the Workspace entries, remove the stored log, and announce the removal so
-   * derived read models and clients drop the row. The stored log goes last, so
-   * no live loop is ever left writing into removed storage.
+   * the Workspace entries, remove the stored log, drop the projection-cache
+   * record too so no copy of the conversation outlives the log, and announce
+   * the removal so derived read models and clients drop the row. The stored
+   * log goes last among live writers, so no live loop is ever left writing
+   * into removed storage.
    * @param request - Session identity to remove.
    * @returns the removed Session id.
    */
@@ -349,6 +351,8 @@ export class SessionCommandController {
       }
       await this.ctx.workspaceRegistry.forgetSession(sessionId)
       await persisted.delete(sessionId)
+      // Last, so a failed delete above keeps the row that still describes a stored log.
+      await this.ctx.get('sessionProjectionCache')?.deletedSession(sessionId)
     } catch (error: unknown) {
       if (error instanceof RemoteError) throw error
       throw new RemoteError('session/delete-unavailable', `session "${sessionId}" could not be deleted`, { sessionId, reason: 'storage' }, { cause: error })

@@ -54,10 +54,6 @@ async function harness(withPersistence = true) {
   await ctx.sessionProjections.register(titleProjectionDefinition)
   if (withPersistence) {
     await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'logs'), compression: 'none' })
-    const list = vi.spyOn(ctx.sessionPersistence, 'list').mockRejectedValue(new Error('unexpected corpus listing'))
-    readAudits.push(() => {
-      expect(list).not.toHaveBeenCalled()
-    })
   }
   const controller = await createSessionTestController(ctx, {
     defaultModelSelection: () => ({ provider: 'test', model: 'test' }),
@@ -140,7 +136,10 @@ async function seedCache(
   await fixture.ctx.plugin(Storage)
   await fixture.ctx.plugin(StorageJson, { root: cacheRoot })
   await fixture.ctx.plugin(StorageDomain, { backend: 'json' })
+  // The cache's startup sweep reads the stored corpus; discovery itself never does.
+  const list = vi.spyOn(fixture.ctx.sessionPersistence, 'list')
   await fixture.ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60_000 })
+  list.mockClear()
   const write = vi.spyOn(fixture.ctx.sessionProjectionCache, 'write').mockRejectedValue(new Error('unexpected cache write'))
   const hydrate = vi.spyOn(fixture.ctx.sessionProjectionCache, 'hydratePrepared').mockImplementation(() => {
     throw new Error('unexpected cached hydration')

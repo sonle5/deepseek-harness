@@ -11,7 +11,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -24,6 +24,7 @@ import SessionStore, {
   SessionSeq,
 } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
+import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
 import type { SessionProjectionSummaryExcluded } from '@deepseek-ai/dsh-session-projection/types'
@@ -140,6 +141,7 @@ interface HarnessOptions {
 
 const contexts: Context[] = []
 const roots: string[] = []
+const cleanups: (() => Promise<void>)[] = []
 
 async function harness(options: HarnessOptions = {}) {
   const root = options.root ?? await mkdtemp(join(tmpdir(), 'dsh-projcache-'))
@@ -154,8 +156,10 @@ async function harness(options: HarnessOptions = {}) {
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.sessionProjections.register(marksUnit(options.stateVersion))
+  // The harness mounts no persistence, so startup has no orphan to judge.
+  const note = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
   const fiber = await ctx.plugin(SessionProjectionCache, options.config ?? { writeEveryEvents: 100, writeIntervalMs: 60_000 })
-  return { ctx, root, fiber, cache: ctx.sessionProjectionCache }
+  return { ctx, root, fiber, note, cache: ctx.sessionProjectionCache }
 }
 
 const mark = (session: Session, marks: string[]): SessionEvent =>
@@ -208,6 +212,16 @@ async function storedRows(root: string, id: Session['id']): Promise<CheckpointRe
   return (await storedRecord(root, id))?.rows
 }
 
+interface SweepOrphans {
+  (this: SessionProjectionCache, persistence: Pick<SessionPersistence, 'list'>): Promise<void>
+}
+
+/** The private startup sweep, over a persistence oracle the caller controls. */
+const sweepOrphans = Object.getOwnPropertyDescriptor(
+  SessionProjectionCache.prototype,
+  'sweepOrphans',
+)?.value as SweepOrphans
+
 /** Pre-seed one session's record document with a stored checkpoint record. */
 async function seedRecord(
   root: string,
@@ -227,6 +241,7 @@ async function seedRecord(
 
 afterEach(async () => {
   vi.useRealTimers()
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
   await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })))
 })
@@ -947,5 +962,146 @@ describe('SessionProjectionCache summary reads', () => {
     })
     // No record for this id: a key-subset read reports absence like the complete face.
     expect(cache.cachedSnapshot(headerOf(brandString<SessionId>('summary-absent')), summaryKeys)).toBeUndefined()
+  })
+})
+
+describe('SessionProjectionCache record removal', () => {
+  it('deletedSession drops the record durably and stops its pending write-behind', async () => {
+    const { ctx, root, cache } = await harness()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const target = await ownedSession(ctx, brandString<SessionId>('deleted'))
+    const other = await ownedSession(ctx, brandString<SessionId>('other'))
+    mark(target.session, ['secret']) // both timers armed, no write yet
+    mark(other.session, ['kept'])
+
+    expect(await cache.deletedSession(target.session.id)).toBe(true)
+    expect(cache.cachedSnapshot(target.session.header)).toBeUndefined()
+    expect(await cache.deletedSession(target.session.id)).toBe(false)
+    // The unrelated Session's armed interval still writes its own record.
+    const written = whenWritten(ctx, other.session.id)
+    await vi.advanceTimersByTimeAsync(120_000)
+    await written
+    expect(await storedRows(root, other.session.id)).toBeDefined()
+    expect(await storedRows(root, target.session.id)).toBeUndefined()
+    expect(cache.cachedSnapshot(target.session.header)).toBeUndefined()
+  })
+
+  it('contains a durable removal failure: logs a warning and keeps the record for a retry', async () => {
+    const { ctx, root, note, cache } = await harness()
+    const id = brandString<SessionId>('remove-fails')
+    const created = whenWritten(ctx, id)
+    const session = ctx.sessions.create(id)
+    await created
+    // Lockdown of the document's directory makes its atomic rename fail.
+    const dir = dirname(recordPath(root, id))
+    await chmod(dir, 0o500)
+    cleanups.push(async () => { await chmod(dir, 0o700) })
+
+    expect(await cache.deletedSession(id)).toBe(false)
+    expect(note).toHaveBeenCalledWith(expect.stringContaining(`record removal for "${id}" failed`))
+    expect(cache.cachedSnapshot(session.header)).toBeDefined()
+  })
+})
+
+describe('SessionProjectionCache startup sweep', () => {
+  it('drops records whose Session no longer has a stored log and keeps stored and live ones', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-projcache-'))
+    roots.push(root)
+    const rows: CheckpointRecord['rows'] = { 'cache-test/marks': { ver: 1, seq: SessionSeq(1), val: { marks: ['x'] } } }
+    await seedRecord(root, 'orphan-a', rows)
+    await seedRecord(root, 'orphan-b', rows)
+    await seedRecord(root, 'live-stored', rows)
+    // The listing runs once, while the service is not yet injectable: a
+    // Session created then is live, so its creation checkpoint is a keeper.
+    const live = brandString<SessionId>('live-unsaved')
+    const listed = Promise.withResolvers<readonly { header: SessionHeader }[]>()
+    const attempts = Promise.withResolvers<Context>()
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(Storage)
+    await ctx.plugin({ name: storageJsonName, inject: storageJsonInject, apply: storageJsonApply, Config: storageJsonConfig }, { root })
+    await ctx.plugin({ name: storageDomainName, inject: storageDomainInject, apply: storageDomainApply, Config: storageDomainConfig }, { backend: 'json' })
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.sessionProjections.register(marksUnit())
+    ctx.provide('sessionPersistence', {
+      list: () => {
+        attempts.resolve(ctx)
+        return listed.promise
+      },
+    } as never)
+    const starting = ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60_000 })
+    await attempts.promise
+    const created = whenWritten(ctx, live)
+    const session = ctx.sessions.create(live)
+    listed.resolve([{ header: headerOf(brandString<SessionId>('live-stored')) }])
+    await starting
+    await created
+
+    expect(await storedRows(root, brandString<SessionId>('orphan-a'))).toBeUndefined()
+    expect(await storedRows(root, brandString<SessionId>('orphan-b'))).toBeUndefined()
+    expect(await storedRows(root, brandString<SessionId>('live-stored'))).toBeDefined()
+    expect(ctx.sessionProjectionCache.cachedSnapshot(session.header)).toBeDefined()
+    expect(await storedRows(root, live)).toBeDefined()
+  })
+
+  it('removes nothing when the stored-session listing fails', async () => {
+    const listed = Promise.withResolvers<readonly { header: SessionHeader }[]>()
+    const attempts = Promise.withResolvers<null>()
+    const ctx = new Context()
+    const root = await mkdtemp(join(tmpdir(), 'dsh-projcache-'))
+    roots.push(root)
+    await seedRecord(root, 'kept', { 'cache-test/marks': { ver: 1, seq: SessionSeq(1), val: { marks: ['x'] } } })
+    await ctx.plugin(Storage)
+    await ctx.plugin({ name: storageJsonName, inject: storageJsonInject, apply: storageJsonApply, Config: storageJsonConfig }, { root })
+    await ctx.plugin({ name: storageDomainName, inject: storageDomainInject, apply: storageDomainApply, Config: storageDomainConfig }, { backend: 'json' })
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.sessionProjections.register(marksUnit())
+    ctx.provide('sessionPersistence', {
+      list: () => {
+        attempts.resolve(null)
+        return listed.promise
+      },
+    } as never)
+    // A failed listing ends the startup; the deployment boots without the cache.
+    const failure = ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60_000 })
+      .then(() => undefined, (error: unknown) => String(error))
+    await attempts.promise
+    listed.reject(new Error('unreadable root'))
+    expect(await failure).toContain('unreadable root')
+    await ctx.fiber.dispose()
+
+    // Without a listing, no record can be judged orphaned, so none was removed.
+    expect(await storedRows(root, brandString<SessionId>('kept'))).toBeDefined()
+  })
+
+  it('removes the record of a Session the persistence backend no longer stores', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-projcache-'))
+    roots.push(root)
+    const ctx = new Context()
+    contexts.push(ctx)
+    await ctx.plugin(Storage)
+    await ctx.plugin({ name: storageJsonName, inject: storageJsonInject, apply: storageJsonApply, Config: storageJsonConfig }, { root })
+    await ctx.plugin({ name: storageDomainName, inject: storageDomainInject, apply: storageDomainApply, Config: storageDomainConfig }, { backend: 'json' })
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.sessionProjections.register(marksUnit())
+    await ctx.plugin(SessionProjectionCache, { writeEveryEvents: 100, writeIntervalMs: 60_000 })
+    const cache = ctx.sessionProjectionCache
+    // A record reaches the medium with no live Session, as a cold-read write-back does.
+    const id = brandString<SessionId>('sweep-gone')
+    const header = headerOf(id)
+    cache.coldSnapshot(header, SessionLogOffset(0), [])
+    await vi.waitFor(async () => {
+      expect(await storedRows(root, id)).toBeDefined()
+    })
+
+    // The private sweep, over a persistence oracle that stores no such log.
+    const oracle: Pick<SessionPersistence, 'list'> = { list: async () => [] }
+    await sweepOrphans.call(cache, oracle)
+
+    expect(cache.cachedSnapshot(header)).toBeUndefined()
+    expect(await storedRows(root, id)).toBeUndefined()
   })
 })

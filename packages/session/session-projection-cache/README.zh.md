@@ -66,6 +66,8 @@ kind: "package-reference"
 
 升级绝不拖垮启动，也不会暴露未经证明的折叠结果。版本戳落在 spec `compatibleVersions` 集合内的记录仍可被结构化读取并等待当前检查点重写，但缺失或更旧的 `formatVersion` 绝不匹配当前 Session，因此不能作为 hydrate seed。生命周期匹配的 predecessor title 只能通过上述列表 hint 读取，因为 title 文本在相邻 Session format edge 之间保持不变，并且该 row 仍须通过当前 projection `stateVersion` 与 schema。格式匹配后，缺失的 lineage 字段解码为 unseeded lineage——对非 fork 会话精确无误，seeded 调用方则通不过身份比对、回落冷折叠。仍然通不过 schema 校验的存量记录会按域的 `invalidRecords: 'backup-and-skip'` 策略移出为 `<id>.json.bak.<时间戳>`、连同原因写入日志，并由下一次检查点重建。
 
+记录绝不会作为可读文档比它的会话日志活得更久。`deletedSession(id)` 持久化删除一个会话的记录并停止它待写的 write-behind（失败软着陆：记录警告、保留记录并返回 `false`）；永久删除对话的会话命令在存储日志消失后调用它。启动时若注入了 `sessionPersistence`，服务会列出已存储会话，并删除既没有存储日志、也没有活会话的所有记录，因此中途被杀死的实例或是早于该删除逻辑的构建都会在下次启动时自行修复。列出失败会让缓存的启动失败，而不是冒险删除部署仍在存储的记录。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -124,7 +126,7 @@ kind: "package-reference"
 
 这些限制说明缓存何时需要运维注意。它们是当前包约束，不是任务积压。
 
-- **无淘汰或保留接口**——记录按会话持续累积；清理已存储检查点属于带外维护，与会话持久化采用相同策略。
+- **除会话删除外无淘汰或保留接口**——活会话的记录会一直累积，直到其会话被删除；其余清理属于带外维护，与会话持久化采用相同策略。
 - **间隔节流采用按会话的粗粒度控制**——一次无脏数据的写入完成后，计时器在首个脏事件到达时启动；持续但低于条数阈值的事件流每间隔写入一次，而非滑动窗口。
 - **缓存侧不做冷重折叠**——缓存只服务并刷新自己的记录，从不读取会话日志，因为它不依赖持久化层；需要保证冷快照的消费方自行从日志重新折叠。
 - **每次 schema 或域版本变更都必须论证升级路径**——改动存储记录 schema 或域版本时，同一 PR 必须在 `tests/fixtures/` 下归档此前已发布磁盘格式的 fixture（测试前置数据），并在 `tests/fixtures.spec.ts` 中用测试论证所选的处置方式：读兼容恢复（`compatibleVersions`）、当前版本重写，或 backup-and-skip 抢救。即便选择直接丢弃旧记录的 bump，也要证明丢弃既不会导致启动失败，也不会污染缓存树。

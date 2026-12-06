@@ -458,6 +458,20 @@ abstract flush(): Promise<void>
 abstract stat(id: SessionId, options?: SessionPersistenceStatOptions): Promise<SessionPersistenceSnapshot | undefined>
 
 /**
+ * Permanently remove one stored session and every byte it occupies in this
+ * backend. An unknown id resolves without an error, so a repeated request
+ * from another surface is a no-op.
+ *
+ * A backend whose storage is written through live handles refuses while a
+ * write handle still owns the id. Removal is atomic against a crash: a
+ * reader afterwards observes either the complete session or none of it.
+ * @param id - the stored session to remove.
+ * @param options - optional cancellation.
+ * @throws {SessionAlreadyOwnedError} while a write handle still owns the id.
+ */
+abstract delete(id: SessionId, options?: SessionPersistenceDeleteOptions): Promise<void>
+
+/**
  * List every stored session visible to this process, in no promised order.
  * @param options - optional cancellation.
  * @returns one snapshot per stored session.

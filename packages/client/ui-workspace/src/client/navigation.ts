@@ -520,6 +520,22 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     await this.workspaces.unarchiveSession(sessionId)
   }
 
+  /**
+   * Permanently delete Sessions through the Host. A deleted Session that the
+   * main view shows is closed first, so no view outlives its record.
+   * @param sessionIds - Sessions to delete.
+   * @returns the first Host failure, after every request settled.
+   */
+  async deleteSessions(sessionIds: readonly SessionId[]): Promise<Error | undefined> {
+    if (this.mainReference !== undefined && sessionIds.includes(this.mainReference.sessionId)) this.clearMain()
+    let failure: Error | undefined
+    for (const sessionId of sessionIds) {
+      const result = await this.ctx.remote.session.deleteSession({ sessionId })
+      failure ??= result.ok ? undefined : new Error(result.error.message)
+    }
+    return failure
+  }
+
   async moveSession(sessionId: SessionId, workspaceId: WorkspaceId): Promise<RemoteFailure | undefined> {
     const result = await this.ctx.remote.session.moveToWorkspace({ sessionId, workspaceId })
     return result.ok ? undefined : result.error

@@ -1611,6 +1611,76 @@ describe('archive follow-up lifecycle', () => {
   })
 })
 
+describe('permanent forget of a Session', () => {
+  it('drops the archive and pin entries and every membership, then writes nothing more', async () => {
+    const dir = await makeDir('forget')
+    const result = await harness({ sessions: [header('gone', dir, 100), header('kept', dir, 200)] })
+    const home = result.registry.list()[0]!
+    await home.attachSession(brandString<SessionId>('gone'))
+    await result.registry.pinSession(brandString<SessionId>('gone'))
+    await result.registry.archiveSession(brandString<SessionId>('gone'), { stopActivity: true })
+    result.changes.length = 0
+
+    await result.registry.forgetSession(brandString<SessionId>('gone'))
+
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(result.registry.pinnedSessionIds).toEqual([])
+    expect(home.sessionIds).toEqual(['kept'])
+    const writes = result.changes.length
+    expect(writes).toBeGreaterThan(0)
+    // Nothing left to forget: a repeat resolves without writing.
+    await result.registry.forgetSession(brandString<SessionId>('gone'))
+    expect(result.changes).toHaveLength(writes)
+    // A Session the registry never mentioned is the same no-op.
+    await result.registry.forgetSession(brandString<SessionId>('never-seen'))
+    expect(result.changes).toHaveLength(writes)
+    // Archived with no membership left: clearing the archive entry alone rewrites the state.
+    const alone = brandString<SessionId>('kept')
+    await result.registry.archiveSession(alone, { stopActivity: true })
+    // Archive detaches membership through the same operation, so re-attach and detach
+    // while archived to leave the entry with nothing else accounting for it.
+    await home.attachSession(alone)
+    await home.detachSession(alone)
+    expect(home.sessionIds).toEqual([])
+    expect(result.registry.archivedSessionIds).toContain(alone)
+    const archivedWrites = result.changes.length
+    await result.registry.forgetSession(alone)
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(result.changes.length).toBeGreaterThan(archivedWrites)
+    // Pinned with no membership left: clearing the pin alone rewrites the state.
+    const pinnedId = 'second'
+    result.setSessions([header('gone', dir, 100), header('kept', dir, 200), header(pinnedId, dir, 300)])
+    const pinned = brandString<SessionId>(pinnedId)
+    await result.registry.pinSession(pinned)
+    for (const entity of result.registry.list()) {
+      if (entity.sessionIds.includes(pinned)) await entity.detachSession(pinned)
+    }
+    expect(result.registry.pinnedSessionIds).toContain(pinned)
+    const pinnedWrites = result.changes.length
+    await result.registry.forgetSession(pinned)
+    expect(result.registry.pinnedSessionIds).toEqual([])
+    expect(result.changes.length).toBeGreaterThan(pinnedWrites)
+  })
+})
+
+describe('forget without archive or pin', () => {
+  it('detaches a member that is neither archived nor pinned', async () => {
+    const dir = await makeDir('forget-member')
+    const result = await harness({ sessions: [header('m1', dir, 100), header('m2', dir, 200)] })
+    const workspace = result.registry.list()[0]!
+    expect(workspace.sessionIds).toEqual(['m2', 'm1'])
+    const writes = result.changes.length
+
+    await result.registry.forgetSession(brandString<SessionId>('m1'))
+
+    // No archive or pin entry to clear, but the membership still goes.
+    expect(result.registry.archivedSessionIds).toEqual([])
+    expect(result.registry.pinnedSessionIds).toEqual([])
+    expect(workspace.sessionIds).toEqual(['m2'])
+    expect(result.changes.length).toBeGreaterThan(writes)
+  })
+})
+
 describe('session move between Workspaces', () => {
   it('regroups a session under the target and keeps it there across restart', async () => {
     const from = await makeDir('move-from')

@@ -15,6 +15,7 @@ import { selectionTargets, type SessionSelection } from '../selection.ts'
 type Actions = Omit<PinSessionInjected & ArchiveSessionInjected, 'hooks'>
   & ForkSessionInjected & MoveSessionInjected & RenameSessionInjected & SessionIdInjected
   & {
+    readonly requestSessionDelete: (sessionId: SessionId) => void
     readonly markSession: (sessionId: SessionId, unread: boolean) => void
     /** Sidebar multi-selection; Archive names the selected count when the row belongs to it. */
     readonly sessionSelection: HostObservable<SessionSelection>
@@ -125,6 +126,20 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
       icon: { key: restoring ? 'workspace.unarchive' : 'workspace.archive' }, separatorBefore: true, afterContent: true,
       ...restoring ? {} : { commandId: 'session.archive' as ShortcutCommandId },
       run: () => { (restoring ? actions.unarchiveSession : actions.archiveSession)(target.sessionId) },
+    }]
+  }, [actions.sessionSelection])
+  // Delete follows Archive in the footer band of the row menu and the
+  // Archived-only menu alike, and covers the same selection Archive does.
+  register('delete', 700, ['session/deleteSession'], (target) => {
+    if (!allowed(target, 'session/deleteSession')) return []
+    const n = selectionTargets(
+      actions.sessionSelection.getSnapshot(), target.sessionId, ctx.workspaces.list.getSnapshot().archivedSessionIds,
+    ).length
+    return [{
+      id: 'delete',
+      label: n > 1 ? t('menu.deleteSelected', { n }) : t('menu.deleteSession'),
+      icon: { key: 'workspace.delete' }, separatorBefore: true, afterContent: true,
+      run: () => { actions.requestSessionDelete(target.sessionId) },
     }]
   }, [actions.sessionSelection])
 }

@@ -49,6 +49,8 @@ import type {
   SessionFollowRequest,
   SessionListRequest,
   SessionListValue,
+  SessionDeleteRequest,
+  SessionDeleteValue,
   SessionMoveToWorkspaceRequest,
   SessionMoveToWorkspaceValue,
   SessionSetDirectoryRequest,
@@ -87,6 +89,7 @@ export interface TestSessionRemote {
   rename(request: SessionRenameRequest): Promise<RemoteResult<SessionRenameValue>>
   moveToWorkspace(request: SessionMoveToWorkspaceRequest): Promise<RemoteResult<SessionMoveToWorkspaceValue>>
   setDirectory(request: SessionSetDirectoryRequest): Promise<RemoteResult<SessionSetDirectoryValue>>
+  deleteSession(request: SessionDeleteRequest): Promise<RemoteResult<SessionDeleteValue>>
   fork(request: SessionForkRequest): Promise<RemoteResult<SessionForkValue>>
   prompt(request: SessionPromptRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPromptValue>>
   attachment(request: SessionAttachmentRequest): Promise<RemoteResult<SessionAttachmentValue>>
@@ -400,6 +403,7 @@ export async function createSessionTestRemote(
     rename: request => remoteResult(() => direct.rename(request)),
     moveToWorkspace: request => remoteResult(() => direct.moveToWorkspace(request)),
     setDirectory: request => remoteResult(() => direct.setDirectory(request)),
+    deleteSession: request => remoteResult(() => direct.deleteSession(request)),
     fork: request => remoteResult(() => direct.fork(request)),
     prompt: (request, signal = new AbortController().signal) => remoteResult(
       () => direct.prompt(request, signal),

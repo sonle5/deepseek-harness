@@ -42,7 +42,10 @@ const reader = await ctx.sessionPersistence.open(id, 'read')   // observe withou
 const snap = await ctx.sessionPersistence.stat(id)             // header + revision (+ eventCount / sizeBytes) without a log read
 const all = await ctx.sessionPersistence.list()                // one snapshot per visible stored session
 await ctx.sessionPersistence.flush()                           // backend-wide durability barrier over every active write handle
+await ctx.sessionPersistence.delete(id)                        // permanently remove the stored session and its bytes
 ```
+
+`delete(id)` 永久删除一个已存储会话及其占用的全部字节；未知 id 直接完成而不报错，因此重复请求是空操作。后端在有写句柄持有该 id 时拒绝（`SessionAlreadyOwnedError`），而不是在有活跃写者时移除存储；删除对崩溃是原子的：完成后 `stat`、`list` 与 `open` 都看不到该会话，删除中途崩溃只会留下完整会话或什么都不留。
 
 服务级 `flush()` 排空每个活跃写句柄已路由的事件并把其会话实体化，效果与各句柄自己的 `flush` 完全相同；失败按会话聚合为一个 `AggregateError` 而不中途放弃清扫，清扫途中被关闭的句柄视同已 flush，因为 close 本身会持久排空。
 

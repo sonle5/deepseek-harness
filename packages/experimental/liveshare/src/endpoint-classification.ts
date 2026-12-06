@@ -120,6 +120,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'session/create': 'owner-only', // owner creates a Session
   'session/initializeDefaultModel': 'owner-only', // owner initializes a Session default model
   'session/moveToWorkspace': 'owner-only', // owner moves a Session to another Workspace
+  'session/deleteSession': 'owner-only', // owner permanently deletes a Session
   'session/setDirectory': 'owner-only', // owner chooses the folder a Session works in
   'session/openWorkspacePath': 'owner-only', // owner opens a Workspace path
   'session/search': 'owner-only', // owner searches across Sessions

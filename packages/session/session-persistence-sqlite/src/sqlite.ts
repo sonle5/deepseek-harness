@@ -1416,6 +1416,62 @@ export class SqliteStore {
   }
 
   /**
+   * Permanently remove one Session and every row reachable only from it. One
+   * `IMMEDIATE` transaction drops the append-only guards, deletes the Session
+   * row, then deletes each of its Segments with its events and cold archive
+   * locators once no other Session reaches it, and restores the guards at the
+   * end; the write lock is held throughout, so no writer appends into a Segment
+   * being removed. A prefix an earlier forked Session still shares stays.
+   * @param id - the Session to remove.
+   * @param signal - optional cancellation checked before the transaction.
+   */
+  async remove(id: SessionId, signal?: AbortSignal): Promise<void> {
+    this.check(); signal?.throwIfAborted()
+    if (this.writers.has(id) || this.pendingCreates.has(id)) throw new SessionAlreadyOwnedError(id)
+    if (!await this.exists()) return
+    const db = await this.database()
+    this.check(); signal?.throwIfAborted()
+    const segments = this.transaction(db, () => {
+      if (this.row(db, id) === undefined) return undefined
+      const members = z.object({ member_id: z.number().int() }).array()
+        .parse(this.statement(db, 'store/session-segments').all(id)).map(row => row.member_id)
+      // The guards stay dropped until the transaction ends: restoring them
+      // earlier would reject the deletes that follow.
+      db.exec('DROP TRIGGER events_no_delete; DROP TRIGGER paths_no_delete')
+      try {
+        this.statement(db, 'store/delete-session').run(id)
+        const shared = this.statement(db, 'store/segment-shared')
+        const events = this.statement(db, 'store/delete-segment-events')
+        const cold = this.statement(db, 'store/delete-segment-cold')
+        const paths = this.statement(db, 'store/delete-segment-paths')
+        const segment = this.statement(db, 'store/delete-segment')
+        for (const member of members) {
+          /* v8 ignore next -- A fork mints its own head Segment, so no second Session reaches a
+             member here; the check keeps the delete safe against one that did. */
+          if (shared.get(id, member) !== undefined) continue
+          events.run(member)
+          cold.run(member)
+          paths.run(member, member)
+          segment.run(member)
+        }
+      } finally {
+        this.createDeleteGuards(db)
+      }
+      return members
+    })
+    // Row-derived caches and opened handles describe rows that are gone.
+    if (segments !== undefined) this.chains.delete(id)
+    for (const handle of this.handles) if (handle.id === id) this.handles.delete(handle)
+  }
+
+  /** Reinstate the guards an in-transaction delete drops. */
+  private createDeleteGuards(db: DatabaseSync): void {
+    db.exec(`CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+      CREATE TRIGGER paths_no_delete BEFORE DELETE ON segment_paths
+        BEGIN SELECT RAISE(ABORT, 'segment ancestry is immutable'); END;`)
+  }
+
+  /**
    * Register live-event and durability listeners for the provider lifetime.
    * @param ctx - owning parent scope, disposed after injected consumers.
    * @param beforeClose - optional admitted-import settlement before handle teardown.

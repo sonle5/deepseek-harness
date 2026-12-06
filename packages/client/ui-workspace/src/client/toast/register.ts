@@ -109,6 +109,16 @@ export function registerToasts(
         }),
       }),
     }, ToastEntry<PropsRuntime<'workspace.toast', 'forkRequiresOpen'>>)
+    // A permanent delete has no undo, so its notice offers no action.
+    yield ctx.slots.register({
+      name: 'workspace.toast', key: 'deletedMany', locale: 'workspace', store: viewStore,
+      inject: (): ToastDisplayInjected<'deletedMany'> => ({
+        display: (notice, t) => {
+          const n = notice.sessionIds.length
+          return { text: t(n === 1 ? 'toast.deletedMany.one' : 'toast.deletedMany.other', { n }), tone: 'success', holdMs: 6000 }
+        },
+      }),
+    }, ToastEntry<PropsRuntime<'workspace.toast', 'deletedMany'>>)
     for (const key of ['archived', 'stoppedAndArchived', 'archivedMany'] as const) {
       yield ctx.slots.register({
         name: 'workspace.toast', key, locale: 'workspace', store: viewStore,

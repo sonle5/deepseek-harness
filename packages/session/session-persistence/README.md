@@ -42,7 +42,10 @@ const reader = await ctx.sessionPersistence.open(id, 'read')   // observe withou
 const snap = await ctx.sessionPersistence.stat(id)             // header + revision (+ eventCount / sizeBytes) without a log read
 const all = await ctx.sessionPersistence.list()                // one snapshot per visible stored session
 await ctx.sessionPersistence.flush()                           // backend-wide durability barrier over every active write handle
+await ctx.sessionPersistence.delete(id)                        // permanently remove the stored session and its bytes
 ```
+
+`delete(id)` permanently removes one stored session and every byte it occupies; an unknown id resolves without an error, so a repeated request is a no-op. A backend refuses while a write handle owns the id (`SessionAlreadyOwnedError`) rather than removing storage underneath a live writer, and removal is atomic against a crash: afterwards `stat`, `list`, and `open` observe no such session, and a crash mid-removal leaves either the complete session or none of it.
 
 Service-level `flush()` drains every active write handle's routed events and materializes its session, exactly as each handle's own `flush` would; failures aggregate per session as an `AggregateError` without abandoning the sweep, and a handle closed mid-sweep counts as flushed because close itself drains durably.
 

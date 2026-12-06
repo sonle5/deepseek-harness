@@ -23,6 +23,7 @@ import {
 import { SessionSearchAction } from '../src/client/rows/SessionSearchAction.tsx'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from '../src/client/session-actions/ArchiveSession.tsx'
+import { SessionDeleteConfirmDialog } from '../src/client/session-actions/DeleteSession.tsx'
 import { PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
 import { SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
@@ -314,7 +315,7 @@ describe('ui-workspace apply', () => {
     // The row actions follow the browser's own declaration, whenever it lands.
     expect(after.slots.entries(MENU_ITEM)).toHaveLength(0)
     expect(after.slots.entries(ROW_ACTION)).toHaveLength(2)
-    expect(after.slots.entries('shell.overlay')).toHaveLength(3)
+    expect(after.slots.entries('shell.overlay')).toHaveLength(4)
   })
 
   it('layers search beside New session, requests the browser search, and leaves with the plugin', async () => {
@@ -377,6 +378,7 @@ describe('ui-workspace apply', () => {
     expect(rows('shell.overlay')).toEqual([
       ['workspace.session-rename', undefined, SessionRenameDialog, 'workspace'],
       ['workspace.session-archive', undefined, SessionArchiveConfirmDialog, 'workspace'],
+      ['workspace.session-delete', undefined, SessionDeleteConfirmDialog, 'workspace'],
       ['workspace.row-toast', undefined, RowActionToast, undefined],
     ])
     // Only archive notice entries share the browser's viewing store.
@@ -389,11 +391,11 @@ describe('ui-workspace apply', () => {
       'readingFailed',
       'sessionIdCopied', 'sessionIdCopyFailed', 'threadLinkCopied', 'threadLinkNotFound', 'pinFailed', 'unpinFailed', 'moveFailed',
       'archivedNotOpenable',
-      'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived', 'archivedMany',
+      'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'deletedMany', 'archived', 'stoppedAndArchived', 'archivedMany',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {
       expect(registration.locale).toBe('workspace')
-      expect(registration.store).toBe(['archived', 'stoppedAndArchived', 'archivedMany'].includes(String(registration.options.key)) ? browser.store : undefined)
+      expect(registration.store).toBe(['archived', 'stoppedAndArchived', 'archivedMany', 'deletedMany'].includes(String(registration.options.key)) ? browser.store : undefined)
     }
     for (const registration of [...b.slots.entries(MENU_ITEM), ...b.slots.entries(ROW_ACTION), ...b.slots.entries('shell.overlay')]) {
       if (registration === rowToastEntry) continue
@@ -1102,7 +1104,7 @@ describe('ui-workspace apply', () => {
     await fiber.await()
     expect(b.slots.entries(MENU_ITEM)).toHaveLength(0)
     expect(b.slots.entries(ROW_ACTION)).toHaveLength(2)
-    expect(b.slots.entries('shell.overlay')).toHaveLength(3)
+    expect(b.slots.entries('shell.overlay')).toHaveLength(4)
     await fiber.dispose()
     expect(b.slots.entries('sidebar.workspaces')).toHaveLength(0)
     expect(b.slots.entries('conversation.hero.workspace')).toHaveLength(0)
@@ -1344,7 +1346,9 @@ describe('multi-selection archive', () => {
     // The context menu names the count while the clicked row is selected.
     const menu = b.ctx.contextMenus.resolve({ kind: 'session', value: { sessionId: sid('two'), displayTitle: 'two' } })
     await menu.ready
-    expect(menu.source.getSnapshot().at(-1)).toMatchObject({ label: '归档 4 个会话' })
+    // Archive, then Delete, each naming the same selection count.
+    expect(menu.source.getSnapshot().at(-2)).toMatchObject({ label: '归档 4 个会话' })
+    expect(menu.source.getSnapshot().at(-1)).toMatchObject({ label: '删除 4 个会话', id: 'session.delete/delete' })
     menu.dispose()
 
     b.archive.archiveSession(sid('two'))
@@ -1393,7 +1397,8 @@ describe('multi-selection archive', () => {
     b.browser.selectSession(sid('three'), 'range', b.order, undefined)
     const menu = b.ctx.contextMenus.resolve({ kind: 'session', value: { sessionId: sid('one'), displayTitle: 'one' } })
     await menu.ready
-    expect(menu.source.getSnapshot().at(-1)).toMatchObject({ label: '取消归档 2 个会话' })
+    expect(menu.source.getSnapshot().at(-2)).toMatchObject({ label: '取消归档 2 个会话' })
+    expect(menu.source.getSnapshot().at(-1)).toMatchObject({ label: '删除 2 个会话', id: 'session.delete/delete' })
     menu.dispose()
     b.archive.unarchiveSession(sid('one'))
     expect(unarchiveSession.mock.calls.map(call => call[0])).toEqual(['one', 'two'])

@@ -306,7 +306,10 @@ function bench(options: BenchOptions = {}) {
   const status = new MutableSource<SessionStatusSnapshot>(new Map())
   ctx.provide('uiSession', { sessionStatus: status } as never)
   const setDirectory = vi.fn<(request: { sessionId: SessionId; path: string }) => Promise<RemoteResult<{ cwd: string }>>>(async () => ({ ok: true, value: { cwd: '/chosen' } }))
-  ctx.provide('remote', { session: { setDirectory } } as never)
+  const deleteSession = vi.fn<(request: { sessionId: SessionId }) => Promise<RemoteResult<{ sessionId: SessionId }>>>(
+    async request => ({ ok: true, value: request }),
+  )
+  ctx.provide('remote', { session: { setDirectory, deleteSession } } as never)
   const uiWorkspace = new UiWorkspaceService(
     ctx,
     directoryPicker.remote,
@@ -318,7 +321,7 @@ function bench(options: BenchOptions = {}) {
   )
   return {
     ctx, directoryPicker, sessions, uiWorkspace, workspaces, layout, selectPanel, view, notify, requestDraftInitialization, status,
-    setDirectory,
+    setDirectory, deleteSession,
   }
 }
 
@@ -1719,6 +1722,41 @@ describe('UiWorkspaceService', () => {
     b.workspaces.onUnarchive = () => Promise.reject(new Error('unarchive rejected'))
     await expect(b.uiWorkspace.unarchiveSession(idle)).rejects.toThrow('unarchive rejected')
     expect(b.workspaces.unarchiveCalls).toEqual([idle, idle])
+  })
+
+  it('deletes Sessions through the Host and reports the first refusal', async () => {
+    const b = bench()
+    await expect(b.uiWorkspace.deleteSessions([sid('one'), sid('two')])).resolves.toBeUndefined()
+    expect(b.deleteSession.mock.calls.map(call => call[0])).toEqual([{ sessionId: 'one' }, { sessionId: 'two' }])
+
+    const refusal = new RemoteError('session/delete-unavailable', 'storage', { sessionId: sid('one'), reason: 'storage' })
+    b.deleteSession.mockResolvedValueOnce({ ok: false, error: refusal })
+    const failure = await b.uiWorkspace.deleteSessions([sid('one'), sid('two')])
+    expect(failure?.message).toBe('storage')
+    // Every request still settles.
+    expect(b.deleteSession).toHaveBeenCalledTimes(4)
+  })
+
+  it('closes the main view when the Session it shows is deleted', async () => {
+    const b = bench()
+    b.uiWorkspace.openSession(sid('current'))
+
+    await b.uiWorkspace.deleteSessions([sid('other'), sid('current')])
+
+    // The view's reference is released and the panel returns to the empty main view.
+    expect(b.sessions.retained[0]!.release).toHaveBeenCalledOnce()
+    expect(b.selectPanel).toHaveBeenLastCalledWith(null)
+  })
+
+  it('keeps the main view when a different Session is deleted', async () => {
+    const b = bench()
+    b.uiWorkspace.openSession(sid('current'))
+    const panel = b.selectPanel.mock.calls.length
+
+    await b.uiWorkspace.deleteSessions([sid('other')])
+
+    expect(b.selectPanel).toHaveBeenCalledTimes(panel)
+    expect(b.sessions.retained.every(entry => !entry.release.mock.calls.length)).toBe(true)
   })
 
   it('sets a Session directory through the Host and returns its refusal untouched', async () => {

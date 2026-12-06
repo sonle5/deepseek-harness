@@ -444,6 +444,25 @@ export class JsonlBackendTracker {
   }
 
   /**
+   * The active write handle for a session, if one owns it. A claim whose
+   * handle is still being constructed reports `null`, which is still ownership.
+   * @param id - the session to look up.
+   * @returns the write handle, `null` for a claim mid-open, or undefined when none.
+   */
+  writerOf(id: SessionId): JsonlSessionHandle | null | undefined {
+    return this.writers.get(id)
+  }
+
+  /**
+   * Drop every in-process record of a session whose stored bytes were removed.
+   * @param id - the deleted session.
+   */
+  forget(id: SessionId): void {
+    this.writers.delete(id)
+    this.pending.delete(id)
+  }
+
+  /**
    * The pending entry for a created-but-unmaterialized session, if any.
    * @param id - the session to look up.
    * @returns the pending header and in-memory revision.

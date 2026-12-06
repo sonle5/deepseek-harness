@@ -14,21 +14,22 @@ import {
   sessionFormatCatalog,
 } from '@deepseek-ai/dsh-session-format-catalog'
 import { readdirSync, type Dirent } from 'node:fs'
-import { open, mkdir, readdir, realpath, link, rm, stat, truncate } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { open, mkdir, readdir, realpath, link, rename, rm, stat, truncate } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { scheduler } from 'node:timers/promises'
+import { sweepDeletedTombstones, sweepStartupTombstones, TOMBSTONE_PATTERN } from './sweep.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import pLimit, { type LimitFunction } from 'p-limit'
 import {
   SessionPersistence, SessionFormatUnsupportedError,
   SessionPersistenceCorruptionError,
-  SessionAlreadyExistsError, SessionPersistenceNotFoundError,
+  SessionAlreadyExistsError, SessionAlreadyOwnedError, SessionPersistenceNotFoundError,
   assertStoredId, materializeCreateHeader, sessionFormatVersionRefusal, validateStoredEvents,
   type SessionAccess, type SessionHandle,
   type SessionHandleReadResult,
   type SessionLocation, type SessionPersistenceCreateOptions,
-  type SessionPersistenceListOptions, type SessionPersistenceOpenOptions,
+  type SessionPersistenceDeleteOptions, type SessionPersistenceListOptions, type SessionPersistenceOpenOptions,
   type SessionPersistenceSnapshot, type SessionPersistenceStatOptions,
   type SessionPersistenceRevision as PersistenceRevision,
 } from '@deepseek-ai/dsh-session-persistence'
@@ -79,6 +80,7 @@ export type { JsonlCompression } from './format.ts'
  */
 const COLD_LOG_MEMO_MAX_ENTRIES = 2
 
+/** Names `delete` gives a Session directory between the rename and its removal. */
 const DEFAULT_COMPRESSION: JsonlCompression = 'zstd'
 /**
  * Internal scheduling constant, not deployment configuration: balance
@@ -606,6 +608,76 @@ export class JsonlSessionPersistence extends SessionPersistence {
     }
   }
 
+  /**
+   * Permanently remove one stored session: its whole Session directory, every
+   * retired generation, and its write lock. An unknown id resolves without an
+   * error, so a repeated request from another surface is a no-op.
+   * @param id - the stored session to remove.
+   * @param options - optional cancellation.
+   * @throws {SessionAlreadyOwnedError} while a write handle still owns the id.
+   */
+  async delete(id: SessionId, options?: SessionPersistenceDeleteOptions): Promise<void> {
+    options?.signal?.throwIfAborted()
+    // A claim with no handle yet is a creator mid-open; refuse it like a live writer.
+    if (this.tracker.writerOf(id) !== undefined || this.tracker.pendingOf(id) !== undefined) {
+      throw new SessionAlreadyOwnedError(id)
+    }
+    await this.deleteJsonl(id, options)
+    this.tracker.forget(id)
+  }
+
+  /**
+   * Remove one stored artifact at this root without the handle bookkeeping of
+   * {@link JsonlSessionPersistence.delete}. A backend that took over the
+   * identity but never imported it uses this so the legacy artifact cannot
+   * resurface as a Session.
+   * @param id - the stored session to remove.
+   * @param options - optional cancellation.
+   * @returns whether an artifact was removed.
+   */
+  async deleteJsonl(id: SessionId, options?: SessionPersistenceDeleteOptions): Promise<boolean> {
+    options?.signal?.throwIfAborted()
+    await this.ensureRootEncoding()
+    const found = await this.findLog(id, options?.signal)
+    if (found === undefined) return false
+    return this.removeDirectory(dirname(found.currentPath), options?.signal)
+  }
+
+  /**
+   * Rename one Session directory to a tombstone beside it, then remove the
+   * tombstone. The rename is the commit point: a crash leaves either the
+   * complete Session or a tombstone that listing skips and startup sweeps.
+   * @param dir - the Session directory to remove.
+   * @param signal - optional cancellation.
+   * @returns whether a directory was removed.
+   */
+  private async removeDirectory(dir: string, signal?: AbortSignal): Promise<boolean> {
+    // The lease is held through the rename and removal: releasing it first
+    // would let another process open the Session and append into a directory
+    // this call is about to delete.
+    const lease = await this.acquireLease(brandString<SessionId>(basename(dir)), undefined, dir)
+    let tombstone: string | undefined
+    try {
+      signal?.throwIfAborted()
+      tombstone = join(dirname(dir), `.${basename(dir)}.deleting-${randomBytes(6).toString('hex')}`)
+      try {
+        await rename(dir, tombstone)
+      } catch (error: unknown) {
+        // A vanished directory means another surface already removed the Session.
+        if (isENOENT(error)) return false
+        throw error
+      }
+    } finally {
+      await lease.release()
+    }
+    await rm(tombstone, { recursive: true, force: true })
+    return true
+  }
+
+  /** Remove tombstones a crash left behind; startup calls this before listings. */
+  async sweepDeleted(): Promise<void> {
+    await sweepDeletedTombstones(this.root)
+  }
   /**
    * List every stored session visible to this process: materialized artifacts
    * plus this process's created-but-unmaterialized sessions.
@@ -1805,7 +1877,8 @@ export class JsonlSessionPersistence extends SessionPersistence {
     const legacy = entries.find(entry =>
       entry.isFile() && (entry.name.endsWith('.jsonl') || entry.name.endsWith('.jsonl.zstd')))
     if (legacy !== undefined) throw this.legacyLayout(join(project, legacy.name))
-    return entries.filter(entry => entry.isDirectory()).map(entry => join(project, entry.name))
+    // A tombstone awaiting removal is not a Session: listing skips it, startup sweeps it.
+    return entries.filter(entry => entry.isDirectory() && !TOMBSTONE_PATTERN.test(entry.name)).map(entry => join(project, entry.name))
   }
 
   /** Reject a root that already belongs to the other physical encoding. */
@@ -1952,4 +2025,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield service.dispose
   }, 'session-persistence-jsonl resources')
   await service.await()
+  // A crash between a delete's rename and removal leaves a tombstone whose
+  // bytes are reclaimed here, before any Session is listed.
+  await sweepStartupTombstones(ctx, resolve(config.root))
 }

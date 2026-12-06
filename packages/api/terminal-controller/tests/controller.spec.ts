@@ -566,18 +566,17 @@ describe('shell resolution', () => {
   ])('replaces a declared non-interactive default $defaultShell with the platform shell', async ({ platform, defaultShell }) => {
     const { subprocess } = fixture()
     subprocess.terminalEnvironment.mockResolvedValue({ platform, defaultShell })
-    const runtime = subprocess as unknown as SubprocessRuntime
     const requestSignal = signal()
     // A service account's shell is executable, so resolution succeeds; the terminal then prints its notice and exits
     // before the first prompt. Falling back keeps the terminal usable instead of reporting "Process exited (1)".
-    expect(await resolveShell(runtime, undefined, requestSignal)).toEqual({ path: '/bin/sh', name: 'sh', args: ['-i'] })
+    expect(await resolveShell(subprocess, undefined, requestSignal)).toEqual({ path: '/bin/sh', name: 'sh', args: ['-i'] })
     expect(subprocess.resolveExecutable).toHaveBeenCalledExactlyOnceWith('/bin/sh', undefined, requestSignal)
   })
 
   it('offers no non-interactive shell among the discovered candidates', async () => {
     const { subprocess } = fixture()
-    const shells = await discoverShells(subprocess as unknown as SubprocessRuntime, undefined,
-      ['zsh', 'nologin', '/usr/sbin/nologin', 'false', 'bash'], signal())
+    const shells = await discoverShells(subprocess, undefined, ['zsh', 'nologin', '/usr/sbin/nologin', 'false', 'bash'],
+      signal())
     expect(shells.map(shell => shell.name)).not.toContain('nologin')
     expect(shells.map(shell => shell.name)).not.toContain('false')
     expect(subprocess.resolveExecutable).not.toHaveBeenCalledWith('nologin', undefined, expect.anything())

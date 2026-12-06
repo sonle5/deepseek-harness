@@ -2,6 +2,9 @@
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import type { TerminalShell } from './types.ts'
 
+/** The part of the execution provider shell selection reads: a default shell, and executable verification for it. */
+export type ShellRuntime = Pick<SubprocessRuntime, 'resolveExecutable' | 'terminalEnvironment'>
+
 /**
  * Account shells that refuse a login instead of starting one, such as `/usr/sbin/nologin` for a service account.
  * They are executable, so `resolveExecutable` accepts them, but a terminal started on one prints its notice and
@@ -9,7 +12,11 @@ import type { TerminalShell } from './types.ts'
  */
 const NON_INTERACTIVE = new Set(['nologin', 'false'])
 
-/** Whether `path` can host an interactive terminal rather than refusing one and exiting; case and `.exe` are ignored. */
+/**
+ * Whether `path` can host an interactive terminal rather than refusing one and exiting; case and `.exe` are ignored.
+ * @param path - executable name or full path to inspect.
+ * @returns true for a shell that starts a session, false for one that only refuses logins.
+ */
 export function hostsInteractiveSession(path: string): boolean {
   return !NON_INTERACTIVE.has(shellKind(path))
 }
@@ -24,7 +31,7 @@ export function hostsInteractiveSession(path: string): boolean {
  * @returns one verified shell; a declared default that cannot resolve rejects.
  */
 export async function resolveShell(
-  subprocess: SubprocessRuntime, configured: TerminalShell | undefined, signal: AbortSignal,
+  subprocess: ShellRuntime, configured: TerminalShell | undefined, signal: AbortSignal,
 ): Promise<TerminalShell> {
   let shell = configured
   if (shell === undefined) {
@@ -72,7 +79,7 @@ function shellKind(path: string): string {
  * @returns installed shells with the default first, keeping the earliest entry per name; transport failures reject.
  */
 export async function discoverShells(
-  subprocess: SubprocessRuntime, configured: TerminalShell | undefined,
+  subprocess: ShellRuntime, configured: TerminalShell | undefined,
   candidates: readonly string[], signal: AbortSignal,
 ): Promise<TerminalShell[]> {
   const preferred = await resolveShell(subprocess, configured, signal)

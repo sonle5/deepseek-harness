@@ -1,5 +1,6 @@
 /** Shell selection and executable verification use the target execution provider. */
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { TerminalShell } from './types.ts'
 
 /** The part of the execution provider shell selection reads: a default shell, and executable verification for it. */
@@ -23,12 +24,14 @@ export function hostsInteractiveSession(path: string): boolean {
 
 /**
  * Resolve the configured shell or the execution environment's default shell.
- * An explicit profile is used as given, since the operator chose it; a discovered default that only refuses logins
- * (`$SHELL` or the account's shell is `nologin` or `false`) is treated as absent and replaced by the platform fallback.
+ * An explicit profile is used as given, since the operator chose it. Without one, the platform fallback applies only
+ * when the environment declares no default shell.
  * @param subprocess - target execution provider.
  * @param configured - optional profile overriding the environment's default shell.
  * @param signal - resolution cancellation.
  * @returns one verified shell; a declared default that cannot resolve rejects.
+ * @throws RemoteError `terminal/non-interactive-shell` when no profile is configured and the declared default only
+ * refuses logins (`nologin` or `false`, as for a service account); the operator sets `terminal-controller.shell`.
  */
 export async function resolveShell(
   subprocess: ShellRuntime, configured: TerminalShell | undefined, signal: AbortSignal,
@@ -36,9 +39,13 @@ export async function resolveShell(
   let shell = configured
   if (shell === undefined) {
     const environment = await subprocess.terminalEnvironment(signal)
-    const fallback = environment.platform === 'windows' ? 'cmd.exe' : '/bin/sh'
-    const declared = environment.defaultShell
-    shell = profile(declared !== undefined && hostsInteractiveSession(declared) ? declared : fallback)
+    const declared = environment.defaultShell ?? (environment.platform === 'windows' ? 'cmd.exe' : '/bin/sh')
+    if (!hostsInteractiveSession(declared)) {
+      throw new RemoteError('terminal/non-interactive-shell',
+        `The account's default shell ${declared} refuses logins; set terminal-controller.shell in the profile configuration to an interactive shell such as /bin/bash`,
+        { shell: declared })
+    }
+    shell = profile(declared)
   }
   const path = await subprocess.resolveExecutable(shell.path, undefined, signal)
   return { ...shell, path }
@@ -72,6 +79,7 @@ function shellKind(path: string): string {
  * List verified candidates after the configured or environment-default shell, one per executable name ignoring case and `.exe`.
  * PATH lookup can reach the default through another directory, such as `/usr/bin/bash` for `/bin/bash` on merged-`/usr` systems.
  * A candidate that only refuses logins (`nologin`, `false`) is not offered, so no Client can select one.
+ * Discovery rejects like {@link resolveShell} when the default shell refuses logins and no profile is configured.
  * @param subprocess - target execution provider.
  * @param configured - optional default profile.
  * @param candidates - executable names or paths permitted for shell selection.

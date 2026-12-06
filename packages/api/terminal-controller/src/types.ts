@@ -12,6 +12,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'terminal/limit-reached': { readonly limit: number }
     /** The Session's working directory does not exist, so a shell cannot start there. */
     'terminal/missing-directory': { readonly sessionId: string }
+    /** No shell is configured and the account's default shell only refuses logins, so a terminal would exit at once. */
+    'terminal/non-interactive-shell': { readonly shell: string }
   }
 }
 

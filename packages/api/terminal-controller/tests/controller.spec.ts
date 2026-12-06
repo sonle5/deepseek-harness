@@ -563,14 +563,29 @@ describe('shell resolution', () => {
     { platform: 'posix' as const, defaultShell: '/sbin/nologin' },
     { platform: 'posix' as const, defaultShell: 'nologin' },
     { platform: 'posix' as const, defaultShell: '/bin/false' },
-  ])('replaces a declared non-interactive default $defaultShell with the platform shell', async ({ platform, defaultShell }) => {
+  ])('rejects a declared non-interactive default $defaultShell and names the shell setting', async ({ platform, defaultShell }) => {
     const { subprocess } = fixture()
     subprocess.terminalEnvironment.mockResolvedValue({ platform, defaultShell })
-    const requestSignal = signal()
-    // A service account's shell is executable, so resolution succeeds; the terminal then prints its notice and exits
-    // before the first prompt. Falling back keeps the terminal usable instead of reporting "Process exited (1)".
-    expect(await resolveShell(subprocess, undefined, requestSignal)).toEqual({ path: '/bin/sh', name: 'sh', args: ['-i'] })
-    expect(subprocess.resolveExecutable).toHaveBeenCalledExactlyOnceWith('/bin/sh', undefined, requestSignal)
+    const rejection = resolveShell(subprocess, undefined, signal())
+    await expect(rejection).rejects.toMatchObject({ code: 'terminal/non-interactive-shell', details: { shell: defaultShell } })
+    await expect(rejection).rejects.toThrow(/terminal-controller\.shell/u)
+    expect(subprocess.resolveExecutable).not.toHaveBeenCalled()
+  })
+
+  it('rejects discovery the same way when the declared default refuses logins', async () => {
+    const { subprocess } = fixture()
+    subprocess.terminalEnvironment.mockResolvedValue({ platform: 'posix', defaultShell: '/usr/sbin/nologin' })
+    await expect(discoverShells(subprocess, undefined, ['bash'], signal()))
+      .rejects.toMatchObject({ code: 'terminal/non-interactive-shell' })
+  })
+
+  it('uses a configured profile when the declared default refuses logins', async () => {
+    const { subprocess } = fixture()
+    subprocess.terminalEnvironment.mockResolvedValue({ platform: 'posix', defaultShell: '/usr/sbin/nologin' })
+    subprocess.resolveExecutable.mockResolvedValue('/bin/bash')
+    const configured = { path: '/bin/bash', name: 'bash', args: ['-i'] }
+    expect(await resolveShell(subprocess, configured, signal())).toEqual(configured)
+    expect(subprocess.terminalEnvironment).not.toHaveBeenCalled()
   })
 
   it('offers no non-interactive shell among the discovered candidates', async () => {

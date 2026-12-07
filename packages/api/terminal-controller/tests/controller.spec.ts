@@ -588,6 +588,17 @@ describe('shell resolution', () => {
     expect(subprocess.terminalEnvironment).not.toHaveBeenCalled()
   })
 
+  it('ranks a configured profile first when the declared default refuses logins', async () => {
+    const { subprocess } = fixture()
+    subprocess.terminalEnvironment.mockResolvedValue({ platform: 'posix', defaultShell: '/usr/sbin/nologin' })
+    const configured = { path: '/bin/bash', name: 'bash', args: ['-i'] }
+    const shells = await discoverShells(subprocess, configured, ['zsh', 'bash'], signal())
+    // The client heals a saved path with `shells[0]`, so the profile the operator set must lead discovery.
+    expect(shells[0]).toEqual(configured)
+    expect(shells.map(shell => shell.name)).toEqual(['bash', 'zsh'])
+    expect(subprocess.terminalEnvironment).not.toHaveBeenCalled()
+  })
+
   it('offers no non-interactive shell among the discovered candidates', async () => {
     const { subprocess } = fixture()
     const shells = await discoverShells(subprocess, undefined, ['zsh', 'nologin', '/usr/sbin/nologin', 'false', 'bash'],

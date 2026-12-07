@@ -224,7 +224,9 @@ try {
     assert.ok(!('code' in edited))
     assert.equal(readTask(unrelated.id).record.title, 'Edited after failed creation')
 
-    await controller.update({ disabled: false })
+    // The Loader persists the disposal as `disabled: true` asynchronously; re-enabling through the tree journals the
+    // change, so a later apply of that pending write cannot dispose the replacement provider.
+    await controller.parent.tree.update(controller.options.id, { disabled: false })
     const replacementFiber = controller.fiber
     assert.ok(replacementFiber)
     assert.notEqual(replacementFiber, originalFiber)

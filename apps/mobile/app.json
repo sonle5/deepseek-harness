@@ -7,6 +7,15 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "platforms": ["ios", "android"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-dev-client"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
     "ios": {
       "bundleIdentifier": "com.onenexus.superharness",
       "supportsTablet": true,
@@ -19,10 +28,6 @@
     "android": {
       "package": "com.onenexus.superharness",
       "usesCleartextTraffic": true
-    },
-    "plugins": [
-      "expo-secure-store",
-      "expo-dev-client"
-    ]
+    }
   }
 }

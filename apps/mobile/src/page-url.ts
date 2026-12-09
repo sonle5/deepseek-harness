@@ -1,10 +1,10 @@
 /**
  * The page URL of one deployment.
  *
- * The carrier serves the page at its own loopback origin. The page's document
- * base is the gateway's deployment prefix, `/gateway/native/<id>/`, so every
- * relative URL the client uses (`/api/…`, `/plugins/…`, `remote.mux`) names the
- * gateway route it needs, and the carrier forwards it with the credential.
+ * The page document is served by the carrier on the phone's loopback address,
+ * while the client resolves every route against the gateway's deployment
+ * prefix, `/gateway/native/<id>/`. Both URLs are derived from this module so
+ * the carrier and the page agree on the deployment they serve.
  */
 
 /** Build inputs naming the gateway and the deployment. */

@@ -24,11 +24,9 @@ The phone application runs the same Web client as the Web and Desktop applicatio
 
 ## How the page reaches a deployment
 
-The client resolves every route relative to its document base, which `apps/web` serves beneath the site root and the [Desktop application](../../apps/desktop/README.md) forwards to its Host. The gateway publishes one deployment beneath `/gateway/native/<id>/`, and a page served from another origin cannot reach it: the gateway admits `/gateway/**` only with a same-origin `Origin`, and a WebView cannot attach a header to a WebSocket upgrade.
+The client resolves every route relative to its document base, which `apps/web` serves beneath the site root and the [Desktop application](../../apps/desktop/README.md) forwards to its Host. The gateway publishes one deployment beneath `/gateway/native/<id>/`, and a page from another origin cannot reach it: the gateway admits `/gateway/**` only with a same-origin `Origin`, and a WebView cannot attach a header to a WebSocket upgrade.
 
-The application therefore serves the page itself. `src/page-url.ts` names the deployment prefix `/gateway/native/<id>/`, and the WebView loads the bundled document with that prefix as its `<base>`; `src/web-transport.ts` installs the client's `streamBaseUrl` for the page, which the client uses as the base of the Remote stream socket. Each page request and the socket then name a gateway route relative to the page origin. The shell answers the page origin in native code: bundled files come from the app's copy of `apps/web/dist`, and every other path is relayed to the gateway with the credential. The credential is never written to the page, its cookie store, or its storage.
-
-`src/bridge.ts` owns that mapping and refuses to relay a page-supplied credential or origin. `src/credential.ts` reads the gateway session from the platform credential store.
+The page therefore runs on the deployment prefix itself. `src/page-url.ts` names that prefix, `src/transport-source.ts` installs it as the client's `streamBaseUrl`, and `src/document.ts` writes the transport script and the boot-readiness gate into the bundled page, which `apps/web`'s entry reads in place of the Host's index injections. Each page request then names the gateway route it needs, and the shell relays it with the owner credential: `src/relay.ts` answers bundled files from the app's copy of the client build and hands every other path to `src/bundle.ts` and the gateway client, withholding `set-cookie`. A platform adapter runs the HTTP and socket transport on the phone, because React Native's `localhost` is the phone, not the bundle.
 
 <a id="credential-ownership"></a>
 
@@ -57,23 +55,24 @@ Metro resolves the app's React Native dependencies, and Expo's version check (`e
 ## Develop
 
 1. Run `pnpm install` at the repository root and `pnpm run build:artifacts` so the client packages have their built bundles.
-2. Set `EXPO_PUBLIC_GATEWAY_URL` to the gateway origin and `EXPO_PUBLIC_DEPLOYMENT_ID` to the deployment the app shows; store that deployment's gateway session on the device with the app's sign-in, or write it through `src/credential.ts` in a development build.
-3. Run `pnpm --filter @deepseek-ai/dsh-mobile run build:web` and `run copy:web` to build the client bundle and copy it into the native projects.
+2. Set `EXPO_PUBLIC_GATEWAY_URL` to the gateway origin and `EXPO_PUBLIC_DEPLOYMENT_ID` to the deployment the app shows.
+3. Run `pnpm --filter @deepseek-ai/dsh-mobile run bundle:web` to build the client and pack it as the app's `assets/web-bundle.tar.gz`.
 4. Run `pnpm --filter @deepseek-ai/dsh-mobile run prebuild`, then `run ios` or `run android`.
 
-`pnpm --filter @deepseek-ai/dsh-mobile run test` runs the app's unit tests, which cover the request mapping, the page URL, and the transport script without a simulator.
+`pnpm --filter @deepseek-ai/dsh-mobile run test` runs the app's unit tests, which cover the request mapping, the page URL, the transport script, the document, the relay, and the bundle archive without a simulator.
 
 <a id="evidence"></a>
 
 ## Evidence
 
-`.github/workflows/mobile-evidence.yml` builds the bundle and a native app and records captures for a pull request branch on `workflow_dispatch`. It uses its own concurrency group so it never overlaps Desktop packaging, keeps its build directory and captures under `$RUNNER_TEMP`, and signs only what the simulator needs.
+`.github/workflows/mobile-evidence.yml` builds the bundled client and the iOS application for the Simulator and records captures for a pull request branch on `workflow_dispatch`. It runs on the self-hosted Mac (`DSH_CI_MACOS=selfhosted`) in its own concurrency group, so it never overlaps Desktop packaging; `scripts/mobile-evidence.sh` keeps the derived data, the device it creates, and the captures under `$RUNNER_TEMP`, and names each capture for its commit. A development build needs no signing identity, because the Simulator accepts an ad-hoc signature.
 
 <a id="known-limitations"></a>
 
 ## Known limitations
 
-- One stored owner session and one deployment; the device flow, Keychain-backed sign-in, Face ID, devices and revocation, and the deployment picker belong to Phase 1.
-- No push notifications, Inbox, lock-screen actions, or share-sheet input; those belong to Phase 2 and Phase 3.
+- One stored owner session and one deployment; the device flow, Face ID, devices and revocation, and the deployment picker belong to Phase 1.
+- The page's relay exists as source and unit tests. The React Native adapter that runs it beside the WebView, and the React Native build of the client, are not part of this application yet.
+- No Android evidence and no push notifications, Inbox, lock-screen actions, or share-sheet input; those belong to Phase 2 and Phase 3.
 - The client renders in the WebView at the phone viewport; the client's own mobile layout fixes are part of Phase 1.
 - Signed builds for TestFlight and Play internal testing are not part of this application's build.

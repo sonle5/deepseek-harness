@@ -123,6 +123,10 @@ minimumReleaseAgeExclude:
   - electron@44.11.5
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
+  # The mobile app's Expo Router closure; expo@58.1.2 pins these releases exactly.
+  - '@expo/metro-runtime@58.0.19'
+  - expo-router@58.0.35
+  - expo-status-bar@58.0.6
   - '@expo/cli@58.1.24'
   - '@expo/log-box@58.0.16'
   - '@expo/metro-config@58.0.26'

@@ -24,11 +24,9 @@ description: "手机应用在 WebView 中运行内置的 Web 客户端，经 Sup
 
 ## 页面如何到达部署
 
-客户端以文档基址解析每条路由：`apps/web` 在站点根下提供它，[桌面端应用](../../apps/desktop/README.zh.md)把它转发给自有 Host。网关将每个部署发布在 `/gateway/native/<id>/` 之下，而从其他源提供的页面无法访问它：网关只接受同源 `Origin` 的 `/gateway/**` 请求，而 WebView 无法为 WebSocket 升级附加请求头。
+客户端以文档基址解析每条路由：`apps/web` 在站点根下提供它，[桌面端应用](../../apps/desktop/README.zh.md)把它转发给自有 Host。网关将每个部署发布在 `/gateway/native/<id>/` 之下，来自其他源的页面无法访问它：网关只接受同源 `Origin` 的 `/gateway/**` 请求，而 WebView 无法为 WebSocket 升级附加请求头。
 
-因此应用自行提供页面。`src/page-url.ts` 给出部署前缀 `/gateway/native/<id>/`，WebView 以该前缀为 `<base>` 加载内置文档；`src/web-transport.ts` 为页面安装客户端的 `streamBaseUrl`，客户端用它作为 Remote 流套接字的基址。页面的每个请求与套接字都相对页面源指向网关路由。外壳在原生代码中应答页面源：内置文件取自应用内的 `apps/web/dist` 副本，其他路径则携带凭据转发给网关。凭据从不写入页面、其 Cookie 存储或其存储。
-
-`src/bridge.ts` 负责该映射，并拒绝转发页面自带的凭据或源。`src/credential.ts` 从平台凭据存储读取网关会话。
+因此页面直接运行在部署前缀上。`src/page-url.ts` 给出该前缀，`src/transport-source.ts` 将它安装为客户端的 `streamBaseUrl`，`src/document.ts` 把传输脚本与启动就绪门写入内置页面，`apps/web` 的入口据此替代 Host 的索引注入。页面的每个请求都指向其所需的网关路由，外壳携带所有者凭据进行转发：`src/relay.ts` 用应用内的客户端构建副本应答内置文件，其余路径交给 `src/bundle.ts` 与网关客户端，并隐藏 `set-cookie`。由于 React Native 的 `localhost` 指向手机本身而非 bundle，HTTP 与套接字传输由平台适配层在手机上运行。
 
 <a id="credential-ownership"></a>
 
@@ -57,23 +55,24 @@ Metro 解析应用的 React Native 依赖，Expo 的版本检查（`expo install
 ## 开发
 
 1. 在仓库根目录运行 `pnpm install` 和 `pnpm run build:artifacts`，使客户端包拥有构建产物。
-2. 将 `EXPO_PUBLIC_GATEWAY_URL` 设为网关源，`EXPO_PUBLIC_DEPLOYMENT_ID` 设为应用显示的部署；通过应用的登录在设备上保存该部署的网关会话，或在开发构建中经 `src/credential.ts` 写入。
-3. 运行 `pnpm --filter @deepseek-ai/dsh-mobile run build:web` 和 `run copy:web`，构建客户端 bundle 并复制到原生工程。
+2. 将 `EXPO_PUBLIC_GATEWAY_URL` 设为网关源，`EXPO_PUBLIC_DEPLOYMENT_ID` 设为应用显示的部署。
+3. 运行 `pnpm --filter @deepseek-ai/dsh-mobile run bundle:web`，构建客户端并打包为应用的 `assets/web-bundle.tar.gz`。
 4. 运行 `pnpm --filter @deepseek-ai/dsh-mobile run prebuild`，然后运行 `run ios` 或 `run android`。
 
-`pnpm --filter @deepseek-ai/dsh-mobile run test` 在无需模拟器的情况下运行应用的单元测试，覆盖请求映射、页面 URL 与传输脚本。
+`pnpm --filter @deepseek-ai/dsh-mobile run test` 在无需模拟器的情况下运行应用的单元测试，覆盖请求映射、页面 URL、传输脚本、文档、转发与 bundle 归档。
 
 <a id="evidence"></a>
 
 ## 证据
 
-`.github/workflows/mobile-evidence.yml` 通过 `workflow_dispatch` 为拉取请求分支构建 bundle 与原生应用并记录截图。它使用独立并发组，因此不会与桌面端打包重叠；构建目录与截图都保存在 `$RUNNER_TEMP` 下，且只做模拟器所需的签名。
+`.github/workflows/mobile-evidence.yml` 通过 `workflow_dispatch` 为拉取请求分支构建内置客户端与 iOS 模拟器应用并记录截图。它在自托管 Mac（`DSH_CI_MACOS=selfhosted`）上以独立并发组运行，因此不会与桌面端打包重叠；`scripts/mobile-evidence.sh` 将派生数据、它创建的模拟器与截图都保存在 `$RUNNER_TEMP` 下，并按提交命名每张截图。模拟器接受临时签名，因此开发构建无需签名身份。
 
 <a id="known-limitations"></a>
 
 ## 已知限制
 
-- 单一存储的所有者会话与单一部署；设备流程、钥匙串登录、Face ID、设备与吊销，以及部署选择器属于 Phase 1。
-- 没有推送通知、收件箱、锁屏操作或分享面板输入；这些属于 Phase 2 和 Phase 3。
+- 单一存储的所有者会话与单一部署；设备流程、Face ID、设备与吊销，以及部署选择器属于 Phase 1。
+- 页面转发目前只有源码与单元测试。在 WebView 旁运行它的 React Native 适配层以及客户端的 React Native 构建尚不属于本应用。
+- 没有 Android 证据，也没有推送通知、收件箱、锁屏操作或分享面板输入；这些属于 Phase 2 和 Phase 3。
 - 客户端在手机视口的 WebView 中渲染；客户端自身的移动布局修正属于 Phase 1。
 - TestFlight 与 Play 内测的签名构建不属于本应用的构建范围。

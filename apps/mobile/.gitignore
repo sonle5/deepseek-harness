@@ -1,0 +1,7 @@
+# Build inputs and outputs the app derives from the repository.
+assets/web-bundle.tar.gz
+dist/
+ios/
+android/
+.expo/
+expo-env.d.ts

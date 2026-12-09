@@ -1,15 +1,14 @@
 /**
- * The page carrier of one deployment.
+ * The page of one deployment: what the shell answers locally and how it
+ * relays everything else to the gateway.
  *
- * The client runs on the gateway's deployment origin, so every relative URL it
- * uses resolves beneath the gateway prefix and its own `fetch` and
- * `WebSocket` reach the gateway. The page cannot set the origin it runs on, so
- * the shell answers that origin itself with the bundled files and relays the
- * gateway routes. The credential stays in this process: the page reads only
- * files this module answers, none of which carry it.
+ * The client resolves every route against its document base. The WebView loads
+ * the bundle from the shell's HTTPS loopback carrier, and the page's document
+ * base is the gateway's deployment prefix, `/gateway/native/<id>/`, so each
+ * page request names the gateway route it needs. The carrier answers the
+ * bundled files itself and relays the rest with the owner credential, which
+ * the page never receives.
  */
-import { Buffer } from 'node:buffer'
-
 /** Gateway header carrying the owner session; the gateway checks it before its cookie. */
 export const GATEWAY_CREDENTIAL_HEADER = 'x-dsh-superagent-native'
 
@@ -35,7 +34,7 @@ export interface PageOrigin {
 }
 
 /**
- * The separately deployable origin prefix of one deployment.
+ * The origin prefix of one deployment.
  * @param base - Deployment prefix ending in `/`.
  * @returns Its parsed URL.
  * @throws When the prefix does not end in `/` or is not an absolute URL.
@@ -75,9 +74,9 @@ export function pageFile(files: ReadonlyMap<string, PageFile>, requestUrl: strin
 /**
  * Headers for a page request relayed to the gateway.
  *
- * The page's `Origin` names the deployment origin, which the gateway checks
- * against its own host; the relay therefore sends the gateway origin. A
- * credential header the page may carry is replaced, never relayed.
+ * The page's `Origin` names its own loopback carrier, which the gateway
+ * rejects; the relay sends the gateway origin instead. A credential header the
+ * page may carry is replaced, never relayed.
  * @param origin - The page origin.
  * @param credential - Owner session.
  * @param headers - Page request headers.
@@ -113,20 +112,17 @@ export function pageResponseHeaders(headers: Readonly<Record<string, string | st
 }
 
 /**
- * Encode a value into a response header the WebView bridge can read back.
- * @param value - JSON-serializable value.
- * @returns Base64 of its UTF-8 JSON.
+ * The boot inputs the shell installs in the page document.
+ *
+ * `apps/web` reads `__DSH_SHELL__` in place of the index injections a Host
+ * writes into the served HTML; the shell settles `__DSH_BOOT_READY__` after
+ * the page has run the injections, and assigns `__DSH_TRANSPORT__`.
  */
-export function encodeHeaderValue(value: unknown): string {
-  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64')
-}
-
-/**
- * Decode a value produced by {@link encodeHeaderValue}.
- * @param value - Base64 of UTF-8 JSON.
- * @returns The decoded value.
- * @throws When the value is not base64 JSON.
- */
-export function decodeHeaderValue<T>(value: string): T {
-  return JSON.parse(Buffer.from(value, 'base64').toString('utf8')) as T
+export interface ShellInputs {
+  /** Document base: the deployment prefix ending in `/`. */
+  readonly base: string
+  /** Boot injection rows the page applies in order, as JSON. */
+  readonly injections: string
+  /** Transport hook script the page runs before its bundle. */
+  readonly transport: string
 }

@@ -10,6 +10,8 @@ interface BridgedSocket {
   send(data: string): void
   close(): void
   receive(event: { readonly type: string; readonly data?: string }): void
+  addEventListener(type: string, listener: (event: unknown) => void, options?: { readonly once?: boolean }): void
+  removeEventListener(type: string, listener: (event: unknown) => void): void
 }
 
 /** The hooks the page installed. */
@@ -65,5 +67,31 @@ describe('transportSource', () => {
     socket.close()
     expect(posts.at(-1)).toEqual({ type: 'dsh:socket:close', url: 'wss://localhost:18472/remote.mux' })
     expect(socket.readyState).toBe(3)
+  })
+
+  it('delivers events to listeners and honours once', () => {
+    const { globals } = install(transportSource('https://localhost:18472/'))
+    const socket = hooks(globals).createWebSocket('wss://localhost:18472/remote.mux')
+    const names: unknown[] = []
+    const permanent = (event: unknown): void => { names.push(['permanent', event]) }
+    const once = (event: unknown): void => { names.push(['once', event]) }
+    socket.addEventListener('open', permanent)
+    socket.addEventListener('open', once, { once: true })
+    socket.receive({ type: 'open' })
+    socket.removeEventListener('open', permanent)
+    socket.receive({ type: 'open' })
+    expect(names).toEqual([
+      ['permanent', {}],
+      ['once', {}],
+    ])
+  })
+
+  it('passes a message payload to listeners', () => {
+    const { globals } = install(transportSource('https://localhost:18472/'))
+    const socket = hooks(globals).createWebSocket('wss://localhost:18472/remote.mux')
+    const payloads: unknown[] = []
+    socket.addEventListener('message', (event) => { payloads.push(event) })
+    socket.receive({ type: 'message', data: 'frame' })
+    expect(payloads).toEqual([{ data: 'frame' }])
   })
 })

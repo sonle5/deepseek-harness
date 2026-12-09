@@ -45,6 +45,13 @@ function install(documentBase: string): void {
     onerror: ((event: unknown) => void) | null = null
     onclose: ((event: { readonly code?: number }) => void) | null = null
     private readonly queue: string[] = []
+    private readonly listeners: Record<string, Set<(event: unknown) => void>> = {
+      open: new Set(),
+      message: new Set(),
+      error: new Set(),
+      close: new Set(),
+    }
+    private readonly onceListeners = new WeakSet<(event: unknown) => void>()
 
     constructor(private readonly url: string, openType: string, private readonly sendType: string, private readonly closeType: string) {
       this.post({ type: openType, url })
@@ -61,6 +68,28 @@ function install(documentBase: string): void {
       this.readyState = CLOSED
     }
 
+    /**
+     * Add one listener, as `@deepseek-ai/dsh-client-connection`'s
+     * `ConnectionWebSocket` requires; the gateway stream client uses it for
+     * every open, message and close it has to observe.
+     * @param type - Event name.
+     * @param listener - Callback for that event.
+     * @param options - `once` removes the listener after its first delivery.
+     */
+    addEventListener(type: string, listener: (event: unknown) => void, options?: { readonly once?: boolean }): void {
+      this.listeners[type]?.add(listener)
+      if (options?.once === true) this.onceListeners.add(listener)
+    }
+
+    /**
+     * Remove one listener registered with {@link addEventListener}.
+     * @param type - Event name.
+     * @param listener - Previously registered callback.
+     */
+    removeEventListener(type: string, listener: (event: unknown) => void): void {
+      this.listeners[type]?.delete(listener)
+    }
+
     receive(event: { readonly type: string; readonly data?: string; readonly code?: number }): void {
       if (event.type === 'open') {
         this.readyState = OPEN
@@ -73,6 +102,11 @@ function install(documentBase: string): void {
       } else if (event.type === 'close') {
         this.readyState = CLOSED
         this.onclose?.({ ...event.code === undefined ? {} : { code: event.code } })
+      }
+      const detail = event.type === 'message' ? { data: event.data } : event.type === 'close' && event.code !== undefined ? { code: event.code } : {}
+      for (const listener of [...this.listeners[event.type] ?? []]) {
+        listener(detail)
+        if (this.onceListeners.delete(listener)) this.listeners[event.type]?.delete(listener)
       }
     }
 

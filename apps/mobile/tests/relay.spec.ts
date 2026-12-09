@@ -48,6 +48,25 @@ describe('relayPage', () => {
   })
 })
 
+describe('relayPage header policy', () => {
+  it('withholds set-cookie whatever its casing', async () => {
+    const deps = relay({ status: 200, headers: { 'Set-Cookie': 'a', 'SET-COOKIE': ['b'], 'content-type': 'text/plain' }, body: new Uint8Array() })
+    const page = await relayPage(deps, { url: '/api/x', method: 'GET', headers: {} }, undefined)
+    expect(page.headers).toEqual({ 'cache-control': 'no-store', 'content-type': 'text/plain' })
+  })
+
+  it('replaces a page-supplied credential or origin in any casing', async () => {
+    const deps = relay()
+    await relayPage(deps, {
+      url: '/api/x',
+      method: 'GET',
+      headers: { Origin: 'https://evil.example', HOST: 'evil', 'X-Dsh-Superagent-Native': 'page' },
+    }, undefined)
+    const call = deps.calls[0] as { target: { headers: Record<string, string | string[]> } }
+    expect(call.target.headers).toEqual({ origin: 'https://gateway.example.com', 'x-dsh-superagent-native': 'secret' })
+  })
+})
+
 describe('upgradeTarget', () => {
   it('maps the page socket onto the deployment prefix', () => {
     expect(upgradeTarget(origin, 'secret', '/remote.mux')).toEqual({

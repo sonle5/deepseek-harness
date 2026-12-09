@@ -8,8 +8,8 @@
  *
  * Usage: `tsx scripts/pack-bundle.ts <dist-dir> <output.tar.gz>`
  */
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 
@@ -67,6 +67,7 @@ const invokedDirectly = process.argv[1] !== undefined && fileURLToPath(import.me
 if (invokedDirectly) {
   const [source, output] = process.argv.slice(2)
   if (source === undefined || output === undefined) throw new Error('usage: pack-bundle.ts <dist-dir> <output.tar.gz>')
+  mkdirSync(dirname(output), { recursive: true })
   writeFileSync(output, gzipSync(archive(source), { level: 9 }))
   console.log(`apps/mobile: wrote ${output}`)
 }

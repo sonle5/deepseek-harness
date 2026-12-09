@@ -7,7 +7,7 @@
  * gateway route.
  */
 import { Directory, File, Paths } from 'expo-file-system'
-import { inflateSync } from 'fflate'
+import { gunzipSync } from 'fflate'
 import type { PageFile, PageOrigin } from './shell.ts'
 
 /** Content types of the files a Vite page build emits. */
@@ -31,6 +31,9 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.txt': 'text/plain; charset=utf-8',
   '.map': 'application/json',
 }
+
+/** Prefix `scripts/pack-bundle.ts` gives every archive entry. */
+export const ARCHIVE_PREFIX = 'web/'
 
 /** Bytes per tar header block; every entry is padded to the next block. */
 const TAR_BLOCK = 512
@@ -75,6 +78,25 @@ export function readTar(archive: Uint8Array): Map<string, Uint8Array> {
   return files
 }
 
+/**
+ * Unpack the bundle asset into the build it was packed from.
+ *
+ * The asset is the gzip of a tar archive whose entries carry
+ * {@link ARCHIVE_PREFIX}; each entry keeps its build-relative path.
+ * @param asset - The gzipped archive as shipped.
+ * @returns Every file by build-relative path; a directory entry is skipped.
+ * @throws When the archive is not gzip, or lacks `index.html`.
+ */
+export function unpack(asset: Uint8Array): Map<string, Uint8Array> {
+  const files = new Map<string, Uint8Array>()
+  for (const [name, body] of readTar(gunzipSync(asset))) {
+    if (!name.startsWith(ARCHIVE_PREFIX)) continue
+    files.set(name.slice(ARCHIVE_PREFIX.length), body)
+  }
+  if (!files.has('index.html')) throw new Error('apps/mobile: bundled client has no index.html')
+  return files
+}
+
 /** The unpacked client build and the page origin that serves it. */
 export interface LoadedBundle {
   /** The deployment prefix and the files under it. */
@@ -95,7 +117,7 @@ export interface LoadedBundle {
  * @throws When the archive lacks `index.html`.
  */
 export async function loadBundle(readAsset: () => Promise<Uint8Array>, base: string): Promise<LoadedBundle> {
-  const files = readTar(inflateSync(await readAsset()))
+  const files = unpack(await readAsset())
   const index = files.get('index.html')
   if (index === undefined) throw new Error('apps/mobile: bundled client has no index.html')
   const directory = new Directory(Paths.document, 'web')

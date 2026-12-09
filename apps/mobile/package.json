@@ -7,7 +7,7 @@
   "type": "module",
   "main": "index.ts",
   "scripts": {
-    "build:web": "vite build --config ../../apps/web/vite.config.ts",
+    "build:web": "vite build --config ../../apps/web/vite.config.ts --outDir dist/web",
     "bundle:web": "pnpm run build:web && pnpm run pack:bundle",
     "pack:bundle": "tsx scripts/pack-bundle.ts dist/web assets/web-bundle.tar.gz",
     "prebuild": "expo prebuild",

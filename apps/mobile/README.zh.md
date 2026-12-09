@@ -26,7 +26,9 @@ description: "手机应用在 WebView 中运行内置的 Web 客户端，经 Sup
 
 客户端以文档基址解析每条路由：`apps/web` 在站点根下提供它，[桌面端应用](../../apps/desktop/README.zh.md)把它转发给自有 Host。网关将每个部署发布在 `/gateway/native/<id>/` 之下，来自其他源的页面无法访问它：网关只接受同源 `Origin` 的 `/gateway/**` 请求，而 WebView 无法为 WebSocket 升级附加请求头。
 
-因此页面直接运行在部署前缀上。`src/page-url.ts` 给出该前缀，`src/transport-source.ts` 将它安装为客户端的 `streamBaseUrl`，`src/document.ts` 把传输脚本与启动就绪门写入内置页面，`apps/web` 的入口据此替代 Host 的索引注入。页面的每个请求都指向其所需的网关路由，外壳携带所有者凭据进行转发：`src/relay.ts` 用应用内的客户端构建副本应答内置文件，其余路径交给 `src/bundle.ts` 与网关客户端，并隐藏 `set-cookie`。由于 React Native 的 `localhost` 指向手机本身而非 bundle，HTTP 与套接字传输由平台适配层在手机上运行。
+因此页面直接运行在部署前缀上。`src/page-url.ts` 给出该前缀，`src/transport-source.ts` 将它安装为客户端的 `streamBaseUrl`，并经原生桥转发 Remote 流套接字；`src/relay.ts` 用应用内的客户端构建副本应答内置文件，其余页面路径携带所有者凭据交给网关，并隐藏 `set-cookie`。`src/bundle.ts` 解包由 `scripts/pack-bundle.ts` 写出的 `assets/web-bundle.tar.gz` 资源。
+
+缺少的是页面文档。内置客户端依赖其 Host 的索引注入（`__DSH_BOOT__`、`__ModuleLoader__` 与就绪门）启动，而这些只由 Host 为页面渲染。因此 `src/document.ts` 拒绝渲染文档，而不是安装一个无法完成的门；`app/index.tsx` 报告该缺口，而不直接加载 WebView 无法携带所有者凭据访问的网关 URL。提供这些注入的 React Native 适配层另行合并。
 
 <a id="credential-ownership"></a>
 
@@ -72,7 +74,7 @@ Metro 解析应用的 React Native 依赖，Expo 的版本检查（`expo install
 ## 已知限制
 
 - 单一存储的所有者会话与单一部署；设备流程、Face ID、设备与吊销，以及部署选择器属于 Phase 1。
-- 页面转发目前只有源码与单元测试。在 WebView 旁运行它的 React Native 适配层以及客户端的 React Native 构建尚不属于本应用。
+- 页面转发、套接字桥、bundle 读取与页面 URL 目前只有源码与单元测试。提供 Host 索引注入并在 WebView 旁运行转发逻辑的 React Native 适配层尚不属于本应用；应用会在启动时报告该缺口。
 - 没有 Android 证据，也没有推送通知、收件箱、锁屏操作或分享面板输入；这些属于 Phase 2 和 Phase 3。
 - 客户端在手机视口的 WebView 中渲染；客户端自身的移动布局修正属于 Phase 1。
 - TestFlight 与 Play 内测的签名构建不属于本应用的构建范围。

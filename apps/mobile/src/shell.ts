@@ -13,7 +13,7 @@
 export const GATEWAY_CREDENTIAL_HEADER = 'x-dsh-superagent-native'
 
 /** Request headers the carrier computes rather than copies from the page. */
-const DERIVED_REQUEST_HEADERS = new Set(['host', 'content-length', 'connection', 'upgrade', 'origin'])
+const DERIVED_REQUEST_HEADERS = new Set(['host', 'content-length', 'connection', 'upgrade', 'origin', GATEWAY_CREDENTIAL_HEADER])
 /** Response headers the page must not receive; `set-cookie` would hand it a credential. */
 const WITHHELD_RESPONSE_HEADERS = new Set(['set-cookie'])
 
@@ -89,8 +89,10 @@ export function relayHeaders(
 ): Record<string, string | string[]> {
   const outgoing: Record<string, string | string[]> = {}
   for (const [name, value] of Object.entries(headers)) {
-    if (value === undefined || DERIVED_REQUEST_HEADERS.has(name)) continue
-    outgoing[name] = value
+    // HTTP field names are case-insensitive; a page that writes `Origin` or
+    // `Host` must not slip a second copy past the set below.
+    if (value === undefined || DERIVED_REQUEST_HEADERS.has(name.toLowerCase())) continue
+    outgoing[name.toLowerCase()] = value
   }
   outgoing.origin = deploymentUrl(origin.base).origin
   outgoing[GATEWAY_CREDENTIAL_HEADER] = credential
@@ -105,7 +107,7 @@ export function relayHeaders(
 export function pageResponseHeaders(headers: Readonly<Record<string, string | string[] | undefined>>): Record<string, string | string[]> {
   const outgoing: Record<string, string | string[]> = {}
   for (const [name, value] of Object.entries(headers)) {
-    if (value === undefined || WITHHELD_RESPONSE_HEADERS.has(name)) continue
+    if (value === undefined || WITHHELD_RESPONSE_HEADERS.has(name.toLowerCase())) continue
     outgoing[name] = value
   }
   return outgoing

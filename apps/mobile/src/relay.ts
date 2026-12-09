@@ -83,7 +83,9 @@ export async function relayPage(
   const relayed = await deps.send({ target: plan.target, headers: plan.headers }, request.method, body)
   const headers: Record<string, string | string[]> = { 'cache-control': 'no-store' }
   for (const [name, value] of Object.entries(relayed.headers)) {
-    if (value === undefined || WITHHELD_HEADERS.has(name)) continue
+    // HTTP field names are case-insensitive; a gateway `Set-Cookie` must not
+    // reach the page in any casing.
+    if (value === undefined || WITHHELD_HEADERS.has(name.toLowerCase())) continue
     headers[name] = value
   }
   return { status: relayed.status, headers, body: relayed.body }

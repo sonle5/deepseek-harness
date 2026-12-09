@@ -26,7 +26,9 @@ The phone application runs the same Web client as the Web and Desktop applicatio
 
 The client resolves every route relative to its document base, which `apps/web` serves beneath the site root and the [Desktop application](../../apps/desktop/README.md) forwards to its Host. The gateway publishes one deployment beneath `/gateway/native/<id>/`, and a page from another origin cannot reach it: the gateway admits `/gateway/**` only with a same-origin `Origin`, and a WebView cannot attach a header to a WebSocket upgrade.
 
-The page therefore runs on the deployment prefix itself. `src/page-url.ts` names that prefix, `src/transport-source.ts` installs it as the client's `streamBaseUrl`, and `src/document.ts` writes the transport script and the boot-readiness gate into the bundled page, which `apps/web`'s entry reads in place of the Host's index injections. Each page request then names the gateway route it needs, and the shell relays it with the owner credential: `src/relay.ts` answers bundled files from the app's copy of the client build and hands every other path to `src/bundle.ts` and the gateway client, withholding `set-cookie`. A platform adapter runs the HTTP and socket transport on the phone, because React Native's `localhost` is the phone, not the bundle.
+The page therefore runs on the deployment prefix itself. `src/page-url.ts` names that prefix, `src/transport-source.ts` installs it as the client's `streamBaseUrl` and relays the Remote stream socket through the native bridge, and `src/relay.ts` answers bundled files from the app's copy of the client build and hands every other page path to the gateway with the owner credential, withholding `set-cookie`. `src/bundle.ts` unpacks that build from the `assets/web-bundle.tar.gz` asset that `scripts/pack-bundle.ts` writes.
+
+The page document is the missing piece. The bundled client boots from its Host's index injections — `__DSH_BOOT__`, `__ModuleLoader__`, and the readiness gate — which only a Host renders for a page. `src/document.ts` therefore refuses to render a document rather than install a gate it cannot settle, and `app/index.tsx` reports that gap instead of loading the gateway URL, which no WebView can reach with the owner credential. The React Native adapter that supplies the injections lands separately.
 
 <a id="credential-ownership"></a>
 
@@ -72,7 +74,7 @@ Metro resolves the app's React Native dependencies, and Expo's version check (`e
 ## Known limitations
 
 - One stored owner session and one deployment; the device flow, Face ID, devices and revocation, and the deployment picker belong to Phase 1.
-- The page's relay exists as source and unit tests. The React Native adapter that runs it beside the WebView, and the React Native build of the client, are not part of this application yet.
+- The page's relay, socket bridge, bundle reader and page URL exist as source and unit tests. The React Native adapter that supplies the Host's index injections and runs the relay beside the WebView is not part of this application yet; the app reports that gap at launch.
 - No Android evidence and no push notifications, Inbox, lock-screen actions, or share-sheet input; those belong to Phase 2 and Phase 3.
 - The client renders in the WebView at the phone viewport; the client's own mobile layout fixes are part of Phase 1.
 - Signed builds for TestFlight and Play internal testing are not part of this application's build.

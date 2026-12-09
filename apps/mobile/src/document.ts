@@ -1,42 +1,48 @@
 /**
  * The document the shell serves the WebView.
  *
- * The bundled client is the served Web application, whose page expects its
- * transport and boot injections to arrive as index injections. A shell that
- * answers the document request itself writes them into the page instead: the
- * transport script runs before the client bundle, and `apps/web`'s entry reads
- * `__DSH_TRANSPORT__` and `__DSH_BOOT_READY__` from the page it was served.
+ * The bundled client is the served Web application, whose page expects the
+ * Host's index injections — the transport, `__DSH_BOOT__`, and the module
+ * loader facade — to be in the document before its bundle runs. A shell that
+ * answers the document request itself cannot produce the Host's injection
+ * table, because the Host renders it for the page's own Peer. This module
+ * therefore refuses to render a document that would boot: the client would
+ * either wait forever on `__DSH_BOOT_READY__` or throw on the missing boot
+ * manifest, and a page that silently fails is worse than one that says why.
  */
+
+/** The error both functions raise: this module cannot produce a page the client can boot. */
+export const MISSING_INJECTIONS = 'apps/mobile: the page needs the Host index injections (__DSH_BOOT__, __ModuleLoader__), which only a Host renders'
 
 /** Mount point the client entry requires. */
 const ROOT_ELEMENT = '<div id="root"></div>'
 
-/** The shell inputs the page receives in its document. */
+/** What the shell brings to the page when it renders the document itself. */
 export interface ShellBoot {
   /** Transport hook script, run before the bundle. */
   readonly transport: string
 }
 
 /**
- * Insert the shell's inputs into the built page.
+ * Render the app document.
  * @param indexHtml - The built `index.html`.
  * @param boot - The shell inputs.
  * @returns The HTML the WebView loads.
- * @throws When the built page lacks its mount point or `<head>`.
+ * @throws The missing-injection error: no shell can render a page the client can boot.
  */
 export function renderDocument(indexHtml: string, boot: ShellBoot): string {
   if (!indexHtml.includes(ROOT_ELEMENT)) throw new Error('apps/mobile: bundled index.html has no #root mount point')
-  const head = `<head>\n    <script>${pageScript(boot)}</script>`
-  const rendered = indexHtml.replace(/<head(\s[^>]*)?>/i, () => head)
-  if (rendered === indexHtml) throw new Error('apps/mobile: bundled index.html has no <head>')
-  return rendered
+  void boot.transport
+  throw new Error(MISSING_INJECTIONS)
 }
 
 /**
- * The page script: transport hooks and the readiness gate.
+ * The document-start script for the page.
  * @param boot - The shell inputs.
- * @returns One classic script body, with `<` escaped so it cannot close the element.
+ * @returns The script that runs before the bundle.
+ * @throws The missing-injection error: see {@link renderDocument}.
  */
 export function pageScript(boot: ShellBoot): string {
-  return [boot.transport, 'globalThis.__DSH_BOOT_READY__ = Promise.withResolvers();'].join('\n').replaceAll('<', '\\u003c')
+  void boot.transport
+  throw new Error(MISSING_INJECTIONS)
 }

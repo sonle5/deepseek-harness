@@ -1,0 +1,79 @@
+---
+description: "The phone application shows one deployment's Sessions by running the bundled Web client in a WebView against the Superagent gateway."
+---
+
+# Nexus Superharness Mobile
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The phone application runs the same Web client as the Web and Desktop applications in a `react-native-webview` WebView, connected to one deployment through the Superagent gateway. It builds that client from this repository's `apps/web`, so a release pins the client it bundles, and it keeps the gateway credential out of the page. Phase 0 of [sonle5/deepseek-harness#259](https://github.com/sonle5/deepseek-harness/issues/259) owns scope; this page records the application as built.
+
+## Table of Contents
+
+- [How the page reaches a deployment](#how-the-page-reaches-a-deployment)
+- [Credential ownership](#credential-ownership)
+- [WebView authentication decision](#webview-authentication-decision)
+- [Metro and the pnpm workspace](#metro-and-the-pnpm-workspace)
+- [Develop](#develop)
+- [Evidence](#evidence)
+- [Known limitations](#known-limitations)
+
+<a id="how-the-page-reaches-a-deployment"></a>
+
+## How the page reaches a deployment
+
+The client resolves every route relative to its document base, which `apps/web` serves beneath the site root and the [Desktop application](../../apps/desktop/README.md) forwards to its Host. The gateway publishes one deployment beneath `/gateway/native/<id>/`, and a page served from another origin cannot reach it: the gateway admits `/gateway/**` only with a same-origin `Origin`, and a WebView cannot attach a header to a WebSocket upgrade.
+
+The application therefore serves the page itself. `src/page-url.ts` names the deployment prefix `/gateway/native/<id>/`, and the WebView loads the bundled document with that prefix as its `<base>`; `src/web-transport.ts` installs the client's `streamBaseUrl` for the page, which the client uses as the base of the Remote stream socket. Each page request and the socket then name a gateway route relative to the page origin. The shell answers the page origin in native code: bundled files come from the app's copy of `apps/web/dist`, and every other path is relayed to the gateway with the credential. The credential is never written to the page, its cookie store, or its storage.
+
+`src/bridge.ts` owns that mapping and refuses to relay a page-supplied credential or origin. `src/credential.ts` reads the gateway session from the platform credential store.
+
+<a id="credential-ownership"></a>
+
+## Credential ownership
+
+The gateway session for this phone is stored with `expo-secure-store`: the iOS Keychain, accessible after the first unlock and never migrated to another device, or the Android Keystore-backed store. The shell reads it once per launch and keeps it in process memory only. Phase 1 replaces the stored value with the gateway's device flow and adds Face ID or platform biometrics before the page opens; Phase 0 reads a session issued for the device.
+
+<a id="webview-authentication-decision"></a>
+
+## WebView authentication decision
+
+The issue left three options for the page, and the carrier relays all three carriers of the client, so the choice is about where the credential lives:
+
+- **The shell relays; the page never holds a credential.** This is the chosen option. The page origin serves the bundled files and relays the Session API, the Remote stream socket, and the plugin and asset routes; the credential exists only in native code.
+- **An HttpOnly gateway cookie in the WebView store is rejected.** The page's own script would then hold the session, and every request it makes with `credentials: 'include'` would carry it, which is the exposure the Desktop shell avoids.
+- **Native Remote streams over a bridge are rejected.** The Remote stream is one WebSocket carrying every stream of a connection generation; reimplementing its framing, resume and cancellation in native code duplicates a transport the WebView already runs.
+
+<a id="metro-and-the-pnpm-workspace"></a>
+
+## Metro and the pnpm workspace
+
+Metro resolves the app's React Native dependencies, and Expo's version check (`expo install --check`) reports the versions this Expo SDK expects. The Web client does not pass through Metro: it reaches the WebView as a Vite build of `apps/web`. Metro still has to resolve pnpm's layout for the app's own dependencies, which are linked from the workspace store; a custom resolver is needed only if a later phase imports workspace packages into React Native code.
+
+<a id="develop"></a>
+
+## Develop
+
+1. Run `pnpm install` at the repository root and `pnpm run build:artifacts` so the client packages have their built bundles.
+2. Set `EXPO_PUBLIC_GATEWAY_URL` to the gateway origin and `EXPO_PUBLIC_DEPLOYMENT_ID` to the deployment the app shows; store that deployment's gateway session on the device with the app's sign-in, or write it through `src/credential.ts` in a development build.
+3. Run `pnpm --filter @deepseek-ai/dsh-mobile run build:web` and `run copy:web` to build the client bundle and copy it into the native projects.
+4. Run `pnpm --filter @deepseek-ai/dsh-mobile run prebuild`, then `run ios` or `run android`.
+
+`pnpm --filter @deepseek-ai/dsh-mobile run test` runs the app's unit tests, which cover the request mapping, the page URL, and the transport script without a simulator.
+
+<a id="evidence"></a>
+
+## Evidence
+
+`.github/workflows/mobile-evidence.yml` builds the bundle and a native app and records captures for a pull request branch on `workflow_dispatch`. It uses its own concurrency group so it never overlaps Desktop packaging, keeps its build directory and captures under `$RUNNER_TEMP`, and signs only what the simulator needs.
+
+<a id="known-limitations"></a>
+
+## Known limitations
+
+- One stored owner session and one deployment; the device flow, Keychain-backed sign-in, Face ID, devices and revocation, and the deployment picker belong to Phase 1.
+- No push notifications, Inbox, lock-screen actions, or share-sheet input; those belong to Phase 2 and Phase 3.
+- The client renders in the WebView at the phone viewport; the client's own mobile layout fixes are part of Phase 1.
+- Signed builds for TestFlight and Play internal testing are not part of this application's build.

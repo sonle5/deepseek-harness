@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Nexus Superharness",
+    "slug": "nexus-superharness",
+    "version": "0.2.3",
+    "scheme": "nexus",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "bundleIdentifier": "com.onenexus.superharness",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "package": "com.onenexus.superharness",
+      "usesCleartextTraffic": true
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-dev-client"
+    ]
+  }
+}

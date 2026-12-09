@@ -36,6 +36,8 @@ description: "手机应用在 WebView 中运行内置的 Web 客户端，经 Sup
 
 本手机的网关会话存放于 `expo-secure-store`：iOS 钥匙串（首次解锁后可访问，且不迁移到其他设备），或由 Android Keystore 支持的存储。外壳每次启动读取一次，只保存在进程内存中。Phase 1 会把该值替换为网关的设备流程，并在页面打开前加入 Face ID 或平台生物识别；Phase 0 读取为设备签发的会话。
 
+本应用目前不会写入该值。全新安装会在“没有网关凭据”处停止，而不会到达适配层缺失状态；在 Phase 1 的登录落地之前，凭据需在应用之外预置（从开发构建或一次性脚本调用 `src/credential.ts` 中的 `writeCredential`）。
+
 <a id="webview-authentication-decision"></a>
 
 ## WebView 认证决策

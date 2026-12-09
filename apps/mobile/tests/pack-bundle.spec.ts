@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { archive, listFiles, tarHeader } from '../scripts/pack-bundle.ts'
@@ -57,7 +58,7 @@ describe('pack-bundle and unpack', () => {
 
   it('packs what the script writes and unpacks it under the build paths', () => {
     const output = join(build, 'out', 'web-bundle.tar.gz')
-    const script = new URL('../scripts/pack-bundle.ts', import.meta.url).pathname
+    const script = fileURLToPath(new URL('../scripts/pack-bundle.ts', import.meta.url))
     execFileSync(process.execPath, ['--import', 'tsx', script, build, output], { stdio: 'pipe' })
     const files = unpack(new Uint8Array(readFileSync(output)))
     expect([...files.keys()].sort()).toEqual(['assets/index-abc.js', 'index.html'])

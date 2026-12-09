@@ -10,6 +10,8 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { readAssetBytes } from '../src/asset.ts'
+import { BUNDLE_ASSET } from '../src/bundle-asset.ts'
 import { startRuntime, type ShellRuntime } from '../src/runtime.ts'
 
 /** Expo build inputs, inlined by the Metro transformer. */
@@ -80,12 +82,10 @@ function renderState(state: LaunchState, retry: () => void): ReactElement {
   }
 }
 
-/** The bundled client asset, read once. */
+/** The bundled client archive, read once per launch. */
 async function readBundledClient(): Promise<Uint8Array> {
-  const asset = require('../assets/web-bundle.tar.gz') as { localUri?: string }
-  if (asset.localUri === undefined) throw new Error('apps/mobile: bundled client asset is not unpacked')
   const { File } = await import('expo-file-system')
-  return new File(asset.localUri).bytes()
+  return await readAssetBytes(BUNDLE_ASSET, async uri => new File(uri).bytes())
 }
 
 const styles = StyleSheet.create({

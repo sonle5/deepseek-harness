@@ -36,6 +36,8 @@ The page document is the missing piece. The bundled client boots from its Host's
 
 The gateway session for this phone is stored with `expo-secure-store`: the iOS Keychain, accessible after the first unlock and never migrated to another device, or the Android Keystore-backed store. The shell reads it once per launch and keeps it in process memory only. Phase 1 replaces the stored value with the gateway's device flow and adds Face ID or platform biometrics before the page opens; Phase 0 reads a session issued for the device.
 
+Nothing in this application writes that value yet. A clean install therefore stops at the "no gateway credential" error before the adapter-missing state; the credential has to be provisioned out of band (`writeCredential` in `src/credential.ts`, called from a development build or a one-off script) until Phase 1's sign-in lands.
+
 <a id="webview-authentication-decision"></a>
 
 ## WebView authentication decision

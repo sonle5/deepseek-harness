@@ -24,7 +24,8 @@ function response(): ServerResponse & { status?: number; headers?: Record<string
     write(chunk: Uint8Array) { target.written += new TextDecoder().decode(chunk); return true },
     end(chunk?: Uint8Array) { if (chunk !== undefined) target.written += new TextDecoder().decode(chunk) },
   }
-  return target as unknown as ServerResponse & { status?: number; headers?: Record<string, string | string[]>; written: string }
+  // The carrier writes only head, body, and drain handling, which this stand-in implements.
+  return target as ServerResponse & { status?: number; headers?: Record<string, string | string[]>; written: string }
 }
 
 /** A page request with `url` and `method`. */

@@ -11,7 +11,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { readAssetBytes } from '../src/asset.ts'
 import { BUNDLE_ASSET } from '../src/bundle-asset.ts'
-import { fetchInjections } from '../src/injections.ts'
+import { checkScriptReachable, fetchInjections } from '../src/injections.ts'
 import { startRuntime, type ShellRuntime } from '../src/runtime.ts'
 
 /** Expo build inputs, inlined by the Metro transformer. */
@@ -41,6 +41,7 @@ export default function DeploymentScreen(): ReactElement {
       ...BUILD,
       readAsset: readBundledClient,
       readInjections: async (url, credential) => await fetchInjections(fetch, url, credential),
+      checkScript: async (url, credential) => { await checkScriptReachable(fetch, url, credential) },
     }).then(
       (runtime) => { if (mounted) setState({ kind: 'ready', runtime }) },
       (error: unknown) => {

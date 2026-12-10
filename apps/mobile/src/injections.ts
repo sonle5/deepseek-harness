@@ -42,6 +42,19 @@ export type BootRow =
   | { readonly kind: 'html'; readonly placement: 'head' | 'body'; readonly html: string }
 
 /**
+ * Confirm one script row the page loads is reachable through the deployment.
+ * @param doFetch - The platform `fetch`.
+ * @param url - The script's absolute URL beneath the deployment prefix.
+ * @param credential - Owner session for this launch.
+ * @throws When the deployment would not serve the script.
+ */
+export async function checkScriptReachable(doFetch: typeof fetch, url: string, credential: string): Promise<void> {
+  const deployment = new URL(url)
+  const response = await doFetch(url, { headers: { origin: deployment.origin, [GATEWAY_CREDENTIAL_HEADER]: credential } })
+  if (!response.ok) throw new Error(`apps/mobile: the deployment would not serve the script ${new URL(url).pathname} (HTTP ${String(response.status)})`)
+}
+
+/**
  * Read the `{ injections }` body of one reply.
  * @param body - The reply body.
  * @returns The rows, in table order.

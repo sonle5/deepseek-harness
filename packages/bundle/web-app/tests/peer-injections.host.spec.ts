@@ -66,6 +66,21 @@ async function loaded(): Promise<{ ctx: Context; origin: string; dispose: () => 
     ['@deepseek-ai/dsh-api-remote-access', RemoteAccess],
     ['@deepseek-ai/dsh-api-gateway', TypertGateway],
     ['@deepseek-ai/dsh-web-app/peer-injections', PeerInjections],
+    // The Host's own plugin bundle route, which client-modules owns in a real profile.
+    ['@fixture/plugins-owner', {
+      name: 'plugins-owner',
+      inject: ['webServer'],
+      apply(ctx: Context) {
+        ctx.effect(() => ctx.webServer.register({
+          kind: 'prefix',
+          path: '/plugins',
+          auth: 'anonymous',
+          resource: (request: Request) => Promise.resolve(request.url.includes('/client.js')
+            ? new Response('export {}', { headers: { 'content-type': 'text/javascript; charset=utf-8' } })
+            : new Response(null, { status: 404 })),
+        }), 'fixture: plugin bundles')
+      },
+    }],
   ])
   ctx.loader.internal = {
     version: 'v2',
@@ -132,15 +147,11 @@ it('answers the caller Peer\'s boot rows beside the Gateway and relays its plugi
       { kind: 'script-src', placement: 'head', src: 'plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=7' },
     ])
 
-    // No Host-rendered page: the shell's own pinned page is the only page, and
-    // the Gateway answers beneath its own route where this plugin does not.
-    expect((await fetch(`${origin}/api/shell/`, { headers: { cookie: session }, redirect: 'manual' }).then(r => r.status))).not.toBe(200)
-
-    // A plugin bundle request the shell's page resolves beside itself is read
-    // from the Host's plugin route; this composition mounts no plugin bundles,
-    // so the Host has none to answer, and the route stays outside `/api`.
-    expect(PeerInjections.bundleRequest(new URL(`${origin}/plugins/a/client.js?rev=1`))).toBe('/plugins/a/client.js?rev=1')
-    expect(PeerInjections.bundleRequest(new URL(`${origin}/api/x`))).toBeUndefined()
+    // The rows name plugin bundles on the Host's own `/plugins` route, which
+    // the row neither claims nor proxies.
+    const bundle = await fetch(`${origin}/plugins/??a/client.js&rev=7`)
+    expect(bundle.status).toBe(200)
+    expect(await bundle.text()).toBe('export {}')
 
     // Without the owner's credential there are no rows.
     expect((await fetch(`${origin}${PeerInjections.INJECTIONS_ROUTE}`)).status).toBe(401)

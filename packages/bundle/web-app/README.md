@@ -124,7 +124,7 @@ Startup display and browser handoff receive the advertised root with its launch 
 
 ### Boot injections for a shell that serves the page
 
-A page served by this Host receives its index-injection rows in the HTML. A shell that serves its own pinned copy of the client — the Desktop renderer over IPC, a phone in a WebView — needs the rows the Host would render for its Peer, not a page from another build, so the `peer-injections` row answers them at `GET /api/shell/injections` as `{ injections }` for the Peer the request authenticated as. The rows name plugin bundles at `plugins/...` relative to the page that applies them, so the row also serves `plugins/...` beside that page from the Host's own `/plugins/...` route and package assets, for the same Peer. The route is a longer prefix than the Gateway's `/api`, so it never asks the Gateway to arbitrate. A caller that cannot authenticate never receives a table.
+A page served by this Host receives its index-injection rows in the HTML. A shell that serves its own pinned copy of the client — the Desktop renderer over IPC, a phone in a WebView — needs the rows the Host would render for its Peer, not a page from another build, so the `peer-injections` row answers them at `GET /api/shell/injections` as `{ injections }` for the Peer the request authenticated as. The rows name plugin bundles at `plugins/...`, which the Host serves on its own `/plugins` route for the same origin; the row owns only the endpoint. The endpoint is a longer path than the Gateway's `/api` prefix, so it never asks the Gateway to arbitrate. A caller that cannot authenticate never receives a table.
 
 ### Readiness
 

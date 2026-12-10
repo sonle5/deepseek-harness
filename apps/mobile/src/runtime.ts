@@ -43,6 +43,13 @@ export interface RuntimeInputs {
    * @returns The endpoint's reply body.
    */
   readonly readInjections: (url: string, credential: string) => Promise<string>
+  /**
+   * Confirms one script row the page loads is reachable.
+   * @param url - The script's absolute URL beneath the deployment prefix.
+   * @param credential - Owner session for this launch.
+   * @returns Completion when the deployment would serve the script.
+   */
+  readonly checkScript?: (url: string, credential: string) => Promise<void>
 }
 
 /**
@@ -58,6 +65,11 @@ export async function startRuntime(inputs: RuntimeInputs): Promise<ShellRuntime>
   const base = deploymentBaseUrl({ gatewayUrl: inputs.gatewayUrl, deploymentId: inputs.deploymentId })
   const bundle = await loadBundle(inputs.readAsset, base)
   const rows = readInjections(await inputs.readInjections(new URL(PEER_INJECTIONS_ROUTE, base).toString(), credential))
+  // Every script row loads through the Host's plugin route beside the page, as
+  // a script element with a relative source would.
+  for (const row of rows) {
+    if (row.kind === 'script-src') await inputs.checkScript?.(new URL(row.src, base).toString(), credential)
+  }
   const transport = transportSource(base)
   return { base, bundle, transport, document: renderDocument(bundle.indexHtml, { transport }, rows), credential }
 }

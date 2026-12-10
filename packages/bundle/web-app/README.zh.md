@@ -124,7 +124,7 @@ patch 会替换目标行的整个 `config`，因此每个 Web 行都重述自己
 
 ### 为自行提供页面的外壳提供启动注入
 
-由本 Host 提供的页面在 HTML 中收到其索引注入行。自行提供自己固定客户端副本的外壳——经 IPC 的桌面渲染进程、WebView 中的手机——需要 Host 为其 Peer 渲染的行，而不是来自另一个构建的页面，因此 `peer-injections` 行在 `GET /api/shell/injections` 上以 `{ injections }` 为请求所认证的 Peer 应答这些行。行内的插件 bundle 以 `plugins/...` 相对页面引用，因此该行也以同一 Peer 从 Host 自身的 `/plugins/...` 路由与包资源应答该页面旁的 `plugins/...`。该路由前缀比 Gateway 的 `/api` 更长，因此从不要求 Gateway 仲裁。无法通过认证的调用方永远不会收到该表。
+由本 Host 提供的页面在 HTML 中收到其索引注入行。自行提供自己固定客户端副本的外壳——经 IPC 的桌面渲染进程、WebView 中的手机——需要 Host 为其 Peer 渲染的行，而不是来自另一个构建的页面，因此 `peer-injections` 行在 `GET /api/shell/injections` 上以 `{ injections }` 为请求所认证的 Peer 应答这些行。行内的插件 bundle 以 `plugins/...` 引用，由 Host 在同一源上的 `/plugins` 路由提供；该行只拥有该端点。该端点的路径比 Gateway 的 `/api` 前缀更长，因此从不要求 Gateway 仲裁。无法通过认证的调用方永远不会收到该表。
 
 ### 就绪宣告
 

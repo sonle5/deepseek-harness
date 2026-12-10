@@ -58,6 +58,27 @@ describe('startRuntime', () => {
     expect(runtime.document).toContain('gateway/native/deploy-1/')
   })
 
+  it('applies the rows a real deployment contributes, including its script and preload rows', async () => {
+    secureStore.value = 'secret'
+    const checked: string[] = []
+    const runtime = await startRuntime({
+      gatewayUrl: 'https://gateway.example.com',
+      deploymentId: 'deploy-1',
+      readAsset: async () => bundle(),
+      readInjections: async () => JSON.stringify({ injections: [
+        { kind: 'script', placement: 'head', text: 'globalThis.__MODULE_LOADER_BOOT__ = true;' },
+        { kind: 'script-preload', src: 'plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=1' },
+        { kind: 'script-src', placement: 'head', src: 'plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=1' },
+        { kind: 'global', name: '__DSH_BOOT__', value: { rev: '1' } },
+      ] })
+      ,
+      checkScript: async (url) => { checked.push(url) },
+    })
+    expect(checked).toEqual(['https://gateway.example.com/gateway/native/deploy-1/plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=1'])
+    expect(runtime.document).toContain('__DSH_BOOT_READY__')
+    expect(runtime.document).toContain('<link rel="preload" as="script" href="plugins/??@deepseek-ai/dsh-client-modules/client.js&amp;rev=1">')
+  })
+
   it('stops before the deployment when the device holds no credential', async () => {
     secureStore.value = null
     const readInjections = vi.fn()

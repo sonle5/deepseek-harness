@@ -28,7 +28,7 @@ The client resolves every route relative to its document base, which `apps/web` 
 
 The page therefore runs on the deployment prefix itself. `src/page-url.ts` names that prefix, `src/transport-source.ts` installs it as the client's `streamBaseUrl` and relays the Remote stream socket through the native bridge, and `src/relay.ts` answers bundled files from the app's copy of the client build and hands every other page path to the gateway with the owner credential, withholding `set-cookie`. `src/bundle.ts` unpacks that build from the `assets/web-bundle.tar.gz` asset that `scripts/pack-bundle.ts` writes.
 
-The page document is the missing piece. The bundled client boots from its Host's index injections — `__DSH_BOOT__`, `__ModuleLoader__`, and the readiness gate — which only a Host renders for a page. `src/document.ts` therefore refuses to render a document rather than install a gate it cannot settle, and `app/index.tsx` reports that gap instead of loading the gateway URL, which no WebView can reach with the owner credential. The React Native adapter that supplies the injections lands separately.
+The app renders the page from its own pinned copy of the client, as #259 requires: each release pins one client build. That page boots from its Host's index injections — `__DSH_BOOT__`, `__ModuleLoader__`, the transport, and the readiness gate — which only a Host renders, so the app asks the deployment for the rows instead of a page: `src/injections.ts` reads `{ injections }` from `GET api/shell/injections` with the owner credential, and `src/document.ts` applies the rows to the pinned `index.html` in table order, at each row's placement, and settles `__DSH_BOOT_READY__` before the client bundle runs ([contract](../../packages/bundle/web-app/README.md#boot-injections-for-a-shell-that-serves-the-page)). The plugin behind that endpoint sits beside the Gateway's `/api` route, so the app needs no route outside the prefix it already authenticates on. What remains is the loopback carrier that serves that page and relays its requests to the deployment.
 
 <a id="credential-ownership"></a>
 
@@ -76,7 +76,7 @@ Metro resolves the app's React Native dependencies, and Expo's version check (`e
 ## Known limitations
 
 - One stored owner session and one deployment; the device flow, Face ID, devices and revocation, and the deployment picker belong to Phase 1.
-- The page's relay, socket bridge, bundle reader and page URL exist as source and unit tests. The React Native adapter that supplies the Host's index injections and runs the relay beside the WebView is not part of this application yet; the app reports that gap at launch.
+- The page document, boot rows, transport script, relay and socket bridge exist as source and unit tests, but the loopback HTTP and WebSocket listeners that connect them to the WebView are not written yet; the app reports that gap at launch, and no Simulator or device capture exists.
 - No Android evidence and no push notifications, Inbox, lock-screen actions, or share-sheet input; those belong to Phase 2 and Phase 3.
 - The client renders in the WebView at the phone viewport; the client's own mobile layout fixes are part of Phase 1.
 - Signed builds for TestFlight and Play internal testing are not part of this application's build.

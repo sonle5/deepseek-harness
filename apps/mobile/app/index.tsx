@@ -1,17 +1,17 @@
 /**
  * The deployment screen.
  *
- * Phase 0 gives the shell the page inputs and the bundled client; rendering
- * the page needs the Host index injections that only the React Native adapter
- * supplies (see `src/document.ts`). Until that lands the screen reports the
- * unresolved dependency instead of showing the gateway URL, which no WebView
- * can reach with the owner credential.
+ * The screen prepares the launch — credential, the pinned client, and the
+ * deployment's boot rows — and shows the pinned page with those rows applied.
+ * The loopback carrier that serves the page and relays its requests to the
+ * deployment is not written yet, so the page itself stays behind that gap.
  */
 import { useEffect, useState, type ReactElement } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { readAssetBytes } from '../src/asset.ts'
 import { BUNDLE_ASSET } from '../src/bundle-asset.ts'
+import { fetchInjections } from '../src/injections.ts'
 import { startRuntime, type ShellRuntime } from '../src/runtime.ts'
 
 /** Expo build inputs, inlined by the Metro transformer. */
@@ -37,7 +37,11 @@ export default function DeploymentScreen(): ReactElement {
   useEffect(() => {
     let mounted = true
     setState({ kind: 'loading' })
-    void startRuntime({ ...BUILD, readAsset: readBundledClient }).then(
+    void startRuntime({
+      ...BUILD,
+      readAsset: readBundledClient,
+      readInjections: async (url, credential) => await fetchInjections(fetch, url, credential),
+    }).then(
       (runtime) => { if (mounted) setState({ kind: 'ready', runtime }) },
       (error: unknown) => {
         if (mounted) setState({ kind: 'failed', message: error instanceof Error ? error.message : String(error) })
@@ -67,8 +71,8 @@ function renderState(state: LaunchState, retry: () => void): ReactElement {
       return (
         <View style={styles.message} testID="deployment-adapter-missing">
           <Text style={styles.body}>
-            The bundled Web client is ready for deployment {state.runtime.base}, but the React Native adapter that
-            injects the Host boot manifest is not part of this build yet.
+            The pinned Web client is ready for deployment {state.runtime.base}, but the loopback carrier that serves it
+            to the WebView is not part of this build yet.
           </Text>
         </View>
       )

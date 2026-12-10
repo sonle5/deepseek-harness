@@ -1,85 +1,52 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
-import { apply, assetRequest, bundleRequest, contentTypeOf, coveredAbove, PEER_PAGE_DIRECTORY } from '../src/peer-injections.ts'
-
-const base = 'https://gateway.example.com/gateway/native/deploy-1/'
-const page = (relative: string): URL => new URL(`${PEER_PAGE_DIRECTORY}${relative}`, base)
+import type { WebResourceRoute, WebServer } from '@deepseek-ai/dsh-host-webserver'
+import { apply, bundleRequest, INJECTIONS_ROUTE, injectionsJson } from '../src/peer-injections.ts'
 
 describe('bundleRequest', () => {
-  it('maps a bundle the page resolves beside its document onto the Host plugin route', () => {
-    expect(PEER_PAGE_DIRECTORY).toBe('/api/shell/')
-    expect(bundleRequest(page('plugins/??a/client.js,b/client.js&rev=7'))).toBe('/plugins/??a/client.js,b/client.js&rev=7')
+  it('maps a bundle the page resolves beside itself onto the Host plugin route', () => {
+    expect(bundleRequest(new URL('https://host/gateway/native/deploy-1/plugins/??a/client.js,b/client.js&rev=7')))
+      .toBe('/plugins/??a/client.js,b/client.js&rev=7')
   })
 
   it('keeps the query of a package-local chunk and a plugin package asset', () => {
-    expect(bundleRequest(page('plugins/@scope/pkg/client.chunk.js?rev=abc'))).toBe('/plugins/@scope/pkg/client.chunk.js?rev=abc')
-    expect(bundleRequest(page('plugins/@scope/pkg/assets/icon-1.svg'))).toBe('/plugins/@scope/pkg/assets/icon-1.svg')
+    expect(bundleRequest(new URL('https://host/plugins/@scope/pkg/client.chunk.js?rev=abc')))
+      .toBe('/plugins/@scope/pkg/client.chunk.js?rev=abc')
   })
 
-  it('leaves every other page route to the Host', () => {
-    expect(bundleRequest(page('assets/index-abc.js'))).toBeUndefined()
-    expect(bundleRequest(new URL('/plugins/a/client.js', base))).toBeUndefined()
-  })
-})
-
-describe('assetRequest', () => {
-  it('names the built file a page asset request asks for', () => {
-    expect(assetRequest(page('assets/index-abc.js'))).toBe('assets/index-abc.js')
-    expect(assetRequest(page('assets/fonts/inter.woff2'))).toBe('assets/fonts/inter.woff2')
-  })
-
-  it('refuses a path that leaves the build and every route outside it', () => {
-    expect(assetRequest(page('assets/../../index.html'))).toBeUndefined()
-    expect(assetRequest(page('plugins/a/client.js'))).toBeUndefined()
+  it('leaves every route outside the plugin bundle prefix', () => {
+    expect(bundleRequest(new URL('https://host/assets/index-abc.js'))).toBeUndefined()
+    expect(bundleRequest(new URL('https://host/pluginsX/a/client.js'))).toBeUndefined()
   })
 })
 
-describe('contentTypeOf', () => {
-  it('types the files a page build emits', () => {
-    expect(contentTypeOf('assets/index-abc.js')).toBe('text/javascript; charset=utf-8')
-    expect(contentTypeOf('assets/index-abc.css')).toBe('text/css; charset=utf-8')
-    expect(contentTypeOf('assets/logo.WOFF2')).toBe('font/woff2')
-    expect(contentTypeOf('LICENSE')).toBe('application/octet-stream')
+describe('injectionsJson', () => {
+  it('serializes the rows as the shell reads them', () => {
+    expect(injectionsJson([{ kind: 'global', name: '__DSH_BOOT__', value: { rev: '1' } }]))
+      .toBe('{"injections":[{"kind":"global","name":"__DSH_BOOT__","value":{"rev":"1"}}]}')
   })
 })
 
 describe('apply', () => {
-  /** A plugin context whose Web server records its routes; the second entry is this plugin's. */
-  function context(entries: readonly { name: string }[]): { ctx: Context; routes: WebRoute[] } {
-    const routes: WebRoute[] = []
-    const self = {}
-    const ctx: Record<string, unknown> = {
-      webServer: {
-        register(route: WebRoute) {
-          routes.push(route)
-          return () => { routes.splice(routes.indexOf(route), 1) }
-        },
+  it('registers the rows and their bundles beside the Gateway', () => {
+    const registered: WebResourceRoute[] = []
+    const webServer = {
+      register(route: WebResourceRoute) {
+        registered.push(route)
+        return () => { registered.splice(registered.indexOf(route), 1) }
       },
-      loader: { entries: () => entries.map((entry, index) => ({ options: entry, fiber: index === 1 ? self : undefined })) },
-      effect: (fn: () => () => void) => { fn() },
     }
-    ctx.fiber = self
-    return { ctx: ctx as unknown as Context, routes }
-  }
-
-  it('mounts the page prefix beside the Gateway, reading the configured index', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-peer-apply-'))
-    onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })
-    writeFileSync(join(dir, 'index.html'), '<head></head><body><div id="root"></div></body>')
-    const { ctx, routes } = context([{ name: '@deepseek-ai/dsh-host-webserver' }, { name: '@deepseek-ai/dsh-web-app/peer-injections' }, { name: '@deepseek-ai/dsh-api-gateway' }])
-    apply(ctx, { distIndex: join(dir, 'index.html') })
-    expect(routes).toHaveLength(1)
-    expect(routes[0]).toMatchObject({ kind: 'prefix', path: '/api/shell' })
-  })
-
-  it('leaves the page to the Gateway row above it', () => {
-    const { ctx, routes } = context([{ name: '@deepseek-ai/dsh-api-gateway' }, { name: '@deepseek-ai/dsh-web-app/peer-injections' }])
-    expect(coveredAbove(ctx)).toBe(true)
-    apply(ctx, { distIndex: 'unused' })
-    expect(routes).toHaveLength(0)
+    const ctx = {
+      webServer,
+      effect: (fn: () => () => void) => { fn() },
+    } as unknown as Context
+    apply(ctx)
+    expect(INJECTIONS_ROUTE).toBe('/api/shell/injections')
+    expect(registered.map(route => ({ kind: route.kind, path: route.path }))).toEqual([
+      { kind: 'exact', path: INJECTIONS_ROUTE },
+      { kind: 'prefix', path: '/plugins' },
+    ])
+    expect(registered[0]?.resource).toBeTypeOf('function')
+    void (webServer as unknown as WebServer)
   })
 })

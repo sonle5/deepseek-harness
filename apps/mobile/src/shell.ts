@@ -9,8 +9,9 @@
  * bundled files itself and relays the rest with the owner credential, which
  * the page never receives.
  */
-/** Gateway header carrying the owner session; the gateway checks it before its cookie. */
-export const GATEWAY_CREDENTIAL_HEADER = 'x-dsh-superagent-native'
+import { GATEWAY_CREDENTIAL_HEADER } from './injections.ts'
+
+export { GATEWAY_CREDENTIAL_HEADER }
 
 /** Request headers the carrier computes rather than copies from the page. */
 const DERIVED_REQUEST_HEADERS = new Set(['host', 'content-length', 'connection', 'upgrade', 'origin', GATEWAY_CREDENTIAL_HEADER])

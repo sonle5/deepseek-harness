@@ -1,29 +1,28 @@
 /**
  * REAL-composition coverage: a test-only cordis.yml booted through the vendored
- * Loader mounts the webserver, frontend-static, and the peer-injections page
- * route, as the Web runtime mounts them. Every assertion observes the served
- * HTTP surface: the rendered page for an authenticated Peer, its rows, the
- * plugin bundles the rows name, and the built assets.
+ * Loader mounts the webserver, the Typert registry, the Gateway, Remote access
+ * and the peer-injections row in the base order — the Gateway above the row —
+ * and every assertion observes the served HTTP surface for an authenticated
+ * browser Peer.
  */
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
 import * as Token from '@deepseek-ai/dsh-host-authentication-token'
 import { BrowserAuth } from '@deepseek-ai/dsh-host-authentication-token/src/browser-auth.ts'
-import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
-import WebServer from '@deepseek-ai/dsh-host-webserver'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
-import * as FrontendStatic from '@deepseek-ai/dsh-host-frontend-static'
-import { apply, PEER_PAGE_DIRECTORY } from '../src/peer-injections.ts'
-
-const index = '<!doctype html><html><head><title>fixture</title></head><body><div id="root"></div></body></html>'
-
-const distIndex = vi.hoisted(() => ({ path: '' }))
+import WebServer from '@deepseek-ai/dsh-host-webserver'
+import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
+import TypertGateway from '@deepseek-ai/dsh-api-gateway'
+import RemoteAccess from '@deepseek-ai/dsh-api-remote-access'
+import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
+import * as PeerInjections from '../src/peer-injections.ts'
 
 /** In-memory credential records the token plugin exchanges its launch token in. */
 class MemoryCredentials extends Service {
@@ -48,40 +47,25 @@ class MemoryCredentials extends Service {
   }
 }
 
-/** The page route as the entry's `apply` mounts it, from the configured dist. */
-const pageMount = (ctx: Context): void => { apply(ctx, { distIndex: distIndex.path }) }
-
-/** Write the dist fixture and boot the composition through the real Loader. */
+/** Boot the composition in the profile's order through the real Loader. */
 async function loaded(): Promise<{ ctx: Context; origin: string; dispose: () => Promise<void> }> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-peer-injections-'))
-  const dist = join(root, 'dist')
-  await mkdir(join(dist, 'assets'), { recursive: true })
-  await writeFile(join(dist, 'index.html'), index)
-  await writeFile(join(dist, 'assets', 'index-abc.js'), 'export {}\n')
-  distIndex.path = join(dist, 'index.html')
+  const rows = readFileSync(new URL('./peer-injections.composition.yml', import.meta.url), 'utf8')
   const config = join(root, 'cordis.yml')
-  await writeFile(config, [
-    "- name: '@deepseek-ai/dsh-host-webserver'",
-    '  config:',
-    "    host: '127.0.0.1'",
-    '    port: 0',
-    "- name: '@deepseek-ai/dsh-host-authentication-token'",
-    '- id: frontend',
-    "  name: '@deepseek-ai/dsh-host-frontend-static'",
-    '  config:',
-    `    distIndex: '${distIndex.path}'`,
-    '',
-  ].join('\n'))
+  writeFileSync(config, rows)
   const ctx = new Context()
   ctx.baseUrl = pathToFileURL(root).href + '/'
   await ctx.plugin(MemoryCredentials).await()
-  await ctx.plugin(Connection).await()
   await ctx.plugin(Loader)
   ctx.loader.builtins.include = Include
   const modules = new Map<string, unknown>([
     ['@deepseek-ai/dsh-host-webserver', WebServer],
+    ['@deepseek-ai/dsh-client-connection', Connection],
     ['@deepseek-ai/dsh-host-authentication-token', Token],
-    ['@deepseek-ai/dsh-host-frontend-static', FrontendStatic],
+    ['@deepseek-ai/dsh-typert-registry', TypertRegistry],
+    ['@deepseek-ai/dsh-api-remote-access', RemoteAccess],
+    ['@deepseek-ai/dsh-api-gateway', TypertGateway],
+    ['@deepseek-ai/dsh-web-app/peer-injections', PeerInjections],
   ])
   ctx.loader.internal = {
     version: 'v2',
@@ -93,7 +77,6 @@ async function loaded(): Promise<{ ctx: Context; origin: string; dispose: () => 
   } as unknown as NonNullable<typeof ctx.loader.internal>
   await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })
   await ctx.loader.await()
-  pageMount(ctx)
   return {
     ctx,
     origin: ctx.get('webServer').getOrigin(),
@@ -104,16 +87,11 @@ async function loaded(): Promise<{ ctx: Context; origin: string; dispose: () => 
   }
 }
 
-/**
- * The cookie the Host's token plugin issues for its launch URL, as a browser
- * keeps it: the exchange runs through the request pipeline the server runs.
- */
-const setCookie = vi.hoisted(() => ({ value: undefined as string | undefined }))
-
-/** The cookie of a launch URL exchanged at the Host, as a browser receives it. */
+/** The cookie the Host's token plugin issues for its launch URL, as a browser keeps it. */
 async function cookie(ctx: Context, origin: string): Promise<string> {
   const auth = await BrowserAuth.create(ctx[Context.root], ctx.credentials, 30)
   const target = new URL(auth.authenticatedUrl(`${origin}/`))
+  let value: string | undefined
   await ctx.waterfall('webserver/request', {
     method: 'GET',
     url: `${target.pathname}${target.search}`,
@@ -121,60 +99,53 @@ async function cookie(ctx: Context, origin: string): Promise<string> {
     socket: { destroyed: false },
   }, {
     destroyed: false,
-    writeHead(_status: number, headers?: Readonly<Record<string, string>>) { setCookie.value = headers?.['set-cookie'] },
+    writeHead(_status: number, headers?: Readonly<Record<string, string>>) { value = headers?.['set-cookie'] },
     end() {},
   }, async () => {})
-  const value = setCookie.value
   if (value === undefined) throw new Error('the launch URL set no cookie')
   return value.split(';', 1)[0]!
 }
 
-it('serves the page, its rows, its bundles, and its assets to the browser', { timeout: 60_000 }, async () => {
+it('answers the caller Peer\'s boot rows beside the Gateway and relays its plugin bundles', { timeout: 60_000 }, async () => {
   const composition = await loaded()
   try {
     const { ctx, origin } = composition
     expect([...ctx.loader.entries()].filter(entry => entry.fiber === undefined && !entry.disabled).map(entry => entry.options.name))
       .toEqual([])
-    const contributed = [
+    // The base order: the Gateway's row is above the row under test.
+    const names = [...ctx.loader.entries()].map(entry => entry.options.name)
+    expect(names.indexOf('@deepseek-ai/dsh-api-gateway')).toBeLessThan(names.indexOf('@deepseek-ai/dsh-web-app/peer-injections'))
+
+    ctx.on('webserver/index-inject', (rows) => {
+      rows.push({ kind: 'script', placement: 'head', text: 'globalThis.__DSH_BOOT__ = {}' })
+      rows.push({ kind: 'script-src', placement: 'head', src: 'plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=7' })
+    })
+    const session = await cookie(ctx, origin)
+
+    const table = await fetch(`${origin}${PeerInjections.INJECTIONS_ROUTE}`, { headers: { cookie: session } })
+    expect(table.status).toBe(200)
+    expect(table.headers.get('content-type')).toBe('application/json; charset=utf-8')
+    const { injections } = await table.json() as { injections: unknown[] }
+    expect(injections.slice(0, 1)).toEqual([{ kind: 'global', name: '__DSH_REMOTE_ACCESS__', value: { type: 'baseline', owner: true } }])
+    expect(injections.slice(1)).toEqual([
       { kind: 'script', placement: 'head', text: 'globalThis.__DSH_BOOT__ = {}' },
       { kind: 'script-src', placement: 'head', src: 'plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=7' },
-    ] as const
-    ctx.on('webserver/index-inject', (rows) => { rows.push(...contributed) })
-    const session = await cookie(ctx, origin)
-    const get = async (path: string, withSession = true): Promise<{ status: number; type: string | null; body: string }> => {
-      const response = await fetch(`${origin}${path}`, withSession ? { headers: { cookie: session } } : {})
-      return { status: response.status, type: response.headers.get('content-type'), body: await response.text() }
-    }
+    ])
 
-    // The page route is the page URL plus the directory the rows resolve beneath.
-    expect(PEER_PAGE_DIRECTORY).toBe('/api/shell/')
-    const page = await get('/api/shell/')
-    expect(page.status).toBe(200)
-    expect(page.type).toBe('text/html; charset=utf-8')
-    expect(page.body).toContain('<div id="root"></div>')
-    expect(page.body.match(/<base\b/g)).toHaveLength(1)
-    const boot = page.body.indexOf('globalThis.__DSH_BOOT__')
-    expect(page.body.indexOf('<base href="./">')).toBeLessThan(boot)
-    expect(page.body.indexOf('__DSH_BOOT_READY__')).toBeGreaterThan(boot)
-    expect(await get('/api/shell/index.html')).toEqual(page)
+    // No Host-rendered page: the shell's own pinned page is the only page, and
+    // the Gateway answers beneath its own route where this plugin does not.
+    expect((await fetch(`${origin}/api/shell/`, { headers: { cookie: session }, redirect: 'manual' }).then(r => r.status))).not.toBe(200)
 
-    const table = await get('/api/shell/injections')
-    expect(table.status).toBe(200)
-    const { injections } = JSON.parse(table.body) as { injections: unknown[] }
-    expect(injections).toEqual(contributed)
+    // A plugin bundle request the shell's page resolves beside itself is read
+    // from the Host's plugin route; this composition mounts no plugin bundles,
+    // so the Host has none to answer, and the route stays outside `/api`.
+    expect(PeerInjections.bundleRequest(new URL(`${origin}/plugins/a/client.js?rev=1`))).toBe('/plugins/a/client.js?rev=1')
+    expect(PeerInjections.bundleRequest(new URL(`${origin}/api/x`))).toBeUndefined()
 
-    // A built asset the rows name is served from the dist.
-    const asset = await get('/api/shell/assets/index-abc.js')
-    expect(asset).toMatchObject({ status: 200, type: 'text/javascript; charset=utf-8', body: 'export {}\n' })
-    expect((await get('/api/shell/assets/missing.js')).status).toBe(404)
-
-    // A plugin bundle resolves through the Host's own plugin route.
-    expect((await get('/api/shell/plugins/unknown/client.js')).status).toBe(404)
-
-    // The page directory is a page of the owner: nothing else answers it, and
-    // an unauthenticated caller receives no page.
-    expect((await get('/api/shell/', false)).status).toBe(401)
-    expect((await get('/')).status).toBe(200)
+    // Without the owner's credential there are no rows.
+    expect((await fetch(`${origin}${PeerInjections.INJECTIONS_ROUTE}`)).status).toBe(401)
+    // Only GET is the table; every other method receives no rows.
+    expect((await fetch(`${origin}${PeerInjections.INJECTIONS_ROUTE}`, { method: 'POST', headers: { cookie: session } })).status).toBe(405)
   } finally {
     await composition.dispose()
   }

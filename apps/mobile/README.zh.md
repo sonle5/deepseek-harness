@@ -28,7 +28,7 @@ description: "手机应用在 WebView 中运行内置的 Web 客户端，经 Sup
 
 因此页面直接运行在部署前缀上。`src/page-url.ts` 给出该前缀，`src/transport-source.ts` 将它安装为客户端的 `streamBaseUrl`，并经原生桥转发 Remote 流套接字；`src/relay.ts` 用应用内的客户端构建副本应答内置文件，其余页面路径携带所有者凭据交给网关，并隐藏 `set-cookie`。`src/bundle.ts` 解包由 `scripts/pack-bundle.ts` 写出的 `assets/web-bundle.tar.gz` 资源。
 
-缺少的是页面文档。内置客户端依赖其 Host 的索引注入（`__DSH_BOOT__`、`__ModuleLoader__` 与就绪门）启动，而这些只由 Host 为页面渲染。因此 `src/document.ts` 拒绝渲染文档，而不是安装一个无法完成的门；`app/index.tsx` 报告该缺口，而不直接加载 WebView 无法携带所有者凭据访问的网关 URL。提供这些注入的 React Native 适配层另行合并。
+应用按 #259 的要求用自己固定的客户端副本渲染页面：每个版本固定一个客户端构建。该页面依赖其 Host 的索引注入（`__DSH_BOOT__`、`__ModuleLoader__`、传输脚本与就绪门）启动，而这些只由 Host 渲染，因此应用向部署请求行而不是页面：`src/injections.ts` 以所有者凭据从 `GET api/shell/injections` 读取 `{ injections }`，`src/document.ts` 按表顺序把各行写入固定的 `index.html`，按各行声明的插入位置落位，并在客户端 bundle 运行前完成 `__DSH_BOOT_READY__`（[约定](../../packages/bundle/web-app/README.zh.md#boot-injections-for-a-shell-that-serves-the-page)）。该端点所在的插件位于 Gateway 的 `/api` 路由旁，因此应用无需在其已认证的前缀之外增加路由。尚缺的是服务该页面并把其请求转发给部署的 loopback 载体。
 
 <a id="credential-ownership"></a>
 
@@ -76,7 +76,7 @@ Metro 解析应用的 React Native 依赖，Expo 的版本检查（`expo install
 ## 已知限制
 
 - 单一存储的所有者会话与单一部署；设备流程、Face ID、设备与吊销，以及部署选择器属于 Phase 1。
-- 页面转发、套接字桥、bundle 读取与页面 URL 目前只有源码与单元测试。提供 Host 索引注入并在 WebView 旁运行转发逻辑的 React Native 适配层尚不属于本应用；应用会在启动时报告该缺口。
+- 页面文档、启动行、传输脚本、转发与套接字桥目前只有源码与单元测试，而把它们与 WebView 连接起来的 loopback HTTP 与 WebSocket 监听器尚未编写；应用会在启动时报告该缺口，也没有模拟器或真机截图。
 - 没有 Android 证据，也没有推送通知、收件箱、锁屏操作或分享面板输入；这些属于 Phase 2 和 Phase 3。
 - 客户端在手机视口的 WebView 中渲染；客户端自身的移动布局修正属于 Phase 1。
 - TestFlight 与 Play 内测的签名构建不属于本应用的构建范围。

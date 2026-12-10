@@ -122,6 +122,10 @@ A patch replaces the targeted row's whole `config`, so each web row restates eve
 
 Startup display and browser handoff receive the advertised root with its launch token; the agent's runtime context and `DSH_WEB_URL` receive it clean. The root itself is defined under [Listening, trust, and public deployments](#public-deployments).
 
+### Page for a shell that serves the document
+
+A page served by this Host receives its index-injection rows in the HTML. A shell that serves the document itself — the Desktop renderer over IPC, a phone in a WebView — needs the same page for the same Peer, so the `peer-injections` row serves it on the Connection `/api` channel at `api/shell/`: the built index rendered for the caller's Peer, with the entry-directory base the served page carries. `api/shell/injections` answers the same rows as `{ injections }`, and `api/shell/plugins/...` and `api/shell/assets/...` answer from the `/plugins/...` and built asset paths the page refers to. The Host mounts `/api` ahead of the page routes, so these requests reach Connection rather than the frontend, and only an authenticated owner Peer reaches the routes. A shell loads the page at its deployment prefix followed by `api/shell/`, so every row the page names resolves beneath `/api/shell/`; when that prefix is served under a shorter prefix-stripping mount, the routes read the page path to the end of the request instead of from its start.
+
 ### Readiness
 
 The URL line and browser handoff are readiness signals: supervisors RPC as soon as they observe the line, and a browser requests the page as soon as it opens, so both run only after the Loader tree settles and the required-startup audit passes — or immediately in a hand-built tree without a Loader. Client combo JavaScript and source maps remain unmaterialized at this point. Optional plugin failures do not suppress readiness; a required startup failure or a tree disposed mid-boot announces nothing. Entry collection passes the ordinary base URL and a mutable entry list; each listener synchronously appends its label, complete URL, and automatic-opening eligibility. Publication runs once per root application; providers that contribute no entry produce no line.
@@ -133,9 +137,11 @@ The URL line and browser handoff are readiness signals: supervisors RPC as soon 
 | [`src/index.ts`](src/index.ts) | The `web-app` glue plugin: dist resolution, advertised application URL, bash variable |
 | [`src/public-url.ts`](src/public-url.ts) | Advertised-root validation and trailing-slash normalization; a leaf module for local imports, not package API |
 | [`src/startup.ts`](src/startup.ts) | The `web-startup` provider: `--host`, `--port`, `--tls-cert`, `--tls-key`, `--public-url`, `--trusted-host`, `--no-open`, `--help` |
+| [`src/peer-injections.ts`](src/peer-injections.ts) | The `api/shell/` page routes for a shell that serves the document itself |
 | [`cordis.patch.yml`](cordis.patch.yml) | The web patch: restated base values, web host rows, browser roster, preset registry |
 | [`presets/`](presets) | One `@deepseek-ai/dsh-agent-preset` declaration per shipped preset (`standard`, `ptc`, `minimal`, `cordis`), each its own patch file |
 | [`tests/web-app.spec.ts`](tests/web-app.spec.ts) | Dist index anchoring, advertised-URL publication and warnings, bash variable |
+| [`tests/peer-injections.host.spec.ts`](tests/peer-injections.host.spec.ts) | The page routes beside the Gateway through a real Loader composition |
 | [`tests/startup.spec.ts`](tests/startup.spec.ts) | Command-line parsing over a real Loader tree |
 | [`tests/public-url.spec.ts`](tests/public-url.spec.ts) | Advertised-root parsing and normalization |
 

@@ -1,18 +1,18 @@
 /**
  * The deployment screen.
  *
- * Phase 0 gives the shell the page inputs and the bundled client; rendering
- * the page needs the Host index injections that only the React Native adapter
- * supplies (see `src/document.ts`). Until that lands the screen reports the
- * unresolved dependency instead of showing the gateway URL, which no WebView
- * can reach with the owner credential.
+ * The screen prepares the launch — credential, bundled client, the deployment's
+ * page — and shows it at the page URL.
  */
 import { useEffect, useState, type ReactElement } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { WebView } from 'react-native-webview'
 import { readAssetBytes } from '../src/asset.ts'
 import { BUNDLE_ASSET } from '../src/bundle-asset.ts'
+import { loadPageHtml } from '../src/page.ts'
 import { startRuntime, type ShellRuntime } from '../src/runtime.ts'
+import { relayHeaders } from '../src/shell.ts'
 
 /** Expo build inputs, inlined by the Metro transformer. */
 const BUILD = {
@@ -37,7 +37,18 @@ export default function DeploymentScreen(): ReactElement {
   useEffect(() => {
     let mounted = true
     setState({ kind: 'loading' })
-    void startRuntime({ ...BUILD, readAsset: readBundledClient }).then(
+    void startRuntime({
+      ...BUILD,
+      readAsset: readBundledClient,
+      loadPage: async (url, credential) => await loadPageHtml(
+        fetch,
+        url,
+        // The page navigation and the page's own requests name one deployment.
+        Object.fromEntries(Object.entries(relayHeaders({ base: url, files: new Map() }, credential, {})).map(
+          ([name, value]) => [name, Array.isArray(value) ? value.join(', ') : value],
+        )),
+      ),
+    }).then(
       (runtime) => { if (mounted) setState({ kind: 'ready', runtime }) },
       (error: unknown) => {
         if (mounted) setState({ kind: 'failed', message: error instanceof Error ? error.message : String(error) })
@@ -65,12 +76,12 @@ function renderState(state: LaunchState, retry: () => void): ReactElement {
       return <ActivityIndicator style={styles.fill} testID="deployment-loading" />
     case 'ready':
       return (
-        <View style={styles.message} testID="deployment-adapter-missing">
-          <Text style={styles.body}>
-            The bundled Web client is ready for deployment {state.runtime.base}, but the React Native adapter that
-            injects the Host boot manifest is not part of this build yet.
-          </Text>
-        </View>
+        <WebView
+          testID="deployment-web-client"
+          source={{ html: state.runtime.document, baseUrl: state.runtime.url }}
+          originWhitelist={[`${new URL(state.runtime.url).origin}/*`]}
+          onContentProcessDidTerminate={retry}
+        />
       )
     case 'failed':
       return (

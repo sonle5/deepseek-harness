@@ -122,6 +122,10 @@ patch 会替换目标行的整个 `config`，因此每个 Web 行都重述自己
 
 启动显示与浏览器交接接收附带启动 token 的公告根；agent 的运行时上下文与 `DSH_WEB_URL` 接收不含凭据的形式。根本身由[监听、信任与公开部署](#public-deployments)定义。
 
+### 为自行提供文档的外壳提供页面
+
+由本 Host 提供的页面在 HTML 中收到其索引注入行。自行提供文档的外壳——经 IPC 的桌面渲染进程、WebView 中的手机——需要同一 Peer 的同一页面，因此 `peer-injections` 行在 Connection 的 `/api` 通道上以 `api/shell/` 提供该页面：为调用者 Peer 渲染的内置 index，并携带所提供页面上的入口目录 base。`api/shell/injections` 以 `{ injections }` 应答同一批行，`api/shell/plugins/...` 与 `api/shell/assets/...` 则按页面引用的 `/plugins/...` 与内置资源路径应答。Host 把 `/api` 挂在页面路由之前，因此这些请求到达 Connection 而非前端，且只有通过认证的 owner Peer 能到达这些路由。外壳在部署前缀后接 `api/shell/` 加载页面，页面各行因此都解析到 `/api/shell/` 之下；当该前缀挂在更短的剥离前缀下时，路由从请求末尾而非开头读取页面路径。
+
 ### 就绪宣告
 
 URL 行与浏览器交接都是就绪信号：监督方一观察到该行就发起 RPC，浏览器一打开就请求页面，因此两者只在 Loader 配置树结算并通过 required 启动检查后运行——在没有 Loader 的手工构建树中则立即运行。此时 client combo JavaScript 和 source map 仍未物化。可选插件失败不会阻止就绪宣告；required 启动失败或启动中途被释放的树不会宣告任何内容。入口收集传入普通基地址和可变入口列表；监听器同步追加标签、完整 URL 和自动打开资格。每个根应用仅发布一次；未贡献入口的 Provider 不产生输出行。
@@ -133,9 +137,11 @@ URL 行与浏览器交接都是就绪信号：监督方一观察到该行就发�
 | [`src/index.ts`](src/index.ts) | `web-app` 粘合插件：dist 解析、公告应用 URL、bash 变量 |
 | [`src/public-url.ts`](src/public-url.ts) | 公告根的校验与尾斜杠归一化；供本地导入的叶子模块，不属于包 API |
 | [`src/startup.ts`](src/startup.ts) | `web-startup` 提供方：`--host`、`--port`、`--tls-cert`、`--tls-key`、`--public-url`、`--trusted-host`、`--no-open`、`--help` |
+| [`src/peer-injections.ts`](src/peer-injections.ts) | 为自行提供文档的外壳服务的 `api/shell/` 页面路由 |
 | [`cordis.patch.yml`](cordis.patch.yml) | Web patch：重述的基础值、Web 宿主行、浏览器名录、preset 注册表 |
 | [`presets/`](presets) | 每个随发行版交付的 preset（`standard`、`ptc`、`minimal`、`cordis`）各一条 `@deepseek-ai/dsh-agent-preset` 声明，各自一个补丁文件 |
 | [`tests/web-app.spec.ts`](tests/web-app.spec.ts) | dist index 锚定、公告 URL 发布与警告、bash 变量 |
+| [`tests/peer-injections.host.spec.ts`](tests/peer-injections.host.spec.ts) | 经真实 Loader 组合验证 Gateway 旁的页面路由 |
 | [`tests/startup.spec.ts`](tests/startup.spec.ts) | 在真实 Loader 树上的命令行解析 |
 | [`tests/public-url.spec.ts`](tests/public-url.spec.ts) | 公告根的解析与归一化 |
 

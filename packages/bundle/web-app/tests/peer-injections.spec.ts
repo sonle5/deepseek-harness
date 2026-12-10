@@ -1,41 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { assetRequest, bundleRequest, contentTypeOf, PEER_PAGE_URL } from '../src/peer-injections.ts'
+import { assetRequest, bundleRequest, contentTypeOf, PEER_PAGE_DIRECTORY } from '../src/peer-injections.ts'
 
 const base = 'https://gateway.example.com/gateway/native/deploy-1/'
-const page = (relative: string): URL => new URL(`.${PEER_PAGE_URL}${relative}`, base)
+const page = (relative: string): URL => new URL(`${PEER_PAGE_DIRECTORY}${relative}`, base)
 
 describe('bundleRequest', () => {
   it('maps a bundle the page resolves beside its document onto the Host plugin route', () => {
-    expect(bundleRequest(page('plugins/??a/client.js,b/client.js&rev=7'), PEER_PAGE_URL)).toBe('/plugins/??a/client.js,b/client.js&rev=7')
+    expect(PEER_PAGE_DIRECTORY).toBe('/api/shell/')
+    expect(bundleRequest(page('plugins/??a/client.js,b/client.js&rev=7'))).toBe('/plugins/??a/client.js,b/client.js&rev=7')
   })
 
   it('keeps the query of a package-local chunk and a plugin package asset', () => {
-    expect(bundleRequest(page('plugins/@scope/pkg/client.chunk.js?rev=abc'), PEER_PAGE_URL))
-      .toBe('/plugins/@scope/pkg/client.chunk.js?rev=abc')
-    expect(bundleRequest(page('plugins/@scope/pkg/assets/icon-1.svg'), PEER_PAGE_URL))
-      .toBe('/plugins/@scope/pkg/assets/icon-1.svg')
-  })
-
-  it('reads the page from its end, so a shorter mount still reaches it', () => {
-    const mounted = new URL(`https://app.example.com/mount${PEER_PAGE_URL}plugins/a/client.js`)
-    expect(bundleRequest(mounted, PEER_PAGE_URL)).toBe('/plugins/a/client.js')
+    expect(bundleRequest(page('plugins/@scope/pkg/client.chunk.js?rev=abc'))).toBe('/plugins/@scope/pkg/client.chunk.js?rev=abc')
+    expect(bundleRequest(page('plugins/@scope/pkg/assets/icon-1.svg'))).toBe('/plugins/@scope/pkg/assets/icon-1.svg')
   })
 
   it('leaves every other page route to the Host', () => {
-    expect(bundleRequest(page('assets/index-abc.js'), PEER_PAGE_URL)).toBeUndefined()
-    expect(bundleRequest(new URL('/plugins/a/client.js', base), PEER_PAGE_URL)).toBeUndefined()
+    expect(bundleRequest(page('assets/index-abc.js'))).toBeUndefined()
+    expect(bundleRequest(new URL('/plugins/a/client.js', base))).toBeUndefined()
   })
 })
 
 describe('assetRequest', () => {
   it('names the built file a page asset request asks for', () => {
-    expect(assetRequest(page('assets/index-abc.js'), PEER_PAGE_URL)).toBe('assets/index-abc.js')
-    expect(assetRequest(page('assets/fonts/inter.woff2'), PEER_PAGE_URL)).toBe('assets/fonts/inter.woff2')
+    expect(assetRequest(page('assets/index-abc.js'))).toBe('assets/index-abc.js')
+    expect(assetRequest(page('assets/fonts/inter.woff2'))).toBe('assets/fonts/inter.woff2')
   })
 
   it('refuses a path that leaves the build and every route outside it', () => {
-    expect(assetRequest(page('assets/../../index.html'), PEER_PAGE_URL)).toBeUndefined()
-    expect(assetRequest(page('plugins/a/client.js'), PEER_PAGE_URL)).toBeUndefined()
+    expect(assetRequest(page('assets/../../index.html'))).toBeUndefined()
+    expect(assetRequest(page('plugins/a/client.js'))).toBeUndefined()
   })
 })
 

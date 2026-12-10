@@ -240,6 +240,13 @@
     - id: harness-dev-context
       name: '@deepseek-ai/dsh-harness-dev-context'
 
+    # Boot injections for a caller that serves the page document itself: the
+    # endpoint answers the caller Peer's rows on the Connection `/api` channel,
+    # with plugin bundles rewritten beneath `/api`, so a native shell needs no
+    # route outside the prefix it already authenticates on.
+    - id: peer-injections
+      name: '@deepseek-ai/dsh-web-app/peer-injections'
+
     # The plugin-events stream, always mounted: it delivers graph changes,
     # synced configuration, and rebuilt bundles (the last only while a rebuild
     # watcher such as pnpm run dev:web rewrites client bundles). It is a row

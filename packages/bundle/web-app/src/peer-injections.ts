@@ -1,42 +1,47 @@
 /**
- * The page a caller can serve itself, for its own Peer.
+ * The page document for a caller that serves it itself, for the caller's Peer.
  *
  * A page served by this Host receives its boot injections in the HTML, which
  * only the Host can render. A shell that serves the document itself — the
- * Desktop renderer over IPC, a phone in a WebView — needs the same page for the
- * same Peer, so this plugin renders the built index for the caller over the
- * HTTP `/api` channel it already authenticates on.
+ * Desktop renderer over IPC, a phone in a WebView — needs the same rows for the
+ * same Peer, so this plugin renders an index it already holds for the caller
+ * over HTTP, on a path Connection's `/api` carrier does not own.
  *
- * The Host mounts `/api` ahead of the page routes, so whatever the rows name
- * beneath `/api` reaches Connection, never the page. The routes here therefore
- * live below `/api/shell/`: the page URL `<mount>api/shell/` resolves with its
- * `plugins/...` and `assets/...` references to `/api/shell/plugins/...` and
- * `/api/shell/assets/...`, which this plugin answers from the `/plugins/...`
- * and document-relative asset paths the built page refers to.
+ * The host composition serves the page here; a native shell that pins its own
+ * copy of the client asks the same route for the rows alone. The rows name
+ * plugin bundles at `plugins/...`, relative to the page route that serves them,
+ * so this plugin answers those bundles — and the built assets the rows name —
+ * from the routes and dist the Host answers for them, for the caller's Peer.
  */
 import { readFile } from 'node:fs/promises'
-import { dirname, normalize, resolve } from 'node:path'
+import { normalize, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import type { IndexInjection, WebServer } from '@deepseek-ai/dsh-host-webserver'
+import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
-import type {} from '@deepseek-ai/dsh-client-connection'
-// Named: building this bundle also builds `index.ts`, and a namespace import would merge that entry's exports here.
-import { internals } from './index.ts'
 
 /** Stable plugin name. */
 export const name = 'web-app-peer-injections'
 
-/** The page routes run on Connection and read the Host's page routes. */
-export const inject = ['connection', 'webServer']
+/** The page routes read the Host's own page routes and dist. */
+export const inject = ['webServer']
 
-/** Page URL path of one deployment prefix: a trailing slash makes every row reference resolve beneath it. */
-export const PEER_PAGE_URL = '/api/shell/'
+/** Directory of the page URL: a trailing slash makes every row reference resolve beneath it. */
+export const PEER_PAGE_DIRECTORY = '/api/shell/'
+
+/** Route path of the page directory, matched as a prefix. */
+const PAGE_ROUTE = '/api/shell'
 
 /** Route prefix the Host serves plugin bundles and their package assets on. */
 const PLUGIN_ROUTE = '/plugins/'
 
-/** Host response headers a page response represents itself. */
-const DROPPED_HEADERS = new Set(['content-type', 'content-length', 'content-encoding', 'connection'])
+/** Page-directory path of a plugin bundle request. */
+const PLUGIN_REQUEST = `${PEER_PAGE_DIRECTORY}plugins/`
+
+/** Page-directory path of a built asset request. */
+const ASSET_REQUEST = `${PEER_PAGE_DIRECTORY}assets/`
+
+/** Host response headers a page response writes itself. */
+const DROPPED_HEADERS = new Set(['content-length', 'content-encoding', 'connection'])
 
 const HTML_TYPE = 'text/html; charset=utf-8'
 
@@ -75,7 +80,7 @@ export function contentTypeOf(path: string): string {
 /**
  * Copy the Host response headers that describe the entity this route answers.
  * @param headers - The Host response headers.
- * @returns The headers to send.
+ * @returns The headers to send, less the ones this response writes itself.
  */
 function entityHeaders(headers: Headers): Record<string, string> {
   return Object.fromEntries([...headers].filter(([name]) => !DROPPED_HEADERS.has(name)))
@@ -84,91 +89,57 @@ function entityHeaders(headers: Headers): Record<string, string> {
 /**
  * The Host `/plugins/...` request serving one page-directory plugin request.
  * @param url - The request URL the page sent.
- * @param page - The page pathname the routes registered, ending in `/`.
  * @returns The Host pathname and query, or `undefined` when the path names no plugin bundle.
  */
-export function bundleRequest(url: URL, page: string): string | undefined {
-  const start = url.pathname.lastIndexOf(page + 'plugins/')
-  if (start === -1) return undefined
-  return PLUGIN_ROUTE + url.pathname.slice(start + page.length + 'plugins/'.length) + url.search
+export function bundleRequest(url: URL): string | undefined {
+  if (!url.pathname.startsWith(PLUGIN_REQUEST)) return undefined
+  return `${PLUGIN_ROUTE}${url.pathname.slice(PLUGIN_REQUEST.length)}${url.search}`
 }
 
 /**
  * The build-relative file one page-directory asset request names.
  * @param url - The request URL the page sent.
- * @param page - The page pathname the routes registered, ending in `/`.
  * @returns The file path, or `undefined` when the path names no file inside the build.
  */
-export function assetRequest(url: URL, page: string): string | undefined {
-  const start = url.pathname.lastIndexOf(page + 'assets/')
-  if (start === -1) return undefined
-  const path = 'assets/' + url.pathname.slice(start + page.length + 'assets/'.length)
+export function assetRequest(url: URL): string | undefined {
+  if (!url.pathname.startsWith(ASSET_REQUEST)) return undefined
+  const path = `assets/${url.pathname.slice(ASSET_REQUEST.length)}`
   return path.split('/').includes('..') ? undefined : path
 }
 
 /**
- * Render the built frontend document for one Peer, as the Host serves it.
- * @param indexFile - The built `index.html`.
+ * Render an index document for one Peer, as the Host serves its own page.
+ * @param index - The index HTML the caller's shell holds.
  * @param webServer - The Host's Web server.
  * @param peer - Peer the request authenticated as.
- * @returns The document, with the Host's base and every row for that Peer.
+ * @returns The document, with the Host's rows and entry-directory base.
  */
-export async function pageDocument(indexFile: string, webServer: WebServer, peer: PeerScope): Promise<string> {
-  const index = await readFile(indexFile, 'utf8')
+export function renderPage(index: string, webServer: WebServer, peer: PeerScope): string {
   return webServer.renderIndex(index, peer)
     .replace(/<head(?:\s[^>]*)?>/i, open => `${open}<base href="./">`)
 }
 
-/**
- * Serialize one injection table as JSON.
- * @param rows - The Host's rows for the caller's Peer.
- * @returns The table and its rows.
- */
-export function tableJson(rows: readonly IndexInjection[]): string {
-  return JSON.stringify({ injections: rows })
+/** The pages the plugin serves and the files one route answers from. */
+export interface PageSource {
+  /** The index document, read when the page route answers it. */
+  readonly index: () => Promise<string>
+  /** The built dist directory the page asset requests read. */
+  readonly distRoot: string
 }
 
 /**
- * Serve one page-directory request.
- * @param distRoot - The built frontend directory.
- * @param page - The page pathname the routes registered, ending in `/`.
- * @param webServer - The Host's Web server.
- * @param request - The request the page sent.
- * @param peer - Peer the request authenticated as.
- * @returns The page document, the injection table, or the entity the Host route answers with.
+ * Serve one built file of the dist.
+ * @param request - The request.
+ * @param path - Build-relative path.
+ * @param distRoot - The dist directory.
+ * @returns The file, or 404 when the build has none.
  */
-export async function pageResponse(
-  distRoot: string,
-  page: string,
-  webServer: WebServer,
-  request: Request,
-  peer: PeerScope,
-): Promise<Response> {
-  const url = new URL(request.url)
-  const relative = url.pathname.slice(url.pathname.lastIndexOf(page) + page.length + 1)
-  const answered = (body: string, contentType: string): Response => new Response(request.method === 'HEAD' ? null : body, { headers: { 'content-type': contentType } })
-  switch (relative) {
-    case '':
-    case 'index.html':
-      return answered(await pageDocument(normalize(resolve(distRoot, 'index.html')), webServer, peer), HTML_TYPE)
-    case 'injections':
-      return answered(tableJson(webServer.collectIndexInjections(peer)), 'application/json; charset=utf-8')
-  }
-  const route = bundleRequest(url, page)
-  if (route !== undefined) {
-    const response = await webServer.readResource(new Request(new URL(route, webServer.getOrigin()), { method: request.method }), peer)
-    return new Response(request.method === 'HEAD' ? null : response.body, {
-      status: response.status,
-      headers: entityHeaders(response.headers),
-    })
-  }
-  const asset = assetRequest(url, page)
-  if (asset === undefined) return new Response(null, { status: 404 })
-  const file = normalize(resolve(distRoot, asset))
+export async function staticFile(request: Request, path: string, distRoot: string): Promise<Response> {
+  const file = normalize(resolve(distRoot, path))
   if (!file.startsWith(`${normalize(resolve(distRoot))}/`)) return new Response(null, { status: 404 })
   try {
     const body = await readFile(file)
-    return new Response(request.method === 'HEAD' ? null : new Uint8Array(body), { headers: { 'content-type': contentTypeOf(asset) } })
+    return new Response(request.method === 'HEAD' ? null : new Uint8Array(body), { headers: { 'content-type': contentTypeOf(path) } })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return new Response(null, { status: 404 })
     throw error
@@ -176,28 +147,47 @@ export async function pageResponse(
 }
 
 /**
- * The `/api` path the page routes answer on. The Host answers its page at the
- * origin, so a shell loads this URL at its deployment prefix and every route
- * beneath it arrives on the same channel.
- * @param origin - The Host's own origin, as `ctx.webServer.getOrigin()` reports it.
- * @returns The page path with its trailing slash.
+ * Serve one page-directory request.
+ * @param webServer - The Host's Web server.
+ * @param source - the pages the plugin serves.
+ * @param request - The request the page sent.
+ * @param peer - Peer the request authenticated as.
+ * @returns The rendered page, the rows alone, or the entity the Host route answers with.
  */
-export function pageRoute(origin: string): string {
-  return new URL(PEER_PAGE_URL, origin).pathname
+export async function pageResponse(webServer: WebServer, source: PageSource, request: Request, peer: PeerScope): Promise<Response> {
+  const url = new URL(request.url)
+  if (request.method === 'GET' && (url.pathname === PEER_PAGE_DIRECTORY || url.pathname === `${PEER_PAGE_DIRECTORY}index.html`)) {
+    return new Response(renderPage(await source.index(), webServer, peer), { headers: { 'content-type': HTML_TYPE } })
+  }
+  if (request.method === 'GET' && url.pathname === `${PEER_PAGE_DIRECTORY}injections`) {
+    return new Response(JSON.stringify({ injections: webServer.collectIndexInjections(peer) }), {
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+    })
+  }
+  const route = bundleRequest(url)
+  if (route !== undefined) {
+    const response = await webServer.readResource(new Request(new URL(route, webServer.getOrigin()), { method: request.method }), peer)
+    return new Response(request.method === 'HEAD' ? null : response.body, {
+      status: response.status,
+      // The entity keeps its type: the page loads these as classic scripts.
+      headers: { 'content-type': response.headers.get('content-type') ?? 'application/octet-stream', ...entityHeaders(response.headers) },
+    })
+  }
+  const asset = assetRequest(url)
+  if (asset === undefined) return new Response(null, { status: 404 })
+  return await staticFile(request, asset, source.distRoot)
 }
 
 /**
- * Register the page document, the injection table, and the built page's
- * plugins and assets on the caller's `/api` channel.
- * @param ctx - plugin context carrying Connection and the Web server.
+ * Mount the page route ahead of the Host's page routes. It is a prefix route,
+ * so every request beneath the page directory reaches {@link pageResponse}.
+ * @param ctx - plugin context carrying the Web server.
+ * @param source - the pages the plugin serves.
  */
-export function apply(ctx: Context): void {
-  const distRoot = dirname(internals.resolveDistIndex())
-  const page = pageRoute(ctx.webServer.getOrigin())
-  ctx.effect(() => ctx.connection.fetch.register({
-    path: page.replace(/\/$/, ''),
-    methods: ['GET', 'HEAD'],
-    requestBody: 'buffered',
-    fetch: async request => await pageResponse(distRoot, page, ctx.webServer, request, ctx.connection.browserPeer),
+export function mount(ctx: Context, source: PageSource): void {
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'prefix',
+    path: PAGE_ROUTE,
+    resource: async (request, peer) => await pageResponse(ctx.webServer, source, request, peer as PeerScope),
   }), 'web-app: peer page')
 }

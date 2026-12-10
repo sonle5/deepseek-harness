@@ -240,10 +240,10 @@
     - id: harness-dev-context
       name: '@deepseek-ai/dsh-harness-dev-context'
 
-    # Boot injections for a caller that serves the page document itself: the
-    # endpoint answers the caller Peer's rows on the Connection `/api` channel,
-    # with plugin bundles rewritten beneath `/api`, so a native shell needs no
-    # route outside the prefix it already authenticates on.
+    # The page for a caller that serves the document itself, beside the
+    # Gateway's `/api` route: the built index with the caller Peer's boot rows,
+    # the rows alone, and the plugin bundles and assets they name, all beneath
+    # one page directory. The route sits beside `/api`, never on it.
     - id: peer-injections
       name: '@deepseek-ai/dsh-web-app/peer-injections'
 

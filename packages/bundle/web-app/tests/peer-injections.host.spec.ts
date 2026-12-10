@@ -5,9 +5,9 @@
  * HTTP surface: the rendered page for an authenticated Peer, its rows, the
  * plugin bundles the rows name, and the built assets.
  */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
@@ -19,7 +19,7 @@ import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import WebServer from '@deepseek-ai/dsh-host-webserver'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import * as FrontendStatic from '@deepseek-ai/dsh-host-frontend-static'
-import { mount, PEER_PAGE_DIRECTORY } from '../src/peer-injections.ts'
+import { apply, PEER_PAGE_DIRECTORY } from '../src/peer-injections.ts'
 
 const index = '<!doctype html><html><head><title>fixture</title></head><body><div id="root"></div></body></html>'
 
@@ -48,10 +48,8 @@ class MemoryCredentials extends Service {
   }
 }
 
-/** The page route as the Web runtime mounts it. */
-const pageMount = (ctx: Context): void => {
-  mount(ctx, { index: async () => await readFile(distIndex.path, 'utf8'), distRoot: dirname(distIndex.path) })
-}
+/** The page route as the entry's `apply` mounts it, from the configured dist. */
+const pageMount = (ctx: Context): void => { apply(ctx, { distIndex: distIndex.path }) }
 
 /** Write the dist fixture and boot the composition through the real Loader. */
 async function loaded(): Promise<{ ctx: Context; origin: string; dispose: () => Promise<void> }> {

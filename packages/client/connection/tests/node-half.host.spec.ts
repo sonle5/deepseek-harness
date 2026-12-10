@@ -596,11 +596,6 @@ describe('connection node half', () => {
       () => true,
       async () => ({ ok: true, value: null }),
     )).toThrow('invalid shared RPC channel')
-    const claimedCalls: string[] = []
-    const removeClaims = connection.rpc.contribute('/api', [
-      { endpoint: '/api/shell', handler: async (endpoint) => { claimedCalls.push(endpoint); return { ok: true, value: null } } },
-      { endpoint: '/api/shell/injections', handler: async (endpoint) => { claimedCalls.push(endpoint); return { ok: true, value: null } } },
-    ])
     const route = routes.find(candidate => candidate.path === API_PATH)!
     const request: ClientRequest = {
       type: 'client-request',
@@ -634,22 +629,6 @@ describe('connection node half', () => {
       host: '127.0.0.1:3080', cookie: loopbackCookie,
     }, '/api/session.list'), unclaimed.response)
     expect(unclaimed.state.status).toBe(404)
-
-    // A claimed path and its subtree answer through their own handlers, before
-    // the interceptor is asked.
-    const table = fakeResponse()
-    await route.handler(fakePost({
-      host: '127.0.0.1:3080', cookie: loopbackCookie,
-    }, '/api/shell/injections', { ...request, method: 'shell/injections' }), table.response)
-    expect(table.state.status).toBe(200)
-    expect(JSON.parse(String(table.state.body))).toEqual({
-      type: 'server-response',
-      rpcId: 'rpc-shared',
-      result: { ok: true, value: null },
-    })
-    expect(claimedCalls).toEqual(['shell/injections'])
-    expect(calls).toHaveLength(1)
-    await removeClaims()
 
     await remove()
     const withdrawn = fakeResponse()

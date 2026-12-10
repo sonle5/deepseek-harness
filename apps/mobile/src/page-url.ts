@@ -1,10 +1,10 @@
 /**
- * The deployment prefix every page URL resolves beneath.
+ * The page URL of one deployment.
  *
- * The page is the deployment prefix itself, `/gateway/native/<id>/`, and the
- * client resolves every route against it, so the page, its `/api` calls, and
- * the rows the Host renders for it all name the deployment through this one
- * prefix.
+ * The page document is served by the carrier on the phone's loopback address,
+ * while the client resolves every route against the gateway's deployment
+ * prefix, `/gateway/native/<id>/`. Both URLs are derived from this module so
+ * the carrier and the page agree on the deployment they serve.
  */
 
 /** Build inputs naming the gateway and the deployment. */

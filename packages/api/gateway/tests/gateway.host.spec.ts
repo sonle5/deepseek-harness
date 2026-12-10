@@ -1473,13 +1473,6 @@ describe('TypertGatewayService', () => {
         headers: { cookie },
       })
       expect(unclaimed.status).toBe(404)
-      // An endpoint that starts with the channel is no endpoint: a path claimed
-      // on `/api` reaches its claim, never this interceptor.
-      const claimed = await fetch(`${server.origin}/api/api/shell/injections`, {
-        method: 'POST',
-        headers: { cookie },
-      })
-      expect(claimed.status).toBe(404)
     } finally {
       await server.close()
       if (strictActive) await removeStrict()

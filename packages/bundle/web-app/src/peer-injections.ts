@@ -7,29 +7,42 @@
  * same Peer, so this plugin renders an index it already holds for the caller
  * over HTTP, on a path Connection's `/api` carrier does not own.
  *
- * The host composition serves the page here; a native shell that pins its own
- * copy of the client asks the same route for the rows alone. The rows name
- * plugin bundles at `plugins/...`, relative to the page route that serves them,
- * so this plugin answers those bundles — and the built assets the rows name —
- * from the routes and dist the Host answers for them, for the caller's Peer.
+ * The plugin's `apply` mounts the page route with the dist index its config
+ * names, and only beside the `/api` route the Gateway owns: from an entry above
+ * the Gateway's in the Loader tree, the Gateway's sibling carries the page
+ * instead, so the two never take the same path in one tree. A native shell that
+ * pins its own copy of the client asks the same route for the rows alone. The rows name plugin bundles at
+ * `plugins/...`, relative to the page route that serves them, so this plugin
+ * answers those bundles — and the built assets — from the routes and dist the
+ * Host answers for them, for the caller's Peer.
  */
 import { readFile } from 'node:fs/promises'
-import { normalize, resolve } from 'node:path'
+import { dirname, normalize, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
+import { internals } from './index.ts'
 
 /** Stable plugin name. */
 export const name = 'web-app-peer-injections'
 
-/** The page routes read the Host's own page routes and dist. */
-export const inject = ['webServer']
+/** The page routes read the Host's own page routes and the Loader order around them. */
+export const inject = ['webServer', 'loader']
+
+/** Plugin config: the built index the page renders and the dist its assets come from. */
+export interface Config {
+  /** Absolute path of the built `index.html`; the runtime plugin's dist when the row omits it. */
+  readonly distIndex?: string
+}
 
 /** Directory of the page URL: a trailing slash makes every row reference resolve beneath it. */
 export const PEER_PAGE_DIRECTORY = '/api/shell/'
 
 /** Route path of the page directory, matched as a prefix. */
 const PAGE_ROUTE = '/api/shell'
+
+/** Package whose row owns the `/api` channel and carries the page route beside it. */
+const GATEWAY_PACKAGE = '@deepseek-ai/dsh-api-gateway'
 
 /** Route prefix the Host serves plugin bundles and their package assets on. */
 const PLUGIN_ROUTE = '/plugins/'
@@ -178,16 +191,41 @@ export async function pageResponse(webServer: WebServer, source: PageSource, req
   return await staticFile(request, asset, source.distRoot)
 }
 
+/** Route path of the page directory, as a WebServer prefix route registers it. */
+const PAGE_PREFIX = PAGE_ROUTE
+
 /**
- * Mount the page route ahead of the Host's page routes. It is a prefix route,
- * so every request beneath the page directory reaches {@link pageResponse}.
- * @param ctx - plugin context carrying the Web server.
- * @param source - the pages the plugin serves.
+ * Whether an entry above this one owns the page route, as the Gateway's row
+ * does when this plugin mounts beside it.
+ * @param ctx - plugin context carrying the Loader.
+ * @returns True when the Gateway's row is above this one in the Loader tree.
  */
-export function mount(ctx: Context, source: PageSource): void {
+export function coveredAbove(ctx: Context): boolean {
+  for (const entry of ctx.loader.entries()) {
+    if (entry.fiber === ctx.fiber) return false
+    if (entry.options.name === GATEWAY_PACKAGE) return true
+  }
+  return false
+}
+
+/**
+ * Mount the page route ahead of the Host's page routes, unless an entry above
+ * this one already carries it. It is a prefix route, so every request beneath
+ * the page directory reaches {@link pageResponse}.
+ * @param ctx - plugin context carrying the Web server and Loader.
+ * @param config - the built index the page renders and the dist its assets come from.
+ */
+export function apply(ctx: Context, config: Config = {}): void {
+  if (coveredAbove(ctx)) return
+  const indexFile = config.distIndex ?? internals.resolveDistIndex()
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
-    path: PAGE_ROUTE,
-    resource: async (request, peer) => await pageResponse(ctx.webServer, source, request, peer as PeerScope),
+    path: PAGE_PREFIX,
+    resource: async (request, peer) => await pageResponse(
+      ctx.webServer,
+      { index: async () => await readFile(indexFile, 'utf8'), distRoot: dirname(indexFile) },
+      request,
+      peer as PeerScope,
+    ),
   }), 'web-app: peer page')
 }

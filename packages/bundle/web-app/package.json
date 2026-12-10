@@ -27,12 +27,17 @@
     "./src/*": "./src/*",
     "./package.json": "./package.json",
     "./startup/locale/*.json": "./locale/startup/*.json",
-    "./locale/*.json": "./locale/*.json"
+    "./locale/*.json": "./locale/*.json",
+    "./peer-injections": {
+      "types": "./lib/types/peer-injections.d.ts",
+      "default": "./lib/peer-injections.js"
+    }
   },
   "files": [
     "locale/*.json",
     "locale/startup/*.json",
     "lib/index.js",
+    "lib/peer-injections.js",
     "lib/startup.js",
     "cordis.patch.yml",
     "presets/standard.patch.yml",

@@ -1,39 +1,48 @@
 /**
  * The document the shell serves the WebView.
  *
- * The page is the Host-rendered document for the owner Peer, fetched from the
- * deployment at the page URL. The shell adds only what a page served inside a
- * WebView needs before its bundle runs: the transport script, which installs
- * the Remote stream socket that crosses the native bridge. The rows the Host
- * rendered stay as they are, and the Host's readiness tail settles
- * `__DSH_BOOT_READY__` after the last row, before the client entry.
+ * The bundled client is the served Web application, whose page expects the
+ * Host's index injections — the transport, `__DSH_BOOT__`, and the module
+ * loader facade — to be in the document before its bundle runs. A shell that
+ * answers the document request itself cannot produce the Host's injection
+ * table, because the Host renders it for the page's own Peer. This module
+ * therefore refuses to render a document that would boot: the client would
+ * either wait forever on `__DSH_BOOT_READY__` or throw on the missing boot
+ * manifest, and a page that silently fails is worse than one that says why.
  */
+
+/** The error both functions raise: this module cannot produce a page the client can boot. */
+export const MISSING_INJECTIONS = 'apps/mobile: the page needs the Host index injections (__DSH_BOOT__, __ModuleLoader__), which only a Host renders'
 
 /** Mount point the client entry requires. */
 const ROOT_ELEMENT = '<div id="root"></div>'
 
-/** The one script element the shell appends after the page's body content. */
-const TRANSPORT_MARKER = '<script data-dsh-mobile-transport>'
-
-/**
- * Render the app document.
- * @param html - The page document the deployment answered.
- * @param transport - The transport hook script.
- * @returns The HTML the WebView loads.
- * @throws When the document is not the built client page.
- */
-export function renderDocument(html: string, transport: string): string {
-  if (!html.includes(ROOT_ELEMENT)) throw new Error('apps/mobile: the deployment page has no #root mount point')
-  if (!/<\/body>/i.test(html)) throw new Error('apps/mobile: the deployment page has no </body>')
-  const script = `${TRANSPORT_MARKER}\n${transport.replaceAll('</script', '<\\/script')}\n</script>`
-  return html.replace(/<\/body>/i, () => script)
+/** What the shell brings to the page when it renders the document itself. */
+export interface ShellBoot {
+  /** Transport hook script, run before the bundle. */
+  readonly transport: string
 }
 
 /**
- * Whether a document already carries the shell's transport script.
- * @param html - The page document.
- * @returns True when {@link renderDocument} ran on it.
+ * Render the app document.
+ * @param indexHtml - The built `index.html`.
+ * @param boot - The shell inputs.
+ * @returns The HTML the WebView loads.
+ * @throws The missing-injection error: no shell can render a page the client can boot.
  */
-export function hasTransport(html: string): boolean {
-  return html.includes(TRANSPORT_MARKER)
+export function renderDocument(indexHtml: string, boot: ShellBoot): string {
+  if (!indexHtml.includes(ROOT_ELEMENT)) throw new Error('apps/mobile: bundled index.html has no #root mount point')
+  void boot.transport
+  throw new Error(MISSING_INJECTIONS)
+}
+
+/**
+ * The document-start script for the page.
+ * @param boot - The shell inputs.
+ * @returns The script that runs before the bundle.
+ * @throws The missing-injection error: see {@link renderDocument}.
+ */
+export function pageScript(boot: ShellBoot): string {
+  void boot.transport
+  throw new Error(MISSING_INJECTIONS)
 }

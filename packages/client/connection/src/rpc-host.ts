@@ -24,7 +24,6 @@ import type {
   ConnectionTrustRequest,
   HostConnectionHandle,
   HostConnectionRpc,
-  SharedRpcClaim,
 } from './rpc.ts'
 
 const INVALID_REQUEST_RPC_ID = brandString<RpcIdType>('invalid-request')
@@ -63,7 +62,6 @@ export class HostConnectionService extends Service implements HostConnectionHand
   private readonly owner: Context
   private disposed = false
   private readonly interceptors = new Map<string, ConnectionRpcInterceptor>()
-  private readonly claims = new Map<string, ConnectionFetchHandler>()
   private readonly fetchRoutes = new Map<string, RegisteredFetchRoute>()
 
   readonly allowsRemoteAuthorities: boolean
@@ -104,7 +102,6 @@ export class HostConnectionService extends Service implements HostConnectionHand
       handle: (channel, handler) => this.register(owner, channel, handler),
       intercept: (channel, matches, handler) =>
         this.registerInterceptor(owner, channel, matches, handler),
-      contribute: (channel, claims) => this.registerClaims(owner, channel, claims),
     }
   }
 
@@ -139,8 +136,7 @@ export class HostConnectionService extends Service implements HostConnectionHand
   }
 
   /**
-   * Compose one shared-channel Fetch handler from exact routes, claimed
-   * endpoints, and its interceptor.
+   * Compose one shared-channel Fetch handler from exact routes and its interceptor.
    * @param channel - shared channel mounted by Connection.
    * @returns Fetch handler that selects one owner or returns 404.
    */
@@ -150,16 +146,11 @@ export class HostConnectionService extends Service implements HostConnectionHand
     return {
       requestBodyMode: ({ method, url }) => {
         const route = this.fetchRoutes.get(url.pathname)
-        if (route?.methods.has(method) === true) return route.requestBody
-        return 'buffered'
+        return route?.methods.has(method) === true ? route.requestBody : 'buffered'
       },
       fetch: (request, peer) => {
         const pathname = new URL(request.url).pathname
         const route = this.fetchRoutes.get(pathname)
-        // A claim covers every method of the paths it owns, before an exact
-        // route below them and before the interceptor.
-        const claim = this.fetchClaim(pathname)
-        if (claim !== undefined) return claim.fetch(request, peer)
         if (route?.methods.has(request.method) === true) {
           // Exact routes bypass Gateway access checks, so only the owner reaches them.
           // oxlint-disable-next-line typescript/no-unnecessary-condition -- other packages merge non-owner kinds into PrincipalMap.
@@ -174,17 +165,6 @@ export class HostConnectionService extends Service implements HostConnectionHand
         return interceptor.fetchHandler.fetch(request, peer)
       },
     }
-  }
-
-  /**
-   * The claim covering one pathname, if any. A claim at a directory also
-   * covers the directory itself, with or without its trailing slash.
-   */
-  private fetchClaim(pathname: string): ConnectionFetchHandler | undefined {
-    for (const [claimed, handler] of this.claims) {
-      if (pathname === claimed || pathname === claimed.replace(/\/$/, '') || pathname.startsWith(`${claimed}/`)) return handler
-    }
-    return undefined
   }
 
   private registerFetchRoute(
@@ -204,32 +184,6 @@ export class HostConnectionService extends Service implements HostConnectionHand
       this.fetchRoutes.set(route.path, registered)
       return () => { this.fetchRoutes.delete(route.path) }
     }, `client-connection: ${route.path} Fetch route`)
-  }
-
-  private registerClaims(
-    owner: Context,
-    channel: string,
-    claims: readonly SharedRpcClaim[],
-  ): () => Promise<void> {
-    if (channel !== API_PATH) {
-      throw new Error(`connection: invalid shared RPC channel ${JSON.stringify(channel)}`)
-    }
-    for (const { endpoint } of claims) {
-      if (endpoint !== API_PATH && assertClaimedPath(endpoint) === undefined) {
-        throw new Error(`connection: invalid shared RPC endpoint ${JSON.stringify(endpoint)}`)
-      }
-    }
-    return owner.effect(() => {
-      for (const { endpoint } of claims) {
-        if (this.claims.has(endpoint)) {
-          throw new Error(`connection: shared RPC endpoint ${JSON.stringify(`${channel}${endpoint}`)} is already claimed`)
-        }
-      }
-      for (const claim of claims) this.claims.set(claim.endpoint, rpcFetchHandler(channel, claim.handler))
-      return () => {
-        for (const { endpoint } of claims) this.claims.delete(endpoint)
-      }
-    }, `client-connection: ${channel} rpc claims`)
   }
 
   private register(
@@ -335,20 +289,6 @@ function invalidEnvelopeResponse(body: unknown, issues: readonly object[]): Resp
     message: 'invalid client-request message',
     details: { issues },
   })
-}
-
-/**
- * Read one claimed endpoint: a path below the shared channel whose segments
- * are endpoint segments, or the channel's own path with no trailing slash.
- * @param endpoint - claimed endpoint.
- * @returns the endpoint, or `undefined` when it is not claimable.
- */
-function assertClaimedPath(endpoint: string): string | undefined {
-  if (!endpoint.startsWith('/') || endpoint.endsWith('/')) return undefined
-  const segments = endpoint.slice(1).split('/')
-  return segments.every(segment => segment !== '' && segment !== '.' && segment !== '..' && ENDPOINT_SEGMENT_PATTERN.test(segment))
-    ? endpoint
-    : undefined
 }
 
 function endpointFromPath(channel: string, pathname: string): string | undefined {

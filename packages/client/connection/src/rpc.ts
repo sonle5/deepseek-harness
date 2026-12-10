@@ -168,18 +168,6 @@ export interface HostConnectionFetch {
   register(route: ConnectionFetchRoute): () => Promise<void>
 }
 
-/** One request path of the shared `/api` channel that a contributor answers beside the channel's interceptor. */
-export interface SharedRpcClaim {
-  /**
-   * Absolute request path, such as `/api/shell` or `/api/shell/injections`.
-   * The path and every request beneath it reach `handler`; every segment is an
-   * accepted endpoint segment.
-   */
-  readonly endpoint: string
-  /** Handler for the claimed path, returning the existing RPC result shape. */
-  readonly handler: ConnectionRpcHandler
-}
-
 /** Host registry for logical RPC channels carried by the current transport. */
 export interface HostConnectionRpc {
   /**
@@ -204,20 +192,6 @@ export interface HostConnectionRpc {
     channel: '/api',
     matches: ConnectionRpcEndpointMatcher,
     handler: ConnectionRpcHandler,
-  ): () => Promise<void>
-
-  /**
-   * Claim request paths on the shared `/api` channel beside the interceptor
-   * that owns the channel. A request at or beneath a claimed path reaches its
-   * handler before the interceptor is asked; a path claimed twice is a load
-   * error.
-   * @param channel - reserved shared channel; currently `/api`.
-   * @param claims - the paths this contribution answers.
-   * @returns asynchronous disposer withdrawing the claims.
-   */
-  contribute(
-    channel: '/api',
-    claims: readonly SharedRpcClaim[],
   ): () => Promise<void>
 }
 

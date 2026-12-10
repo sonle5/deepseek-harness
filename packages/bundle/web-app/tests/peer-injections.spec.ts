@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest'
-import { assetRequest, bundleRequest, contentTypeOf, PEER_PAGE_DIRECTORY } from '../src/peer-injections.ts'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, onTestFinished } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
+import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
+import { apply, assetRequest, bundleRequest, contentTypeOf, coveredAbove, PEER_PAGE_DIRECTORY } from '../src/peer-injections.ts'
 
 const base = 'https://gateway.example.com/gateway/native/deploy-1/'
 const page = (relative: string): URL => new URL(`${PEER_PAGE_DIRECTORY}${relative}`, base)
@@ -39,5 +44,42 @@ describe('contentTypeOf', () => {
     expect(contentTypeOf('assets/index-abc.css')).toBe('text/css; charset=utf-8')
     expect(contentTypeOf('assets/logo.WOFF2')).toBe('font/woff2')
     expect(contentTypeOf('LICENSE')).toBe('application/octet-stream')
+  })
+})
+
+describe('apply', () => {
+  /** A plugin context whose Web server records its routes; the second entry is this plugin's. */
+  function context(entries: readonly { name: string }[]): { ctx: Context; routes: WebRoute[] } {
+    const routes: WebRoute[] = []
+    const self = {}
+    const ctx: Record<string, unknown> = {
+      webServer: {
+        register(route: WebRoute) {
+          routes.push(route)
+          return () => { routes.splice(routes.indexOf(route), 1) }
+        },
+      },
+      loader: { entries: () => entries.map((entry, index) => ({ options: entry, fiber: index === 1 ? self : undefined })) },
+      effect: (fn: () => () => void) => { fn() },
+    }
+    ctx.fiber = self
+    return { ctx: ctx as unknown as Context, routes }
+  }
+
+  it('mounts the page prefix beside the Gateway, reading the configured index', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dsh-peer-apply-'))
+    onTestFinished(() => { rmSync(dir, { recursive: true, force: true }) })
+    writeFileSync(join(dir, 'index.html'), '<head></head><body><div id="root"></div></body>')
+    const { ctx, routes } = context([{ name: '@deepseek-ai/dsh-host-webserver' }, { name: '@deepseek-ai/dsh-web-app/peer-injections' }, { name: '@deepseek-ai/dsh-api-gateway' }])
+    apply(ctx, { distIndex: join(dir, 'index.html') })
+    expect(routes).toHaveLength(1)
+    expect(routes[0]).toMatchObject({ kind: 'prefix', path: '/api/shell' })
+  })
+
+  it('leaves the page to the Gateway row above it', () => {
+    const { ctx, routes } = context([{ name: '@deepseek-ai/dsh-api-gateway' }, { name: '@deepseek-ai/dsh-web-app/peer-injections' }])
+    expect(coveredAbove(ctx)).toBe(true)
+    apply(ctx, { distIndex: 'unused' })
+    expect(routes).toHaveLength(0)
   })
 })

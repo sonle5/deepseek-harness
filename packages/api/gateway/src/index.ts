@@ -354,13 +354,8 @@ export class TypertGatewayService extends Service implements TypertGateway {
     }
   }
 
-  /**
-   * Endpoint ownership for the shared `/api` interceptor. A request that
-   * claims a path beside the channel is not an endpoint, so it is answered on
-   * the claim and never reaches this interceptor.
-   */
   private claimsEndpoint(endpoint: string): boolean {
-    if (endpoint === REMOTE_EVENT_RESULT_ENDPOINT || endpoint.includes('/api/')) return true
+    if (endpoint === REMOTE_EVENT_RESULT_ENDPOINT) return true
     const segments = endpoint.split('/')
     if (segments.length !== 2 || segments[0] === '' || segments[1] === '') return false
     if (this.ctx.typert.local.get(endpoint) !== undefined || this.ctx.typert.local.hasSeen(endpoint)) return true

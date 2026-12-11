@@ -14,7 +14,7 @@ import { WorkingDirectoryError } from '@deepseek-ai/dsh-working-directory'
 import { TerminalController, type Config } from '../src/index.ts'
 import { inputChannel } from './input.ts'
 import type { RemoteInvocation, PeerId } from '@deepseek-ai/dsh-typert-protocol'
-import { resolveShell } from '../src/shells.ts'
+import { discoverShells, resolveShell } from '../src/shells.ts'
 import type { TerminalInput, WebTerminalId } from '../src/types.ts'
 
 const roots: Context[] = []
@@ -556,6 +556,57 @@ describe('shell resolution', () => {
     expect(await resolveShell(runtime, undefined, requestSignal)).toEqual({ path: '/resolved/shell', name, args })
     expect(subprocess.terminalEnvironment).toHaveBeenCalledExactlyOnceWith(requestSignal)
     expect(subprocess.resolveExecutable).toHaveBeenCalledExactlyOnceWith(defaultShell, undefined, requestSignal)
+  })
+
+  it.each([
+    { platform: 'posix' as const, defaultShell: '/usr/sbin/nologin' },
+    { platform: 'posix' as const, defaultShell: '/sbin/nologin' },
+    { platform: 'posix' as const, defaultShell: 'nologin' },
+    { platform: 'posix' as const, defaultShell: '/bin/false' },
+  ])('rejects a declared non-interactive default $defaultShell and names the shell setting', async ({ platform, defaultShell }) => {
+    const { subprocess } = fixture()
+    subprocess.terminalEnvironment.mockResolvedValue({ platform, defaultShell })
+    const rejection = resolveShell(subprocess, undefined, signal())
+    await expect(rejection).rejects.toMatchObject({ code: 'terminal/non-interactive-shell', details: { shell: defaultShell } })
+    await expect(rejection).rejects.toThrow(/terminal-controller\.shell/u)
+    expect(subprocess.resolveExecutable).not.toHaveBeenCalled()
+  })
+
+  it('rejects discovery the same way when the declared default refuses logins', async () => {
+    const { subprocess } = fixture()
+    subprocess.terminalEnvironment.mockResolvedValue({ platform: 'posix', defaultShell: '/usr/sbin/nologin' })
+    await expect(discoverShells(subprocess, undefined, ['bash'], signal()))
+      .rejects.toMatchObject({ code: 'terminal/non-interactive-shell' })
+  })
+
+  it('uses a configured profile when the declared default refuses logins', async () => {
+    const { subprocess } = fixture()
+    subprocess.terminalEnvironment.mockResolvedValue({ platform: 'posix', defaultShell: '/usr/sbin/nologin' })
+    subprocess.resolveExecutable.mockResolvedValue('/bin/bash')
+    const configured = { path: '/bin/bash', name: 'bash', args: ['-i'] }
+    expect(await resolveShell(subprocess, configured, signal())).toEqual(configured)
+    expect(subprocess.terminalEnvironment).not.toHaveBeenCalled()
+  })
+
+  it('ranks a configured profile first when the declared default refuses logins', async () => {
+    const { subprocess } = fixture()
+    subprocess.terminalEnvironment.mockResolvedValue({ platform: 'posix', defaultShell: '/usr/sbin/nologin' })
+    const configured = { path: '/bin/bash', name: 'bash', args: ['-i'] }
+    const shells = await discoverShells(subprocess, configured, ['zsh', 'bash'], signal())
+    // The client heals a saved path with `shells[0]`, so the profile the operator set must lead discovery.
+    expect(shells[0]).toEqual(configured)
+    expect(shells.map(shell => shell.name)).toEqual(['bash', 'zsh'])
+    expect(subprocess.terminalEnvironment).not.toHaveBeenCalled()
+  })
+
+  it('offers no non-interactive shell among the discovered candidates', async () => {
+    const { subprocess } = fixture()
+    const shells = await discoverShells(subprocess, undefined, ['zsh', 'nologin', '/usr/sbin/nologin', 'false', 'bash'],
+      signal())
+    expect(shells.map(shell => shell.name)).not.toContain('nologin')
+    expect(shells.map(shell => shell.name)).not.toContain('false')
+    expect(subprocess.resolveExecutable).not.toHaveBeenCalledWith('nologin', undefined, expect.anything())
+    expect(subprocess.resolveExecutable).not.toHaveBeenCalledWith('false', undefined, expect.anything())
   })
 
   it('uses an explicit profile without querying the environment and preserves its name and arguments', async () => {

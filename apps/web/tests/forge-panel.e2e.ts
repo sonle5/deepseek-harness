@@ -34,6 +34,10 @@ const EXTENSION = fileURLToPath(new URL('./fixtures/plugins/fixture-forge-extens
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/lifecycle-chrome/session.v4.jsonl', import.meta.url))
 const EXPECTED = fileURLToPath(new URL('./expected/forge-panel', import.meta.url))
 const MODE = webSnapshotMode()
+// Review comments carry the code host's relative time. It advances with the
+// clock — a case recorded at "1 个月前" renders "2 个月前" a few weeks later —
+// so the captures below record it as one token instead of a calendar.
+const AGE_TOKEN = { normalizeAge: true } as const
 const PULL = 'https://github.com/octo/demo/pull/7'
 /** A draft change request that the double lets the panel mark ready and merge. */
 const DRAFT = 'https://github.com/octo/demo/pull/9'
@@ -1664,7 +1668,7 @@ it.skipIf(MODE === 'record')('shows the local changes of the Session by scope an
   await page.getByRole('alert').filter({ hasText: '已提交评审' }).waitFor()
   await expect.poll(() => pendingThread.getByText('待提交', { exact: true }).count(), { timeout: 20_000 }).toBe(0)
   await compareOrRefreshGolden(join(EXPECTED, 'review-record.expected.md'),
-    await captureStableAria(page, '[data-forge-thread="new-1"]', scaffold.workspaceCwd), MODE)
+    await captureStableAria(page, '[data-forge-thread="new-1"]', scaffold.workspaceCwd, AGE_TOKEN), MODE)
   const mutations = (await readFile(join(root, 'mutations.jsonl'), 'utf8')).trim().split('\n').map((line): unknown => JSON.parse(line))
   expect(mutations).toEqual([
     { field: 'addPullRequestReview', variables: { pull: 'pull-7', commit: HEAD7,
@@ -2667,7 +2671,7 @@ it.skipIf(MODE === 'record')('overlays the review threads of a change request an
   await page.getByRole('tooltip').getByText('3 条未解决的讨论', { exact: true }).waitFor()
   await page.mouse.move(1, 1)
   await compareOrRefreshGolden(join(EXPECTED, 'review-threads.expected.md'),
-    await captureStableAria(page, '[data-forge-diff-file="src/panel.ts"]', scaffold.workspaceCwd), MODE)
+    await captureStableAria(page, '[data-forge-diff-file="src/panel.ts"]', scaffold.workspaceCwd, AGE_TOKEN), MODE)
 
   // The count steps through the file's unresolved threads in display order: R2, L15, then the outdated one.
   const centered = async (id: string): Promise<boolean> => await panel.locator(`[data-forge-thread="${id}"]`).evaluate((card) => {
@@ -2732,7 +2736,7 @@ it.skipIf(MODE === 'record')('replies to, edits, deletes, and resolves review th
   await onLine.getByRole('button', { name: '回复…', exact: true }).click()
   await onLine.getByRole('textbox', { name: '回复…', exact: true }).fill('已改为字符串')
   await compareOrRefreshGolden(join(EXPECTED, 'review-thread-reply.expected.md'),
-    await captureStableAria(page, '[data-forge-thread="on-line"]', scaffold.workspaceCwd), MODE)
+    await captureStableAria(page, '[data-forge-thread="on-line"]', scaffold.workspaceCwd, AGE_TOKEN), MODE)
   await onLine.getByRole('button', { name: '回复', exact: true }).click()
   await onLine.getByText('已改为字符串', { exact: true }).waitFor({ timeout: 20_000 })
 

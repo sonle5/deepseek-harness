@@ -13,13 +13,13 @@
 - button "选择第 R2 行": "2"
 - text: export const n2 = 'two'
 - region "R2":
-  - text: R2 · 在 aaaaaaa 上 lin 2 小时前
+  - text: R2 · 在 aaaaaaa 上 lin {{age}}前
   - button "lin 的评论操作"
   - paragraph:
     - text: Why
     - strong: two
     - text: "?"
-  - text: octo 2 小时前 作者
+  - text: octo {{age}}前 作者
   - paragraph: It reads better.
   - button "回复…"
   - button "添加到输入框"
@@ -55,7 +55,7 @@
 - button "选择第 R15 行": "15"
 - text: export const n15 = 'fifteen'
 - region "L15":
-  - text: L15 · 在 aaaaaaa 上 lin 2 小时前
+  - text: L15 · 在 aaaaaaa 上 lin {{age}}前
   - button "lin 的评论操作"
   - paragraph: The old fifteen was a number.
   - button "回复…"
@@ -82,7 +82,7 @@
 - region "原在 R9":
   - text: 原在 R9 · 在 fffffff 上 已过期
   - button "查看当时的文件"
-  - text: "@@ -1,5 +1,5 @@ export const n1 = 1 -export const n2 = 2 +export const n2 = 'two' lin 2 小时前"
+  - text: "@@ -1,5 +1,5 @@ export const n1 = 1 -export const n2 = 2 +export const n2 = 'two' lin {{age}}前"
   - button "lin 的评论操作"
   - paragraph: This line moved.
   - button "回复…"

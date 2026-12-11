@@ -1,11 +1,11 @@
 - region "R2":
-  - text: R2 · 在 aaaaaaa 上 lin 2 小时前
+  - text: R2 · 在 aaaaaaa 上 lin {{age}}前
   - button "lin 的评论操作"
   - paragraph:
     - text: Why
     - strong: two
     - text: "?"
-  - text: octo 2 小时前 作者
+  - text: octo {{age}}前 作者
   - paragraph: It reads better.
   - textbox "回复…": 已改为字符串
   - button "取消"

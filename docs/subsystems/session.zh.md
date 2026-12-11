@@ -440,9 +440,9 @@ interface SessionSurface {
   readonly nodes: readonly SessionSeq[]
   /** Current system nodes in surface order, scanned from the surface on each read; citations do not affect membership. */
   readonly systemNodes: readonly SystemSurfaceNode[]
-  /** Monotonic count of committed positional replacements. */
+  /** Monotonic count of committed positional replacements and turn rollbacks. */
   readonly replaceGeneration: number
-  /** Monotonic count of committed replacements and plugin-owned message changes. */
+  /** Monotonic count of committed replacements, turn rollbacks, and plugin-owned message changes. */
   readonly contentGeneration: number
 }
 ```
@@ -456,9 +456,9 @@ interface SessionSurface {
 interface SurfaceFoldReplacement {
   /** Seq of the event that replaced the prior surface range. */
   seq: SessionSeq
-  /** Declared inclusive start seq of the replaced surface range. */
+  /** Declared inclusive start seq of the replaced surface range; a turn rollback names its `turn/start`. */
   start: SessionSeq
-  /** Declared inclusive end seq of the replaced surface range. */
+  /** Declared inclusive end seq of the replaced surface range; a turn rollback names its `turn/end`. */
   end: SessionSeq
   /** Actual surface entries removed by the operation, in surface order. */
   shadowedSeqs: SessionSeq[]
@@ -470,7 +470,7 @@ interface SurfaceFoldReplacement {
 interface SurfaceFoldResult {
   /** Current surface event sequences in model-visible order. */
   nodes: SessionSeq[]
-  /** Replacement operations in event order. */
+  /** Replacements and turn rollbacks in event order; a rollback's `seq` is the `turn/rollback` event. */
   replacements: SurfaceFoldReplacement[]
   /** Immutable projected messages, keyed by their original event sequences. */
   projectedMessages: ReadonlyMap<SessionSeq, Message>

@@ -1,0 +1,16 @@
+# The plugin row in the Web profile's order: dsh-base mounts the Gateway above
+# the dsh-web-app rows, and client-modules owns the Host's own `/plugins`
+# route, so the row must register beside both without claiming either.
+- name: '@deepseek-ai/dsh-host-webserver'
+  config:
+    host: '127.0.0.1'
+    port: 0
+- name: '@deepseek-ai/dsh-client-connection'
+- name: '@deepseek-ai/dsh-host-authentication-token'
+- name: '@deepseek-ai/dsh-typert-registry'
+- name: '@deepseek-ai/dsh-api-remote-access'
+- name: '@deepseek-ai/dsh-api-gateway'
+- id: plugins-owner
+  name: '@fixture/plugins-owner'
+- id: peer-injections
+  name: '@deepseek-ai/dsh-web-app/peer-injections'

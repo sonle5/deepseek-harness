@@ -1,0 +1,41 @@
+{
+  "name": "@deepseek-ai/dsh-mobile",
+  "description": "React Native shell that shows one deployment's Sessions through the bundled Web client",
+  "version": "0.2.3-alpha.3",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "index.ts",
+  "scripts": {
+    "build:web": "vite build --config ../../apps/web/vite.config.ts --outDir dist/web",
+    "bundle:web": "pnpm run build:web && pnpm run pack:bundle",
+    "pack:bundle": "tsx scripts/pack-bundle.ts dist/web assets/web-bundle.tar.gz",
+    "prebuild": "expo prebuild",
+    "start": "expo start",
+    "ios": "expo run:ios",
+    "android": "expo run:android",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "expo": "~58.1.2",
+    "expo-dev-client": "~58.0.22",
+    "expo-secure-store": "~58.0.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.1",
+    "react-native": "0.88.2",
+    "react-native-webview": "14.0.1",
+    "expo-router": "~58.0.35",
+    "expo-asset": "~58.0.12",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0",
+    "expo-file-system": "~58.0.17"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "tsx": "^4.23.13",
+    "typescript": "^6.0.3",
+    "vite": "6.4.3",
+    "vitest": "^4.1.11",
+    "fflate": "^0.8.2"
+  }
+}

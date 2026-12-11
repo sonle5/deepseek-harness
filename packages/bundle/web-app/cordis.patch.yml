@@ -240,6 +240,13 @@
     - id: harness-dev-context
       name: '@deepseek-ai/dsh-harness-dev-context'
 
+    # The boot rows for a shell that serves its own pinned page, beside the
+    # Gateway's `/api` route: `api/shell/injections` answers the caller Peer's
+    # rows and the plugin bundles they name, so the shell needs no Host-rendered
+    # document and no route outside the one prefix it can authenticate on.
+    - id: peer-injections
+      name: '@deepseek-ai/dsh-web-app/peer-injections'
+
     # The plugin-events stream, always mounted: it delivers graph changes,
     # synced configuration, and rebuilt bundles (the last only while a rebuild
     # watcher such as pnpm run dev:web rewrites client bundles). It is a row

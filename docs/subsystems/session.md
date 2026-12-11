@@ -41,6 +41,28 @@ interface SessionEventMap {
    * reported live and does not prevent later work.
    */
   'turn/end': { turn: number; reason: TurnEndReason }
+  /**
+   * Withdraws the latest closed turn from model history so an edited or
+   * retried prompt runs in its place. The withdrawn turn's events stay in the
+   * log. The surface fold drops `shadowedSeqs`, which must be exactly the
+   * current human-prompt, retry, assistant, and tool-result nodes at or after
+   * `shadowedRange.start`; no current node may follow `shadowedRange.end`, and
+   * no current node in the turn may be a replacement. System, developer, and
+   * injected context nodes stay on the surface. Writers always mark this event
+   * `ignorable`, so a reader that does not know it keeps every turn in history.
+   */
+  'turn/rollback': {
+    /** Turn number that `shadowedRange` opens and closes. */
+    turn: number
+    /** Whether the next prompt is an edited prompt or the same prompt again. */
+    reason: 'edit' | 'retry'
+    /** Log seqs of the withdrawn turn's `turn/start` and `turn/end`, inclusive. */
+    shadowedRange: { start: SessionSeq; end: SessionSeq }
+    /** Current surface nodes removed from model history, in surface order; never empty. */
+    shadowedSeqs: SessionSeq[]
+    /** Fixed-heuristic token price of `shadowedSeqs`, the shadow price scalar token folds subtract. */
+    shadowedTokenCount: number
+  }
   /** Opens step `step` of turn `turn` — one model call plus the tool executions it requested. */
   'step/start': { turn: number; step: number }
   /** Closes step `step` of turn `turn`. */

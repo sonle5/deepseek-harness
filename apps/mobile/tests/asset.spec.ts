@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock('expo-asset', () => ({
   Asset: {
-    fromModule(module: unknown) {
+    fromModule(module: AssetReference) {
       state.module = module
       const asset = {
         uri: 'https://example.invalid/web-bundle.tar.gz',

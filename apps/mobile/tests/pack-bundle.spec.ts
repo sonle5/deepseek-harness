@@ -56,6 +56,10 @@ describe('pack-bundle and unpack', () => {
     expect(listFiles(build)).toEqual(['assets/index-abc.js', 'index.html'])
   })
 
+  it('names archive entries with forward slashes whatever the host separator', () => {
+    expect([...unpack(gzipSync(archive(build))).keys()].sort()).toEqual(['assets/index-abc.js', 'index.html'])
+  })
+
   it('packs what the script writes and unpacks it under the build paths', () => {
     const output = join(build, 'out', 'web-bundle.tar.gz')
     const script = fileURLToPath(new URL('../scripts/pack-bundle.ts', import.meta.url))

@@ -37,7 +37,8 @@ export function listFiles(directory: string): string[] {
   const files: string[] = []
   for (const entry of readdirSync(directory).sort()) {
     const path = join(directory, entry)
-    if (statSync(path).isDirectory()) files.push(...listFiles(path).map(child => join(entry, child)))
+    // Archive names are POSIX paths on every host: the reader and the app look up `/`-separated keys.
+    if (statSync(path).isDirectory()) files.push(...listFiles(path).map(child => `${entry}/${child}`))
     else files.push(entry)
   }
   return files

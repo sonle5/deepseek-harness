@@ -1615,13 +1615,24 @@ export async function readPersistedEvents(scaffold: WebScaffold, id: SessionId):
  * Opt-in per capture: a session-tree golden asserts its own literal age (a
  * fresh row reads `now`, an older one does not), so collapsing the vocabulary
  * everywhere would delete that assertion. A region whose rows are dated from
- * live wall-clock state asks for it instead. Anchored on an aria label's
- * closing quote, where the bucket is always last.
+ * live wall-clock state asks for it instead.
+ *
+ * The bucket can end a label (`region "… lin 1 个月前"`) or stand mid-text
+ * (`octo 2 小时前 作者`), so the pattern is unanchored and takes the unit after
+ * the count. A spent time continues into another unit (`2 小时 13 分 4 秒`), and
+ * the closing lookahead leaves such a reading alone.
  */
 const ARIA_AGE =
-  /(?:now|\d+min|\d+h|\d+d|\d+mo|\d+y|刚刚|\d+分钟|\d+小时|\d+天|\d+个月|\d+年)(?=")/g
+  /(now|\d+ ?(?:min|h|d|mo|y|分钟|小时|天|个月|年|刚刚))(?! ?[\d分秒])/g
 
-function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): string {
+/**
+ * Collapse the volatile readings of one aria snapshot to their tokens.
+ * @param snapshot - ARIA snapshot text.
+ * @param workspaceCwd - the scaffold workspace, replaced by `{{cwd}}` and its basename by `{{workspace}}`.
+ * @param age - collapse a row's relative age to `{{age}}`; see {@link ARIA_AGE}.
+ * @returns The tokenized snapshot.
+ */
+export function normalizeAria(snapshot: string, workspaceCwd: string, age: boolean): string {
   // The session heading renders the workspace's basename, not the full
   // path, so both spellings must collapse to the token.
   const base = workspaceCwd.split('/').pop()!

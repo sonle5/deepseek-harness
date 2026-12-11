@@ -10,6 +10,8 @@ import { copyFile, lstat, mkdir, readdir, readFile, rm, unlink, writeFile } from
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import type { TestUserConfig } from 'vitest/config'
 import { coverageExemptHeavySuites } from './coverage-exempt.ts'
+import { readManifestPwshExempt } from './coverage-pwsh-gate.ts'
+import { probePwshCoverage } from './coverage-pwsh-probe.ts'
 import { pnpmInvocation } from './pnpm-invocation.ts'
 
 /** Environment variable selecting the number of instrumented coverage processes. */
@@ -30,6 +32,13 @@ export const COVERAGE_SHARD_ENV = 'DSH_COVERAGE_SHARD'
 
 /** Root-relative directory where a shard run writes its manifest, blobs, and durations. */
 export const COVERAGE_SHARD_DIRECTORY = 'coverage/shard'
+
+/**
+ * Environment variable naming one shard manifest, so a Vitest process that
+ * loads the shared coverage configuration applies the decision the shard host
+ * recorded instead of probing its own `pwsh` (see scripts/coverage-pwsh-gate.ts).
+ */
+export const COVERAGE_SHARD_MANIFEST_ENV = 'DSH_COVERAGE_SHARD_MANIFEST'
 
 /** One selected file shard: 1-based `index` of `count`. */
 export interface CoverageShard {
@@ -92,6 +101,8 @@ export interface CoverageShardManifest {
   files: string[]
   /** Blob file names under the shard's `blobs/` directory. */
   blobs: string[]
+  /** Whether the shard host's suites skip for want of `pwsh`; the report applies it. */
+  pwshExempt: boolean
 }
 
 /**
@@ -229,10 +240,11 @@ const UNKNOWN_FILE_WEIGHT = 1
  */
 const FILE_TIMES_NAME = '.coverage-times.json'
 
-/** File names inside a shard directory. */
-const SHARD_MANIFEST_NAME = 'shard.json'
 const SHARD_TIMES_NAME = 'times.json'
 const SHARD_BLOBS_NAME = 'blobs'
+
+/** Manifest file name inside a shard directory, written by the shard run. */
+export const SHARD_MANIFEST_NAME = 'shard.json'
 
 /**
  * The instrumented inventory: every file plus the Vitest project it belongs
@@ -661,11 +673,16 @@ export class CoveragePartitionCoordinator {
     commands: readonly CoverageCommand[],
   ): Promise<void> {
     const directory = join(this.root, COVERAGE_SHARD_DIRECTORY)
+    // Children below read the manifest this run is about to write.
+    process.env[COVERAGE_SHARD_MANIFEST_ENV] = join(directory, SHARD_MANIFEST_NAME)
     const manifest: CoverageShardManifest = {
       shard: `${shard.index}/${shard.count}`,
       root: this.root,
       files: assignments.flat().sort(),
       blobs: commands.map(command => basename(command.blobPath ?? '')).sort(),
+      // The suite decision belongs to the host that runs the suites, not to the
+      // report host that later loads this manifest.
+      pwshExempt: probePwshCoverage(),
     }
     const reportFiles = assignments.map((_, index) => join(this.temporaryRoot, `partition-${index + 1}.times.json`))
     await writeFile(join(directory, SHARD_MANIFEST_NAME), `${JSON.stringify(manifest, null, 1)}\n`, 'utf8')
@@ -746,6 +763,7 @@ export class CoveragePartitionCoordinator {
       env: {
         [COVERAGE_PARTITIONS_ENV]: undefined,
         [COVERAGE_PARTITION_MODE_ENV]: '1',
+        ...shardManifestEnv(),
       },
       cwd: this.root,
       blobPath,
@@ -810,6 +828,13 @@ export interface CoverageShardMergeOptions {
   runCommand?: CoverageCommandRunner
   /** Instrumented inventory; collected from the workspace when absent. */
   inventory?: readonly string[]
+  /**
+   * Manifest whose `pwshExempt` the report applies instead of probing this
+   * host's `pwsh` (see scripts/coverage-pwsh-gate.ts). Callers name the shard
+   * manifest they downloaded; the coordinator's own environment variable is
+   * left out of the decision so a stale value cannot outvote the shards.
+   */
+  shardManifest?: string
 }
 
 /** One shard's validated output directory. */
@@ -819,6 +844,7 @@ interface ShardOutput {
   root: string
   files: string[]
   blobs: string[]
+  manifest: CoverageShardManifest
 }
 
 /**
@@ -840,7 +866,25 @@ export async function mergeCoverageShards(options: CoverageShardMergeOptions): P
   const mergeRoot = join(coverageRoot, '.merge')
   const blobsRoot = join(mergeRoot, SHARD_BLOBS_NAME)
   await mkdir(blobsRoot, { recursive: true })
+  // Every shard of one run decided on its own host; a report cannot apply two
+  // answers, so a mixed run is refused rather than silently enforcing the bar
+  // over branches one host skipped.
   const shards = await readShardOutputs(options.inputDirectory)
+  const decisions = new Set(shards.map(output => output.manifest.pwshExempt))
+  if (decisions.size > 1) {
+    throw new Error('coverage shard merge: shards disagree on the pwsh coverage decision; rerun the shards on hosts with the same pwsh availability.')
+  }
+  const manifestPath = options.shardManifest
+  if (manifestPath !== undefined) {
+    // The report child loads the shared configuration; naming the manifest
+    // here is what carries the shard host's decision to the host that reports.
+    process.env[COVERAGE_SHARD_MANIFEST_ENV] = manifestPath
+    const recorded = readManifestPwshExempt(manifestPath)
+    const [decided] = decisions
+    if (decided !== undefined && decided !== recorded) {
+      throw new Error(`coverage shard merge: ${manifestPath} records pwshExempt=${String(recorded)} but the shard outputs recorded ${String(decided)}.`)
+    }
+  }
   const inventory = options.inventory
     ?? (await collectInstrumentedFiles(options.root, options.pnpmEntrypoint, join(mergeRoot, 'inventory.json'))).files
   assertShardsCoverInventory(shards, inventory)
@@ -901,7 +945,7 @@ async function readShardOutputs(inputDirectory: string): Promise<ShardOutput[]> 
         throw new Error(`coverage shard merge: shard ${manifest.shard} blob ${blob} is missing or empty at ${path}.`)
       }
     }
-    return { directory, shard, root: manifest.root, files: manifest.files, blobs: manifest.blobs }
+    return { directory, shard, root: manifest.root, files: manifest.files, blobs: manifest.blobs, manifest }
   }))
   const count = outputs[0]?.shard.count
   const indices = outputs.map(output => output.shard.index).sort((left, right) => left - right)
@@ -949,9 +993,25 @@ function mergeReportsCommand(root: string, pnpmEntrypoint: string, blobsRoot: st
     env: {
       [COVERAGE_PARTITIONS_ENV]: undefined,
       [COVERAGE_PARTITION_MODE_ENV]: undefined,
+      ...shardManifestEnv(),
     },
     cwd: root,
   }
+}
+
+/**
+ * The shard manifest a planner states for its children, as a child environment entry.
+ *
+ * A shard run writes its manifest beside its blobs and names that file here, so
+ * Vitest in every child — the shard's own partitions and the later merged
+ * report — applies the decision the shard host recorded rather than probing
+ * its own `pwsh`. A merged report keeps the manifest its process inherited: an
+ * entry of `undefined` leaves that inherited value in place.
+ * @returns The manifest entry, or nothing to state when no planner ran.
+ */
+function shardManifestEnv(): Record<string, string | undefined> {
+  const manifest = process.env[COVERAGE_SHARD_MANIFEST_ENV]
+  return { [COVERAGE_SHARD_MANIFEST_ENV]: manifest === undefined || manifest === '' ? undefined : manifest }
 }
 
 /** Spawn one pnpm-backed command without a platform shell. */

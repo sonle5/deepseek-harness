@@ -1,13 +1,13 @@
-import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import tsconfigPaths from 'vite-tsconfig-paths'
-import { resolvePwshPath } from './packages/shell/pwsh-local/src/resolve.ts'
 import { defineConfig } from 'vitest/config'
 import { standardDecoratorPlugin, vitestExecArgv } from './vitest.shared.ts'
 import { sourceRemotePlugin } from './scripts/vitest-source-remote.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
-import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
+import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_SHARD_MANIFEST_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
+import { pwshCoverageExclusions, readManifestPwshExempt } from './scripts/coverage-pwsh-gate.ts'
+import { probePwshCoverage } from './scripts/coverage-pwsh-probe.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism } from './scripts/parallelism.ts'
 
 // Prints exact `path:line:col` records for every uncovered statement, branch
@@ -131,18 +131,15 @@ const windowsRunnerCoverageExclusions = process.platform === 'win32'
   : []
 
 // pwsh-local's run/start/lifecycle suites self-skip without a real pwsh
-// (executor.spec.ts hasPwsh), leaving this file
-// far below per-file 100% on pwsh-less hosts; the exemption keeps those hosts
-// green while CI runners ship pwsh and still enforce the full bar. The probe
-// runs the suites' own resolution (the dependency-free resolve.ts module),
-// so the exemption is active exactly when the suites skip — a mismatched
-// narrower probe could exempt the file on hosts whose suites actually run.
-const pwshCoverageExclusions = spawnSync(resolvePwshPath(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '$true'], { encoding: 'utf8' }).status === 0
-  ? []
-  : [
-      'packages/shell/pwsh-local/src/index.ts',
-      'packages/shell/pwsh-sandbox/src/**/*.ts',
-    ]
+// (executor.spec.ts hasPwsh), leaving this file far below per-file 100% on
+// pwsh-less hosts. The partitioner decides once per coverage run — a shard run
+// reads the decision its shard host recorded, so the merged report on another
+// host cannot re-probe and enforce the bar over branches that host skipped
+// (see scripts/coverage-pwsh-gate.ts).
+const shardManifest = process.env[COVERAGE_SHARD_MANIFEST_ENV]
+const pwshCoverageExclusionGlobs = pwshCoverageExclusions(
+  shardManifest === undefined || shardManifest === '' ? probePwshCoverage() : readManifestPwshExempt(shardManifest),
+)
 
 const testIncludes = [
   'packages/*/*/tests/**/*.spec.{ts,tsx}',
@@ -452,7 +449,7 @@ export default defineConfig({
         ...windowsUnsupportedCoveragePackages.map(path => `${path}/src/**/*.ts`),
         ...windowsOnlyCoverageExclusions,
         ...windowsRunnerCoverageExclusions,
-        ...pwshCoverageExclusions,
+        ...pwshCoverageExclusionGlobs,
       ],
       // 100% or it doesn't merge (docs/testing.md: excessive tests are welcome).
       // Per-file so a well-covered big file can't subsidize a bare one.

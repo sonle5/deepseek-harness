@@ -11,7 +11,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { TestUserConfig } from 'vitest/config'
 import { coverageExemptHeavySuites } from './coverage-exempt.ts'
 import { readManifestPwshExempt } from './coverage-pwsh-gate.ts'
-import { probePwshCoverage } from './coverage-pwsh-probe.ts'
+import { pwshCoverageExempt } from './coverage-pwsh-probe.ts'
 import { pnpmInvocation } from './pnpm-invocation.ts'
 
 /** Environment variable selecting the number of instrumented coverage processes. */
@@ -680,7 +680,7 @@ export class CoveragePartitionCoordinator {
       blobs: commands.map(command => basename(command.blobPath ?? '')).sort(),
       // The suite decision belongs to the host that runs the suites, not to the
       // report host that later loads this manifest.
-      pwshExempt: probePwshCoverage(),
+      pwshExempt: pwshCoverageExempt(),
     }
     const reportFiles = assignments.map((_, index) => join(this.temporaryRoot, `partition-${index + 1}.times.json`))
     await writeFile(join(directory, SHARD_MANIFEST_NAME), `${JSON.stringify(manifest, null, 1)}\n`, 'utf8')

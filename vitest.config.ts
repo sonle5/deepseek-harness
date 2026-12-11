@@ -7,7 +7,7 @@ import { sourceRemotePlugin } from './scripts/vitest-source-remote.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './scripts/coverage-exempt.ts'
 import { COVERAGE_PARTITION_MODE_ENV, COVERAGE_SHARD_MANIFEST_ENV, COVERAGE_TEST_TIMEOUT_ENV, coverageTestTimeoutOptions } from './scripts/coverage-partitions.ts'
 import { pwshCoverageExclusions, readManifestPwshExempt } from './scripts/coverage-pwsh-gate.ts'
-import { probePwshCoverage } from './scripts/coverage-pwsh-probe.ts'
+import { pwshCoverageExempt } from './scripts/coverage-pwsh-probe.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism } from './scripts/parallelism.ts'
 
 // Prints exact `path:line:col` records for every uncovered statement, branch
@@ -138,7 +138,7 @@ const windowsRunnerCoverageExclusions = process.platform === 'win32'
 // (see scripts/coverage-pwsh-gate.ts).
 const shardManifest = process.env[COVERAGE_SHARD_MANIFEST_ENV]
 const pwshCoverageExclusionGlobs = pwshCoverageExclusions(
-  shardManifest === undefined || shardManifest === '' ? probePwshCoverage() : readManifestPwshExempt(shardManifest),
+  shardManifest === undefined || shardManifest === '' ? pwshCoverageExempt() : readManifestPwshExempt(shardManifest),
 )
 
 const testIncludes = [

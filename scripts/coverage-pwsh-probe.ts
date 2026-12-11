@@ -23,8 +23,13 @@ export const PWSH_COVERAGE_EXEMPT_PATHS: readonly string[] = [
 
 /**
  * Probe this host for a usable `pwsh`, exactly as the suites do.
- * @returns True when the real-pwsh cases run here; false when they skip.
+ *
+ * The answer is the exemption itself: true means the real-pwsh cases skip
+ * here, so the files they would cover leave the gate. Every consumer records
+ * and applies this value unchanged; none of them compares it against the
+ * suites' readiness check, whose polarity is the opposite.
+ * @returns True when this host's suites skip for want of `pwsh`.
  */
-export function probePwshCoverage(): boolean {
-  return spawnSync(resolvePwshPath(), [...PWSH_PROBE_ARGV], { encoding: 'utf8' }).status === 0
+export function pwshCoverageExempt(): boolean {
+  return spawnSync(resolvePwshPath(), [...PWSH_PROBE_ARGV], { encoding: 'utf8' }).status !== 0
 }

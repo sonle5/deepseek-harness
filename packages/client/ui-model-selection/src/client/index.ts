@@ -68,7 +68,9 @@ function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>): Sel
     rows.push({
       id: `failure/${failure.id}`,
       label: failure.id === 'deepseek-account' ? t('provider.account') : failure.name,
-      detail: t('option.loadError', { message: failure.message }),
+      detail: failure.reason === 'missing-api-key'
+        ? t('status.missingKey', { name: failure.name })
+        : t('option.loadError', { message: failure.message }),
     })
   }
   return rows
@@ -101,6 +103,9 @@ function selectionOf(state: ModelDirectoryState, id: string): ModelSelection | u
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'model'
+
+/** The Models settings page, where a provider without its API key shows its setup card. */
+const MODELS_SECTION = 'models'
 
 /**
  * Required services: the contribution registry, the seat's slot registry, locale, the service's own faces, and the
@@ -187,6 +192,12 @@ export function apply(ctx: ClientContext): void {
           directory: directory.store,
           load: () => {
             if (available) directory.load().catch(() => { /* surfaced on the store */ })
+          },
+          openModelSettings: () => {
+            // Provided by the settings shell only while it is mounted; absent in compositions without it.
+            const navigation = ctx.get('settingsNavigation') as
+              { openSection(sectionId: string): void } | undefined
+            navigation?.openSection(MODELS_SECTION)
           },
           resolveText: text => ctx.locale.resolveText(text),
           select: (selection: ModelSelection) => available

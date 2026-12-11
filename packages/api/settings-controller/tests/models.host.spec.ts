@@ -245,4 +245,155 @@ describe('models initializeDefaultModel', () => {
       code: 'models/provider-models-unavailable', details: { provider: 'deepseek-account' },
     })
   })
+
+  it('names a route whose absent API key leaves it with no catalog, beside the routes that did load or fail', async () => {
+    const ctx = new Context()
+    let selection: ModelCatalogSelection = { provider: 'keyless', model: 'ghost' }
+    await ctx.plugin(LlmRuntime)
+    ctx.provide('agentDefaultModel', {
+      currentSelection: () => selection,
+      saveSelection: (next: ModelCatalogSelection) => { selection = next; return Promise.resolve() },
+    } as never)
+    // One adapter for several routes, as llm-pi-ai does: a dead endpoint throws, a missing credential reads as empty.
+    ctx.effect(() => ctx.llm.registerAdapter(['keyless', 'keyed', 'broken', 'deepseek-account'], new class extends LlmAdapter {
+      override providerInfo(provider: string): LlmProviderInfo {
+        return { id: provider, name: provider.toUpperCase() }
+      }
+
+      override listModels(provider: string): Promise<readonly LlmModelInfo[]> {
+        if (provider === 'broken') return Promise.reject(new Error('catalog offline'))
+        return Promise.resolve(provider === 'keyed'
+          ? [{ provider, id: 'listed', name: 'Listed' }]
+          : [])
+      }
+
+      override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+        // Catalog tests never enter provider streaming.
+      }
+    }()))
+    // Only the keyed route holds its key; the others name one that is not stored.
+    const describe = vi.fn(async (ref: string) => ({ configured: ref === 'KEYED_KEY', writable: true }))
+    ctx.provide('credentials', { describe } as never)
+    ctx.provide('settings', { describe: () => [{ ns: 'routes', value: {
+      providers: {
+        keyless: { apiKeyEnv: 'KEYLESS_KEY' },
+        keyed: { apiKeyEnv: 'KEYED_KEY' },
+        broken: { apiKeyEnv: 'BROKEN_KEY' },
+        nameless: { apiKeyEnv: 'not a reference' },
+      },
+    } }] } as never)
+    ctx.effect(() => ctx.llm.registerConfigurableProviders([
+      'keyless', 'keyed', 'broken', 'nameless', 'dormant', 'deepseek-account',
+    ].map(provider => ({ provider, displayName: provider.toUpperCase(), settingsNs: 'routes', settingsPath: ['providers', provider] }))))
+    await ctx.plugin(ModelController)
+    try {
+      const catalog = await ctx.modelController.catalog()
+      expect(catalog.routableProviders).toEqual(['keyed'])
+      expect(catalog.groups).toEqual([{ id: 'keyed', name: 'KEYED', models: [{ id: 'listed', name: 'Listed' }] }])
+      // A thrown load keeps its message; an unkeyed route reports the reason and no retryable text.
+      expect(catalog.failures).toEqual([
+        { id: 'broken', name: 'BROKEN', message: 'catalog offline' },
+        { id: 'keyless', name: 'KEYLESS', reason: 'missing-api-key' },
+      ])
+      // Every route that names a reference is checked; a listed group or a load failure keeps its own record.
+      expect(describe.mock.calls).toEqual([['KEYLESS_KEY'], ['KEYED_KEY'], ['BROKEN_KEY']])
+    } finally { await ctx.fiber.dispose() }
+  })
+
+  it('leaves profiles that are not objects, or name no usable reference, out of the unkeyed routes', async () => {
+    const ctx = new Context()
+    let selection: ModelCatalogSelection = { provider: 'flat', model: 'ghost' }
+    await ctx.plugin(LlmRuntime)
+    ctx.provide('agentDefaultModel', {
+      currentSelection: () => selection,
+      saveSelection: (next: ModelCatalogSelection) => { selection = next; return Promise.resolve() },
+    } as never)
+    ctx.effect(() => ctx.llm.registerAdapter(['flat', 'nested', 'untyped', 'invalid'], new class extends LlmAdapter {
+      override providerInfo(provider: string): LlmProviderInfo {
+        return { id: provider, name: provider.toUpperCase() }
+      }
+
+      override listModels(): Promise<readonly LlmModelInfo[]> {
+        return Promise.resolve([])
+      }
+
+      override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+        // Catalog tests never enter provider streaming.
+      }
+    }()))
+    const describe = vi.fn(async (_ref: string) => ({ configured: false, writable: true }))
+    ctx.provide('credentials', { describe } as never)
+    ctx.provide('settings', { describe: () => [{ ns: 'routes', value: {
+      flat: 'not a profile',
+      providers: {
+        nested: { apiKeyEnv: 'NESTED_KEY' },
+        untyped: { apiKeyEnv: '' },
+        invalid: { apiKeyEnv: 7 },
+      },
+    } }] } as never)
+    ctx.effect(() => ctx.llm.registerConfigurableProviders([
+      { provider: 'flat', displayName: 'FLAT', settingsNs: 'routes', settingsPath: [] },
+      { provider: 'nested', displayName: 'NESTED', settingsNs: 'routes', settingsPath: ['providers', 'nested'] },
+      // A path through a scalar resolves no profile object.
+      { provider: 'untyped', displayName: 'UNTYPED', settingsNs: 'routes', settingsPath: ['flat', 'apiKeyEnv'] },
+      { provider: 'invalid', displayName: 'INVALID', settingsNs: 'routes', settingsPath: ['providers', 'invalid'] },
+    ]))
+    await ctx.plugin(ModelController)
+    try {
+      const catalog = await ctx.modelController.catalog()
+      // Only `nested` names a reference at all; the other profiles end before one is read.
+      expect(catalog.failures).toEqual([{ id: 'nested', name: 'NESTED', reason: 'missing-api-key' }])
+      expect(describe.mock.calls).toEqual([['NESTED_KEY']])
+    } finally { await ctx.fiber.dispose() }
+  })
+
+  it('leaves out a route whose named key is stored, and reports the catalog without credentials inspection when a service is absent', async () => {
+    const ctx = new Context()
+    let selection: ModelCatalogSelection = { provider: 'stored', model: 'ghost' }
+    await ctx.plugin(LlmRuntime)
+    ctx.provide('agentDefaultModel', {
+      currentSelection: () => selection,
+      saveSelection: (next: ModelCatalogSelection) => { selection = next; return Promise.resolve() },
+    } as never)
+    ctx.effect(() => ctx.llm.registerAdapter(['stored'], new class extends LlmAdapter {
+      override listModels(): Promise<readonly LlmModelInfo[]> { return Promise.resolve([]) }
+
+      override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+        // Catalog tests never enter provider streaming.
+      }
+    }()))
+    const describe = vi.fn(async (_ref: string) => ({ configured: true, writable: true }))
+    ctx.provide('credentials', { describe } as never)
+    ctx.provide('settings', { describe: () => [{ ns: 'routes', value: { providers: { stored: { apiKeyEnv: 'STORED_KEY' } } } }] } as never)
+    ctx.effect(() => ctx.llm.registerConfigurableProviders([
+      { provider: 'stored', displayName: 'STORED', settingsNs: 'routes', settingsPath: ['providers', 'stored'] },
+    ]))
+    await ctx.plugin(ModelController)
+    const bare = new Context()
+    await bare.plugin(LlmRuntime)
+    bare.provide('agentDefaultModel', {
+      currentSelection: () => selection,
+      saveSelection: () => Promise.resolve(),
+    } as never)
+    bare.effect(() => bare.llm.registerAdapter(['stored'], new class extends LlmAdapter {
+      override listModels(): Promise<readonly LlmModelInfo[]> { return Promise.resolve([]) }
+
+      override async *stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
+        // Catalog tests never enter provider streaming.
+      }
+    }()))
+    bare.effect(() => bare.llm.registerConfigurableProviders([
+      { provider: 'stored', displayName: 'STORED', settingsNs: 'routes', settingsPath: ['providers', 'stored'] },
+    ]))
+    await bare.plugin(ModelController)
+    try {
+      // A composition without settings or credentials has no key facts to report; the catalog stays as it was.
+      expect((await bare.modelController.catalog()).failures).toEqual([])
+      expect((await ctx.modelController.catalog()).failures).toEqual([])
+      expect(describe.mock.calls).toEqual([['STORED_KEY']])
+    } finally {
+      await bare.fiber.dispose()
+      await ctx.fiber.dispose()
+    }
+  })
 })

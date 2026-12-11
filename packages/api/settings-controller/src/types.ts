@@ -70,11 +70,19 @@ export interface ModelProviderGroup {
 }
 
 /** One provider whose model catalog lookup failed. */
-export interface ModelCatalogFailure {
+export type ModelCatalogFailure = {
   readonly id: string
   readonly name: string
-  readonly message: string
-}
+} & (
+  /** The route's catalog lookup threw. */
+  | { readonly message: string; readonly reason?: undefined }
+  /**
+   * The route names an absent API-key reference: `message` absent, and an
+   * adapter may have catalogued nothing for it. Storing the key restores the
+   * route; no load retry can.
+   */
+  | { readonly reason: 'missing-api-key'; readonly message?: undefined }
+)
 
 /** Exact model route saved as the deployment default. */
 export interface ModelCatalogSelection {

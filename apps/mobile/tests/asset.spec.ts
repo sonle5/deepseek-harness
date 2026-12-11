@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Asset } from 'expo-asset'
+
+/** What the app's loader passes to `Asset.fromModule`: a module id or a virtual asset module. */
+type AssetReference = Parameters<typeof Asset.fromModule>[0]
 
 /** The asset each test hands back, with the number of downloads it saw. */
-const state = vi.hoisted(() => ({ localUri: null as string | null, downloads: 0, module: undefined as unknown }))
+const state = vi.hoisted(() => ({
+  localUri: null as string | null,
+  downloads: 0,
+  module: undefined as AssetReference | undefined,
+}))
 
 vi.mock('expo-asset', () => ({
   Asset: {

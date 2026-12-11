@@ -1,24 +1,18 @@
 /**
- * The pwsh decision one coverage run makes once, for every host it spans.
+ * The pwsh availability probe one coverage run decides with.
  *
- * `pwsh-local`'s run/start/lifecycle suites self-skip without a usable `pwsh`,
- * leaving `packages/shell/pwsh-local/src/index.ts` far below the per-file 100%
- * bar, so `vitest.config.ts` exempts that file whenever the suites skip. The
- * probe's answer belongs to the host that runs the suites: a shard host that
- * skips must exempt the file, and the merged report — which runs on a separate
- * host, in its own Node process, with its own PATH — must not re-decide it. A
- * re-decision there can read a different `pwsh` and enforce 100% over branches
- * the shard host deliberately did not execute.
+ * The probe must ask exactly what the `pwsh-local` suites ask, through the same
+ * dependency-free resolver those suites use: on Windows the resolver finds a
+ * PowerShell install that is not on `PATH`, so a bare `pwsh` spawn could report
+ * "absent" while the real-pwsh cases actually run. A narrower probe would
+ * exempt `pwsh-local/src/index.ts` from hosts that execute it.
  *
  * @module
  */
 import { spawnSync } from 'node:child_process'
+import { resolvePwshPath } from '../packages/shell/pwsh-local/src/resolve.ts'
 
-/**
- * The check the `pwsh-local` suites run before their real-pwsh cases, against
- * the same dependency-free resolver (`resolvePwshPath`) they use. Keeping the
- * argv here in one place is what ties the exemption to the skip.
- */
+/** The check the `pwsh-local` suites run before their real-pwsh cases. */
 export const PWSH_PROBE_ARGV: readonly string[] = ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '$true']
 
 /** Coverage excludes the exemption removes, read as Vitest globs. */
@@ -32,5 +26,5 @@ export const PWSH_COVERAGE_EXEMPT_PATHS: readonly string[] = [
  * @returns True when the real-pwsh cases run here; false when they skip.
  */
 export function probePwshCoverage(): boolean {
-  return spawnSync('pwsh', [...PWSH_PROBE_ARGV], { encoding: 'utf8' }).status === 0
+  return spawnSync(resolvePwshPath(), [...PWSH_PROBE_ARGV], { encoding: 'utf8' }).status === 0
 }

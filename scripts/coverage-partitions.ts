@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process'
 import { globSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { TestUserConfig } from 'vitest/config'
 import { coverageExemptHeavySuites } from './coverage-exempt.ts'
 import { readManifestPwshExempt } from './coverage-pwsh-gate.ts'
@@ -673,8 +673,6 @@ export class CoveragePartitionCoordinator {
     commands: readonly CoverageCommand[],
   ): Promise<void> {
     const directory = join(this.root, COVERAGE_SHARD_DIRECTORY)
-    // Children below read the manifest this run is about to write.
-    process.env[COVERAGE_SHARD_MANIFEST_ENV] = join(directory, SHARD_MANIFEST_NAME)
     const manifest: CoverageShardManifest = {
       shard: `${shard.index}/${shard.count}`,
       root: this.root,
@@ -874,17 +872,34 @@ export async function mergeCoverageShards(options: CoverageShardMergeOptions): P
   if (decisions.size > 1) {
     throw new Error('coverage shard merge: shards disagree on the pwsh coverage decision; rerun the shards on hosts with the same pwsh availability.')
   }
-  const manifestPath = options.shardManifest
-  if (manifestPath !== undefined) {
-    // The report child loads the shared configuration; naming the manifest
-    // here is what carries the shard host's decision to the host that reports.
-    process.env[COVERAGE_SHARD_MANIFEST_ENV] = manifestPath
+  // The shard outputs are the authority: they are the runs the thresholds
+  // describe, and the report host never ran those suites. A caller-supplied
+  // manifest may contradict them only by failing loudly.
+  const [decided] = decisions
+  const manifestPath = options.shardManifest === undefined ? undefined : resolve(options.shardManifest)
+  if (manifestPath !== undefined && decided !== undefined) {
     const recorded = readManifestPwshExempt(manifestPath)
-    const [decided] = decisions
-    if (decided !== undefined && decided !== recorded) {
+    if (recorded !== decided) {
       throw new Error(`coverage shard merge: ${manifestPath} records pwshExempt=${String(recorded)} but the shard outputs recorded ${String(decided)}.`)
     }
   }
+  // Every planned run states the shard hosts' decision to the report child,
+  // which loads the shared configuration; an unplanned run has none and the
+  // report probes its own host, as it does for `pnpm run test:coverage`.
+  const reportManifest = decided === undefined
+    ? manifestPath
+    : join(mergeRoot, SHARD_MANIFEST_NAME)
+  if (decided !== undefined && reportManifest !== undefined) {
+    const recorded: CoverageShardManifest = {
+      shard: shards.map(output => `${output.shard.index}/${output.shard.count}`).join(','),
+      root: options.root,
+      files: shards.flatMap(output => output.files),
+      blobs: shards.flatMap(output => output.blobs),
+      pwshExempt: decided,
+    }
+    await writeFile(reportManifest, `${JSON.stringify(recorded, null, 1)}\n`, 'utf8')
+  }
+  if (reportManifest !== undefined) process.env[COVERAGE_SHARD_MANIFEST_ENV] = reportManifest
   const inventory = options.inventory
     ?? (await collectInstrumentedFiles(options.root, options.pnpmEntrypoint, join(mergeRoot, 'inventory.json'))).files
   assertShardsCoverInventory(shards, inventory)
@@ -929,12 +944,21 @@ async function readShardOutputs(inputDirectory: string): Promise<ShardOutput[]> 
   const entries = (await readdir(inputDirectory, { withFileTypes: true })).filter(entry => entry.isDirectory())
   const outputs = await Promise.all(entries.map(async (entry) => {
     const directory = join(inputDirectory, entry.name)
-    const manifest: unknown = JSON.parse(await readFile(join(directory, SHARD_MANIFEST_NAME), 'utf8'))
-    if (manifest === null || typeof manifest !== 'object' || !('shard' in manifest) || typeof manifest.shard !== 'string'
-      || !('root' in manifest) || typeof manifest.root !== 'string' || !isAbsolute(manifest.root)
-      || !('files' in manifest) || !isStringArray(manifest.files)
-      || !('blobs' in manifest) || !isStringArray(manifest.blobs) || manifest.blobs.length === 0) {
-      throw new Error(`coverage shard merge: ${directory} needs a ${SHARD_MANIFEST_NAME} with shard, absolute root, files, and at least one blob.`)
+    const parsed: unknown = JSON.parse(await readFile(join(directory, SHARD_MANIFEST_NAME), 'utf8'))
+    if (parsed === null || typeof parsed !== 'object' || !('shard' in parsed) || typeof parsed.shard !== 'string'
+      || !('root' in parsed) || typeof parsed.root !== 'string' || !isAbsolute(parsed.root)
+      || !('files' in parsed) || !isStringArray(parsed.files)
+      || !('blobs' in parsed) || !isStringArray(parsed.blobs) || parsed.blobs.length === 0
+      || !('pwshExempt' in parsed) || typeof parsed.pwshExempt !== 'boolean') {
+      throw new Error(`coverage shard merge: ${directory} needs a ${SHARD_MANIFEST_NAME} with shard, absolute root, files, at least one blob, and a boolean pwshExempt.`)
+    }
+    // The guard above narrows every field; the assignment pins that to the manifest type.
+    const manifest: CoverageShardManifest = {
+      shard: parsed.shard,
+      root: parsed.root,
+      files: parsed.files,
+      blobs: parsed.blobs,
+      pwshExempt: parsed.pwshExempt,
     }
     const shard = parseCoverageShard(manifest.shard)
     if (shard === undefined) throw new Error(`coverage shard merge: ${directory} names no shard.`)
@@ -1000,14 +1024,10 @@ function mergeReportsCommand(root: string, pnpmEntrypoint: string, blobsRoot: st
 }
 
 /**
- * The shard manifest a planner states for its children, as a child environment entry.
- *
- * A shard run writes its manifest beside its blobs and names that file here, so
- * Vitest in every child — the shard's own partitions and the later merged
- * report — applies the decision the shard host recorded rather than probing
- * its own `pwsh`. A merged report keeps the manifest its process inherited: an
- * entry of `undefined` leaves that inherited value in place.
- * @returns The manifest entry, or nothing to state when no planner ran.
+ * The shard manifest this process states for its report child, as an environment
+ * entry. An entry of `undefined` leaves whatever the child inherited in place,
+ * so a shard run's own partition children never see a stale path.
+ * @returns The manifest entry, or nothing to state when no merge planned one.
  */
 function shardManifestEnv(): Record<string, string | undefined> {
   const manifest = process.env[COVERAGE_SHARD_MANIFEST_ENV]

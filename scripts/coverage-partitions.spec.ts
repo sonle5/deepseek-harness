@@ -907,19 +907,52 @@ describe('coverage file shards', () => {
     expect([...readFileDurations(root).keys()].sort()).toEqual(['a.spec.ts', 'b.spec.ts', 'c.spec.ts'])
   })
 
-  it('names the shard manifest to the report and refuses a manifest that disagrees with the shards', async () => {
-    const { input, commands, merge } = await mergeFixture(['a.spec.ts', 'c.spec.ts'], ['b.spec.ts'])
+  it('applies the shards\' decision to the report without a caller-supplied manifest', async () => {
+    const root = await temporaryRoot()
+    const input = await temporaryRoot()
+    await writeShardOutput(input, 1, ['a.spec.ts', 'c.spec.ts'], root)
+    await writeShardOutput(input, 2, ['b.spec.ts'], otherCheckout)
+    const previous = process.env.DSH_COVERAGE_SHARD_MANIFEST
+    delete process.env.DSH_COVERAGE_SHARD_MANIFEST
+    let stated: string | undefined
+    let recorded: unknown
+    try {
+      await expect(mergeCoverageShards({
+        root,
+        pnpmEntrypoint: '/pnpm.cjs',
+        inputDirectory: input,
+        inventory: ['a.spec.ts', 'b.spec.ts', 'c.spec.ts'],
+        runCommand: vi.fn(async (command: CoverageCommand) => {
+          stated = command.env.DSH_COVERAGE_SHARD_MANIFEST
+          recorded = stated === undefined ? undefined : JSON.parse(await readFile(stated, 'utf8'))
+          return passed
+        }),
+      })).resolves.toBe(0)
+    } finally {
+      if (previous !== undefined) process.env.DSH_COVERAGE_SHARD_MANIFEST = previous
+    }
+    // The CI merge job passes only the shard directory; the report child still
+    // receives the shard hosts' decision.
+    expect(stated).toBe(join(root, 'coverage/.merge/shard.json'))
+    expect(recorded).toMatchObject({ pwshExempt: false })
+  })
+
+  it('refuses a caller-supplied manifest that disagrees with the shards', async () => {
+    const { input } = await mergeFixture(['a.spec.ts', 'c.spec.ts'], ['b.spec.ts'])
     const manifest = join(input, 'coverage-shard.json')
     await writeFile(manifest, JSON.stringify({ shard: '1/2', root: input, files: [], blobs: [], pwshExempt: true }))
-
     await expect(mergeCoverageShards({ root: await temporaryRoot(), pnpmEntrypoint: '/pnpm.cjs', inputDirectory: input,
       inventory: ['a.spec.ts', 'b.spec.ts', 'c.spec.ts'], shardManifest: manifest,
       runCommand: vi.fn(async () => passed) }))
       .rejects.toThrow(/records pwshExempt=true but the shard outputs recorded false/)
+  })
 
-    await writeFile(manifest, JSON.stringify({ shard: '1/2', root: input, files: [], blobs: [], pwshExempt: false }))
-    await expect(merge()).resolves.toBe(0)
-    expect(commands.at(-1)!.env.DSH_COVERAGE_SHARD_MANIFEST).toBe(manifest)
+  it('refuses a shard manifest that does not record a boolean decision', async () => {
+    const { input } = await mergeFixture(['a.spec.ts', 'c.spec.ts'], ['b.spec.ts'])
+    await writeFile(join(input, 'coverage-blobs-1', 'shard.json'), JSON.stringify({ shard: '1/2', root: otherCheckout, files: ['a.spec.ts', 'c.spec.ts'], blobs: ['shard-1-partition-1.json'] }))
+    await expect(mergeCoverageShards({ root: await temporaryRoot(), pnpmEntrypoint: '/pnpm.cjs', inputDirectory: input,
+      inventory: ['a.spec.ts', 'b.spec.ts', 'c.spec.ts'], runCommand: vi.fn(async () => passed) }))
+      .rejects.toThrow(/boolean pwshExempt/)
   })
 
   it('rewrites the blob paths of a shard that ran in another checkout to this checkout', async () => {

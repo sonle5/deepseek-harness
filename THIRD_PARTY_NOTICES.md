@@ -111,6 +111,12 @@ External packages installed for runtime use or embedded in distributed Host or b
 | [`eventsource-parser`](https://github.com/rexxars/eventsource-parser) | MIT |
 | [`exceljs`](https://github.com/exceljs/exceljs) | MIT |
 | [`execa`](https://github.com/sindresorhus/execa) | MIT |
+| [`expo`](https://github.com/expo/expo) | MIT |
+| [`expo-asset`](https://github.com/expo/expo) | MIT |
+| [`expo-dev-client`](https://github.com/expo/expo) | MIT |
+| [`expo-file-system`](https://github.com/expo/expo) | MIT |
+| [`expo-router`](https://github.com/expo/expo) | MIT |
+| [`expo-secure-store`](https://github.com/expo/expo) | MIT |
 | [`fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) | MIT |
 | [`fflate`](https://github.com/101arrowz/fflate) | MIT |
 | [`file-type`](https://github.com/sindresorhus/file-type) | MIT |
@@ -155,6 +161,10 @@ External packages installed for runtime use or embedded in distributed Host or b
 | [`qrcode.react`](https://github.com/zpao/qrcode.react) | ISC |
 | [`react`](https://github.com/react/react) | MIT |
 | [`react-dom`](https://github.com/react/react) | MIT |
+| [`react-native`](https://github.com/react/react-native) | MIT |
+| [`react-native-safe-area-context`](https://github.com/appandflow/react-native-safe-area-context) | MIT |
+| [`react-native-screens`](https://github.com/software-mansion/react-native-screens) | MIT |
+| [`react-native-webview`](https://github.com/react-native-webview/react-native-webview) | MIT |
 | [`readable-stream`](https://github.com/nodejs/readable-stream) | MIT |
 | [`resolve.exports`](https://github.com/lukeed/resolve.exports) | MIT |
 | [`rrule`](https://github.com/jakubroztocil/rrule) | BSD-3-Clause |

@@ -48,7 +48,7 @@ class MemoryCredentials extends Service {
 }
 
 /** Boot the composition in the profile's order through the real Loader. */
-async function loaded(): Promise<{ ctx: Context; origin: string; dispose: () => Promise<void> }> {
+async function loaded(): Promise<{ ctx: Context; root: Context; origin: string; dispose: () => Promise<void> }> {
   const root = await mkdtemp(join(tmpdir(), 'dsh-peer-injections-'))
   const rows = readFileSync(new URL('./peer-injections.composition.yml', import.meta.url), 'utf8')
   const config = join(root, 'cordis.yml')
@@ -94,6 +94,8 @@ async function loaded(): Promise<{ ctx: Context; origin: string; dispose: () => 
   await ctx.loader.await()
   return {
     ctx,
+    // The application root the fixture booted; no plugin reads it at runtime.
+    root: ctx.get('webServer').ctx[Context.root],
     origin: ctx.get('webServer').getOrigin(),
     dispose: async () => {
       await ctx.fiber.dispose()
@@ -103,8 +105,8 @@ async function loaded(): Promise<{ ctx: Context; origin: string; dispose: () => 
 }
 
 /** The cookie the Host's token plugin issues for its launch URL, as a browser keeps it. */
-async function cookie(ctx: Context, origin: string): Promise<string> {
-  const auth = await BrowserAuth.create(ctx[Context.root], ctx.credentials, 30)
+async function cookie(ctx: Context, root: Context, origin: string): Promise<string> {
+  const auth = await BrowserAuth.create(root, ctx.credentials, 30)
   const target = new URL(auth.authenticatedUrl(`${origin}/`))
   let value: string | undefined
   await ctx.waterfall('webserver/request', {
@@ -124,7 +126,7 @@ async function cookie(ctx: Context, origin: string): Promise<string> {
 it('answers the caller Peer\'s boot rows beside the Gateway and relays its plugin bundles', { timeout: 60_000 }, async () => {
   const composition = await loaded()
   try {
-    const { ctx, origin } = composition
+    const { ctx, root, origin } = composition
     expect([...ctx.loader.entries()].filter(entry => entry.fiber === undefined && !entry.disabled).map(entry => entry.options.name))
       .toEqual([])
     // The base order: the Gateway's row is above the row under test.
@@ -135,7 +137,7 @@ it('answers the caller Peer\'s boot rows beside the Gateway and relays its plugi
       rows.push({ kind: 'script', placement: 'head', text: 'globalThis.__DSH_BOOT__ = {}' })
       rows.push({ kind: 'script-src', placement: 'head', src: 'plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=7' })
     })
-    const session = await cookie(ctx, origin)
+    const session = await cookie(ctx, root, origin)
 
     const table = await fetch(`${origin}${PeerInjections.INJECTIONS_ROUTE}`, { headers: { cookie: session } })
     expect(table.status).toBe(200)

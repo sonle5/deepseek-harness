@@ -38,6 +38,9 @@
   "packages/bundle/web-app/tests/browser-open.host.spec.ts": {
     "3755d2978651498c26c74bf7d3552cae5dd33d7f28e3c405cd282098e40a7c58": 1
   },
+  "packages/bundle/web-app/tests/peer-injections.host.spec.ts": {
+    "144778803c8b9b6eda5c2d4cd76c0d84e5115184306c7a20a8af57e7f975fef4": 1
+  },
   "packages/client/connection/tests/node-half.host.spec.ts": {
     "3755d2978651498c26c74bf7d3552cae5dd33d7f28e3c405cd282098e40a7c58": 2
   },

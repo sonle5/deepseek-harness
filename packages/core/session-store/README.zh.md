@@ -71,7 +71,8 @@ const session = ctx.sessions.prepare(data, { mode: 'create' })
 | `Session` | 基于 Session 数据构建的 Session 类；`Session.fromData(data, options)` 是它的独立构造入口 |
 | `SessionPreparation`、`SessionPreparationOptions` | 包装单个未发布的 Session；对它执行 dispose（资源释放）时调用一次其选项中的 `release` 回调 |
 | `appendPluginRecord`、`pluginRecordOf` | [写入与读取实验性插件记录](#write-experimental-plugin-records) |
-| `foldSurface` | 在完整事件日志上回放 `surfaceOp` 标记与消息投影 |
+| `foldSurface` | 在完整事件日志上回放 `surfaceOp` 标记、轮次回滚与消息投影 |
+| `isTurnRollbackNode` | 判断 `turn/rollback` 是否撤下某个 surface 事件：该轮次的人工与重试提示词、助手消息及工具结果 |
 | `canonicalHeader`、`headerEquals` | 规范化并比较请求头 |
 | `validateSessionLog` | 不构造 Session 而[校验头部及其事件](#validate-a-log) |
 
@@ -172,14 +173,14 @@ session.deriveMessages()         // the derived model history
 
 ### 设计理念
 
-该包建立在事件溯源之上：`Session` 是类型化 `SessionEvent` 的仅追加日志，其他一切——模型历史、transcript（文本记录）、遥测、标题、持久化——都从这条流派生。surface 是派生投影：一个增量管理器校验追加候选、根据已提交事件推进有序视图，通过 `replaceGeneration` 跟踪位置替换，通过 `contentGeneration` 跟踪位置替换和插件拥有的消息变更。模型可见即已记录：任何到达模型请求的内容都必须能从日志重建。
+该包建立在事件溯源之上：`Session` 是类型化 `SessionEvent` 的仅追加日志，其他一切——模型历史、transcript（文本记录）、遥测、标题、持久化——都从这条流派生。surface 是派生投影：一个增量管理器校验追加候选、根据已提交事件推进有序视图，通过 `replaceGeneration` 跟踪位置替换与轮次回滚，通过 `contentGeneration` 跟踪位置替换、轮次回滚和插件拥有的消息变更。模型可见即已记录：任何到达模型请求的内容都必须能从日志重建。
 
 ### 源码地图
 
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口：`SessionStore` 服务、Session 构造生命周期与 `flush` |
-| [`src/surface.ts`](src/surface.ts) | 有序 surface 投影、替换校验、`foldSurface` |
+| [`src/surface.ts`](src/surface.ts) | 有序 surface 投影、替换与轮次回滚校验、`foldSurface` |
 | [`src/validation.ts`](src/validation.ts) | `validateSessionLog`：不构造 Session 而执行 Session 构造时的检查 |
 | [`src/request-header.ts`](src/request-header.ts) | `request/header` 折叠与重建 |
 | [`src/tool-history.ts`](src/tool-history.ts) | 根据请求头与 developer 消息重建的工具定义与更新 |

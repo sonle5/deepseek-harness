@@ -71,7 +71,8 @@ The package has one entry, its root. Apart from `SessionPreparationOptions`, the
 | `Session` | The class of every Session built over Session data; `Session.fromData(data, options)` is its detached constructor |
 | `SessionPreparation`, `SessionPreparationOptions` | Wraps one unpublished Session; disposing it calls the `release` callback from its options once |
 | `appendPluginRecord`, `pluginRecordOf` | [Write and read experimental plugin records](#write-experimental-plugin-records) |
-| `foldSurface` | Replays `surfaceOp` markers and message projections over a complete event log |
+| `foldSurface` | Replays `surfaceOp` markers, turn rollbacks, and message projections over a complete event log |
+| `isTurnRollbackNode` | Reports whether a `turn/rollback` withdraws a given surface event: the turn's human and retry prompts, assistant messages, and tool results |
 | `canonicalHeader`, `headerEquals` | Normalize and compare request headers |
 | `validateSessionLog` | [Validates a header and its events](#validate-a-log) without constructing a Session |
 
@@ -172,14 +173,14 @@ This section explains how the package realizes the behavior above; the observabl
 
 ### Design concept
 
-The package is built on event sourcing: a `Session` is an append-only log of typed `SessionEvent`s, and everything else — model history, transcripts, telemetry, titles, persistence — derives from that stream. The surface is a derived projection: an incremental manager validates append candidates, advances the ordered view from committed events, and tracks `replaceGeneration` for positional replacements and `contentGeneration` for replacements and plugin-owned message changes. Model-visible means logged: anything that reaches a model request must be reconstructable from the log.
+The package is built on event sourcing: a `Session` is an append-only log of typed `SessionEvent`s, and everything else — model history, transcripts, telemetry, titles, persistence — derives from that stream. The surface is a derived projection: an incremental manager validates append candidates, advances the ordered view from committed events, and tracks `replaceGeneration` for positional replacements and turn rollbacks, and `contentGeneration` for replacements, turn rollbacks, and plugin-owned message changes. Model-visible means logged: anything that reaches a model request must be reconstructable from the log.
 
 ### Source map
 
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry: `SessionStore` service, Session construction lifecycle, and `flush` |
-| [`src/surface.ts`](src/surface.ts) | Ordered surface projection, replacement validation, `foldSurface` |
+| [`src/surface.ts`](src/surface.ts) | Ordered surface projection, replacement and turn-rollback validation, `foldSurface` |
 | [`src/validation.ts`](src/validation.ts) | `validateSessionLog`: the checks of Session construction without a Session |
 | [`src/request-header.ts`](src/request-header.ts) | `request/header` folding and reconstruction |
 | [`src/tool-history.ts`](src/tool-history.ts) | Tool definitions and updates reconstructed from request headers and developer messages |

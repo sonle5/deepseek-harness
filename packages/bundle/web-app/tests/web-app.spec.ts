@@ -34,10 +34,12 @@ function stageDist(): void {
 
 /** Web carrier without a network listener; address formatting follows production. */
 function fakeHttpServer(host = '127.0.0.1', protocol: 'http:' | 'https:' = 'http:'): WebServer {
-  const server: Pick<WebServer, 'host' | 'port' | 'protocol' | 'getOrigin' | 'registerFallback' | 'renderIndex'> = {
+  const server: Pick<WebServer, 'host' | 'port' | 'protocol' | 'getOrigin' | 'register' | 'registerFallback' | 'renderIndex' | 'collectIndexInjections'> = {
     host, port: 4567, protocol,
     getOrigin() { return `${protocol}//${bindUrlHost(host) ?? ''}:${String(this.port)}` },
+    register: () => () => {},
     registerFallback: () => () => {},
+    collectIndexInjections: () => [],
     renderIndex: (html: string) => html,
   }
   return server as WebServer

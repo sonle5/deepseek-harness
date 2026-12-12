@@ -1,0 +1,110 @@
+name: Mobile evidence · iOS Simulator
+
+# Builds the phone shell in apps/mobile and records Simulator captures for one
+# pull-request branch. Dispatch it by hand after the branch builds and passes
+# its unit tests; it is evidence, never a required check.
+#
+# The captures show the bundled Web client in the shell, against one
+# deployment, and name the commit they came from. The self-hosted Mac serves
+# one job at a time, so an evidence run never overlaps Desktop packaging;
+# DSH_CI_MACOS=selfhosted selects it, and any other value runs the same steps
+# on the hosted macOS image.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Pull-request branch to build; the checkout must match it.
+        type: string
+        required: true
+      gateway_url:
+        description: Gateway origin the app loads, such as https://gateway.example.com.
+        type: string
+        required: true
+      deployment_id:
+        description: Deployment the app opens on that gateway.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # One evidence run at a time, never cancelled: captures are labelled with
+  # their commit, so a run that replaces another would lose that record.
+  group: mobile-evidence-ios
+  cancel-in-progress: false
+
+jobs:
+  evidence:
+    name: iOS Simulator
+    runs-on: >-
+      ${{ vars.DSH_CI_MACOS == 'selfhosted'
+          && fromJSON('["self-hosted", "macOS", "ARM64", "dsh-mac-package-trial"]')
+          || 'macos-latest' }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      DSH_TELEMETRY_DISABLED: '1'
+      # Expo inlines EXPO_PUBLIC_* into the JavaScript bundle at build time.
+      EXPO_PUBLIC_GATEWAY_URL: ${{ inputs.gateway_url }}
+      EXPO_PUBLIC_DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+    steps:
+      # The script keeps its derived data, the Simulator it creates, and the
+      # captures under this directory, and runner cleanup removes it.
+      - name: Record the evidence working directory
+        run: echo "MOBILE_WORK=$RUNNER_TEMP/mobile-evidence" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+          clean: true
+
+      # The captures belong to one branch; a tag or commit selected by mistake
+      # would label them with a commit no pull request owns.
+      - name: Check the selected branch
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          set -euo pipefail
+          branch="$(git rev-parse --abbrev-ref HEAD)"
+          if [ "$branch" != "$SOURCE_REF" ]; then
+            echo "::error::Checked out '$branch'; select a branch, not a tag or commit."
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@v5.0.0
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace artifacts
+        run: pnpm run build:artifacts
+
+      - name: Build and pack the Web client bundle
+        run: pnpm --filter @deepseek-ai/dsh-mobile run bundle:web
+
+      - name: Generate the iOS project
+        run: pnpm --filter @deepseek-ai/dsh-mobile run prebuild
+
+      - name: Build for the Simulator and record captures
+        run: apps/mobile/scripts/mobile-evidence.sh ios
+
+      # The build log and the app log are the diagnosis when a capture shows
+      # the wrong screen, so they are kept with the captures.
+      - uses: actions/upload-artifact@v7.0.1
+        if: always()
+        with:
+          name: mobile-evidence-ios-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mobile-evidence
+          if-no-files-found: warn
+          retention-days: 14

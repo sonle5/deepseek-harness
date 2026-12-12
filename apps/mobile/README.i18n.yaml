@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write apps/mobile/README.md
+/:
+  en: fc6e2ee8cd5f2ae5
+  zh: c4cc59142cbc933d
+/nexus-superharness-mobile:
+  en: 9d86f437e13ff785
+  zh: f6503e02f1a8dc81
+/nexus-superharness-mobile/summary:
+  en: a29dc06c8d09711e
+  zh: b3c616390f2f0291
+/nexus-superharness-mobile/table-of-contents:
+  en: b1cfb4e8a4ed4ec0
+  zh: 9ab629d5ffb9355c
+/nexus-superharness-mobile/how-the-page-reaches-a-deployment:
+  en: c4ed0c7695387e2c
+  zh: 476652f4ff13818c
+/nexus-superharness-mobile/credential-ownership:
+  en: 79ecfdb92b2d588c
+  zh: c3fb097bfc2863a7
+/nexus-superharness-mobile/webview-authentication-decision:
+  en: d5a3f2d75915d8b8
+  zh: 9d48803b9217b6ba
+/nexus-superharness-mobile/metro-and-the-pnpm-workspace:
+  en: 0dfe1abef5df98c6
+  zh: 938a0071420d0277
+/nexus-superharness-mobile/develop:
+  en: c03d20e1143896a3
+  zh: 8f5718bb2bd46384
+/nexus-superharness-mobile/evidence:
+  en: 243d550b52a05e86
+  zh: d59684b0c6cd99a4
+/nexus-superharness-mobile/known-limitations:
+  en: ab2172c7625bb91c
+  zh: 4014aa59f6ffab4a

@@ -25,6 +25,19 @@ export type {
   SettingsDescribeFace, SettingsDescribeView, SettingsMirrorSnapshot,
 } from './settings-mirror.ts'
 
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Cross-plugin navigation into Settings, present while the settings shell is mounted. */
+    settingsNavigation: {
+      /**
+       * Open Settings at one section.
+       * @param sectionId - `settings.section` id; an id no entry registers shows the first section.
+       */
+      openSection(sectionId: string): void
+    }
+  }
+}
+
 /**
  * Required services: the Remote namespace the mirror reads through and the
  * forwarded settings invalidation it refreshes on.

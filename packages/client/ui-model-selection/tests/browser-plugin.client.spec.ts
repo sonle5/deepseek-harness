@@ -26,6 +26,7 @@ import type { SubagentAddress, SubagentSelectModelRequest } from '@deepseek-ai/d
 import type { ModelSelectInjected } from '../src/client/slots.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { zh } from '../src/client/locales.ts'
+import type { ModelCatalogFailure } from '@deepseek-ai/dsh-api-settings-controller/types'
 
 const sid = (k: string): SessionId => k as SessionId
 
@@ -83,6 +84,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
   let routable = true
   let catalogFailure = false
   let groups = GROUPS
+  let failures: ModelCatalogFailure[] = []
   let selectionFailure: RemoteError<'session/writer-held'> | undefined
   const acceptSelection = async (payload: Pick<SessionSelectModelRequest, 'provider' | 'model' | 'reasoningEffort'>) => {
     if (selectionFailure !== undefined) return Promise.resolve({ ok: false as const, error: selectionFailure })
@@ -106,7 +108,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
           default: defaultSelection,
           routableProviders: routable ? ['deepseek-official'] : [],
           groups: routable ? groups : [],
-          failures: [],
+          failures,
         },
       })
     },
@@ -229,6 +231,7 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
     },
     lastSelection: () => lastSelection,
     setGroups: (next: typeof GROUPS) => { groups = next },
+    setFailures: (next: ModelCatalogFailure[]) => { failures = next },
     setCatalogFailure: (next: boolean) => { catalogFailure = next },
     setRoutable: (next: boolean) => { routable = next },
     blockOf: (key: string) => blocks.get(sid(key)),
@@ -526,6 +529,33 @@ describe('ui-model-selection dual entry', () => {
     } finally {
       await b.ctx.fiber.dispose()
     }
+  })
+
+  it('opens Settings › Models from the keyless row through the settings navigation service', async () => {
+    const b = await bench()
+    b.mint('keyless-nav')
+    const openSection = vi.fn()
+    b.ctx.reflect.provide('settingsNavigation', { openSection })
+    const face = b.seat().inject!(sid('keyless-nav'))
+    face.openModelSettings()
+    // The seat opens the Models section, not a `settings` root or another id.
+    expect(openSection).toHaveBeenCalledExactlyOnceWith('models')
+  })
+
+  it('describes a keyless route in the /model popup as a missing key, not a load failure', async () => {
+    const b = await bench()
+    b.mint('keyless')
+    b.setRoutable(false)
+    b.setGroups([])
+    b.setFailures([{ id: 'deepseek-official', name: 'DeepSeek API', reason: 'missing-api-key' } as never])
+    // Invalidate the shared catalog, then load once under the keyless answer; the popup reads that directory.
+    b.remote.emit('credentials/record-updated', ['DEEPSEEK_API_KEY'])
+    await vi.waitFor(() => { expect(b.ctx.modelDirectories.directoryFor(sid('keyless')).store.getSnapshot().status).not.toBe('ready') })
+    await b.ctx.modelDirectories.directoryFor(sid('keyless')).load()
+    const options = await b.popup().options(projection('keyless'), new AbortController().signal)
+    expect(options.map((option: SelectOption) => [option.label, option.detail])).toEqual([
+      ['DeepSeek API', zh['status.missingKey'].replace('{name}', 'DeepSeek API')],
+    ])
   })
 
   it('keeps the composer usable when current catalog models disappear', async () => {

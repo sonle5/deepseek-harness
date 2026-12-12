@@ -1,0 +1,16 @@
+# Bilingual-pair consistency record for guide.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/upgrade-guide/v0.2.3-alpha.4/model-catalog-missing-api-key/guide.md
+/:
+  en: e148023afa675e68
+  zh: 558e0344384e8173
+/models-catalog-reports-a-missing-api-key-as-a-route-failure:
+  en: b14c08101cc6a591
+  zh: f0553c72aa316ccd
+/models-catalog-reports-a-missing-api-key-as-a-route-failure/change:
+  en: 81fe47e12851b7ca
+  zh: 06201e3c5f1cf8c8
+/models-catalog-reports-a-missing-api-key-as-a-route-failure/migration:
+  en: 4db4446eb7ad346c
+  zh: cb2bd3369c05e311

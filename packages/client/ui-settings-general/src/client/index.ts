@@ -276,6 +276,10 @@ export function apply(ctx: ClientContext): void {
         },
       })
 
+      const disposeNavigation = ctx.reflect.provide('settingsNavigation', {
+        openSection: (sectionId: string) => { shellInstance.actions.openSection(sectionId) },
+      })
+
       const disposeSlot = ctx.slots.register({
         name: 'sidebar.settings',
         locale: NS,
@@ -292,7 +296,7 @@ export function apply(ctx: ClientContext): void {
         },
         inject: shellInjected,
       }, SettingsRoot)
-      return () => { disposeCommand(); disposeSlot() }
+      return () => { disposeCommand(); disposeSlot(); void disposeNavigation() }
     }))
 
   ctx.slots.inject('settings.trigger', () =>

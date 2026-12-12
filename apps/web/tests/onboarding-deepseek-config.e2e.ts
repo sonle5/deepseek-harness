@@ -293,16 +293,18 @@ describe.skipIf(MODE === 'record')('web e2e: first-run DeepSeek credential setup
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
-  it('shows an empty model list after removing the API key without replacing the saved default', async () => {
+  it('names the missing API key after removing the credential without replacing the saved default', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-model-catalog-empty'))
     await page.keyboard.press('Escape')
     const selection = scaffold.ctx.agentDefaultModel.currentSelection()
     await scaffold.ctx.credentials.unset(credentialRef('DEEPSEEK_API_KEY'))
-    const seat = page.getByRole('button', { name: '请选择模型', exact: true })
+    // The keyless route is the reason the catalog is empty, so the seat asks for the key instead of an unset choice.
+    const seat = page.getByRole('button', { name: '添加 API 密钥', exact: true })
     await seat.waitFor()
     await seat.click()
     const picker = page.getByRole('group', { name: '模型与推理等级' })
-    await picker.getByText('暂无可用模型', { exact: true }).waitFor()
+    await picker.getByText('DeepSeek API 需要 API 密钥。', { exact: true }).waitFor()
+    await picker.getByRole('button', { name: '在设置中打开模型', exact: true }).waitFor()
     expect(await picker.getByRole('menuitemradio').count()).toBe(0)
     expect(scaffold.ctx.agentDefaultModel.currentSelection()).toEqual(selection)
     expect(await picker.getByRole('menu', { name: '模型', exact: true }).count()).toBe(0)

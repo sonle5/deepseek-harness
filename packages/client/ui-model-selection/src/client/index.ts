@@ -193,12 +193,8 @@ export function apply(ctx: ClientContext): void {
           load: () => {
             if (available) directory.load().catch(() => { /* surfaced on the store */ })
           },
-          openModelSettings: () => {
-            // Provided by the settings shell only while it is mounted; absent in compositions without it.
-            const navigation = ctx.get('settingsNavigation') as
-              { openSection(sectionId: string): void } | undefined
-            navigation?.openSection(MODELS_SECTION)
-          },
+          // Provided by the settings shell only while it is mounted.
+          openModelSettings: () => { ctx.get('settingsNavigation')?.openSection(MODELS_SECTION) },
           resolveText: text => ctx.locale.resolveText(text),
           select: (selection: ModelSelection) => available
             ? directory.select(selection)

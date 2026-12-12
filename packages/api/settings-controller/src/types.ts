@@ -69,7 +69,7 @@ export interface ModelProviderGroup {
   readonly models: readonly ModelCatalogModel[]
 }
 
-/** One provider whose model catalog lookup failed. */
+/** One route whose models the catalog cannot offer yet. */
 export type ModelCatalogFailure = {
   readonly id: string
   readonly name: string

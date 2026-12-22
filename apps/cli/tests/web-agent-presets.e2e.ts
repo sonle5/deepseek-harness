@@ -20,7 +20,7 @@ import {
 import { provideCmdline } from '@deepseek-ai/dsh-cmdline'
 import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '@deepseek-ai/dsh-launch-environment'
 import { type SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import { installModelSelection, type Agent } from '@deepseek-ai/dsh-agent'
 import type { PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { bundlePatchPaths, composeEntries } from '@deepseek-ai/dsh-app-boot'
@@ -103,6 +103,35 @@ const MINIMAL_BASH_DESCRIPTION = `Run commands in a bash shell
 * To inspect a particular line range of a file, e.g. lines 10-25, try 'sed -n 10,25p /path/to/the/file'.
 * Please avoid commands that may produce a very large amount of output.
 * Please run long lived commands in the background, e.g. 'sleep 10 &' or start a server in the background.`
+const STANDARD_REPLY_LANGUAGE = 'Always write the whole reply in the language of the user\'s own request; honor an explicitly requested language or translation, and do not take the reply language from tool output, quotations, or earlier assistant replies.'
+/** Emits one todo_write call, then text; records every request across routes and compaction. */
+class StandardReplyLanguageAdapter extends LlmAdapter {
+  readonly requests: GenerateOptions[] = []
+  private calls = 0
+
+  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+    return Promise.resolve({ provider, id: model, name: model, context: { contextWindow: 100_000 } })
+  }
+
+  override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    this.requests.push(options)
+    if (options.purpose !== undefined) {
+      yield { type: 'block-start', index: 0, blockType: 'text' }
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: 'Preserve the requested project task.' } }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+      return
+    }
+    const first = this.calls++ === 0
+    yield { type: 'block-start', index: 0, blockType: first ? 'tool-call' : 'text' }
+    yield { type: 'block-end', index: 0, block: first
+      ? {
+        type: 'tool-call', id: brandString<ToolCallId>('standard-language-todo'),
+        name: 'todo_write', arguments: '{"todos":[{"content":"Record reply language","status":"in_progress"}]}',
+      }
+      : { type: 'text', text: 'Ready.' } }
+    yield { type: 'finish', reason: { kind: first ? 'tool-calls' : 'stop' } }
+  }
+}
 
 /**
  * Boot the shipped Web composition, minus the rows that would bind a port,
@@ -392,6 +421,63 @@ describe('the shipped Web composition', () => {
         const entry = query === undefined ? { platform: 'host', id: 'Config' } : { name: '@deepseek-ai/dsh-agent-loop' }
         expect(value).toHaveProperty(path, expect.arrayContaining([expect.objectContaining(entry)]))
       }
+    } finally {
+      await handle.dispose()
+    }
+  })
+
+  it('keeps the reply-language instruction in every standard request across a model switch, tool continuation, and compaction', async () => {
+    const adapter = new StandardReplyLanguageAdapter()
+    const unregister = ctx.llm.registerAdapter(['standard-language-before', 'standard-language-after'], adapter)
+    onTestFinished(unregister)
+    const handle = await ctx.agents.create({
+      sessionId: brandString<SessionId>(`preset-standard-language-${randomUUID()}`),
+      agentOptions: { provider: 'standard-language-before', model: 'deepseek-v4-flash' },
+      setup: async (agentCtx) => {
+        installModelSelection(agentCtx)
+        await ctx.agentPresets.mount(agentCtx, 'standard')
+      },
+    })
+    const systemText = (request: GenerateOptions | undefined): string => request?.messages
+      .filter(message => message.role === 'system')
+      .flatMap(message => message.content.flatMap(block => block.type === 'text' ? [block.text] : []))
+      .join('\n\n') ?? ''
+    try {
+      handle.agent.followup(createUserMessage({
+        content: [{ type: 'text', text: 'Remember the project requirements. '.repeat(200) }], source: { kind: 'user' },
+      }))
+      await handle.agent.whenIdle()
+      expect(adapter.requests.map(request => request.purpose)).toEqual([undefined, undefined])
+      for (const request of adapter.requests) {
+        expect(systemText(request)).toContain(STANDARD_REPLY_LANGUAGE)
+        expect(systemText(request)).toContain('You are a coding agent powered by the deepseek-v4-flash model.')
+      }
+      handle.agent.model.select({ provider: 'standard-language-after', model: 'deepseek-v4-pro' })
+      handle.agent.followup(createUserMessage({
+        content: [{ type: 'text', text: 'Continue the project task.' }], source: { kind: 'user' },
+      }))
+      await handle.agent.whenIdle()
+      const switched = adapter.requests.at(-1)!
+      expect(systemText(switched)).toContain(STANDARD_REPLY_LANGUAGE)
+      expect(systemText(switched)).toContain('You are a coding agent powered by the deepseek-v4-pro model.')
+      expect(switched.messages.some(message => message.role === 'user' && message.content.some(block => block.type === 'text'
+        && block.text === '[model changed: assistant turns above this point were generated by standard-language-before/deepseek-v4-flash; the session continues with standard-language-after/deepseek-v4-pro]')))
+        .toBe(true)
+      const execution = await ctx.commands.execute(handle.agent, '/compact', [], new AbortController().signal)
+      expect(execution?.result.kind).toBe('success')
+      const compactions = adapter.requests.filter(request => request.purpose === 'compaction')
+      expect(compactions).toHaveLength(1)
+      expect(systemText(compactions[0])).toContain(STANDARD_REPLY_LANGUAGE)
+      handle.agent.followup(createUserMessage({
+        content: [{ type: 'text', text: 'Continue after compaction.' }], source: { kind: 'user' },
+      }))
+      await handle.agent.whenIdle()
+      const resumed = adapter.requests.at(-1)!
+      expect(resumed.purpose).toBeUndefined()
+      expect(systemText(resumed)).toContain(STANDARD_REPLY_LANGUAGE)
+      expect(systemText(resumed)).toContain('You are a coding agent powered by the deepseek-v4-pro model.')
+      const systemEvents = handle.agent.session.snapshotEvents().filter(event => event.type === 'system/message')
+      expect(systemEvents.some(event => event.data.message.source.sections?.some(section => section.name === 'deployment:persona-prefix'))).toBe(true)
     } finally {
       await handle.dispose()
     }
@@ -727,7 +813,9 @@ describe('the shipped Web composition', () => {
         expect(cordisPersona.map(section => section.name)).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix'])
         const standardPersona = await persona(standard.agent)
         const standardPrefix = standardPersona.find(section => section.name === 'deployment:persona-prefix')
-        expect(standardPrefix?.text).toMatch(/^You are a coding agent powered by the .+ model\.$/u)
+        expect(standardPrefix?.text).toBe(
+          'You are a coding agent powered by the {{model}} model. ' + STANDARD_REPLY_LANGUAGE,
+        )
         expect(cordisPersona).toEqual(standardPersona.map(section => section.name === 'deployment:persona-prefix'
           ? { ...section, text: `${section.text} You help the user customize DeepSeek Harness itself.` }
           : section))

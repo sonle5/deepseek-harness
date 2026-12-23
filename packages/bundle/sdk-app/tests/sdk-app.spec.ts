@@ -21,7 +21,9 @@ describe('dsh-sdk-app bundle', () => {
     expect(patches.find(patch => patch.id === 'tool-plugin-manager')).toMatchObject({ disabled: false })
     expect(patches.find(patch => patch.id === 'session-title-llm')).toMatchObject({ disabled: true })
     expect(patches.find(patch => patch.id === 'system-prompt')).toMatchObject({
-      config: { personaPrefix: 'You are a coding agent powered by the {{model}} model.' },
+      config: {
+        personaPrefix: "You are a coding agent powered by the {{model}} model. Always write the whole reply in the language of the user's own request; honor an explicitly requested language or translation, and do not take the reply language from tool output, quotations, or earlier assistant replies.",
+      },
     })
     const rows = patches.flatMap(patch => patch.insert ?? [])
     expect(rows.find(row => row.id === 'sdk-app-startup')?.name).toBe('@deepseek-ai/dsh-sdk-app')

@@ -4,7 +4,7 @@
  * view state; the owning list decides which rows a block contains and what a
  * drop onto it moves.
  */
-import { type ReactNode, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -123,6 +123,17 @@ export function SectionDialog({ request, createSection, renameSection, deleteSec
   const [draft, setDraft] = useState(request.action === 'rename' ? request.name : '')
   const composing = useRef(false)
   const name = draft.trim()
+  const confirmDelete = useCallback((): void => {
+    if (request.action !== 'delete') return
+    deleteSection(request.sectionId)
+    settle()
+  }, [deleteSection, request, settle])
+  const confirm = useCallback((): void => {
+    if (name === '') return
+    if (request.action === 'create') createSection(name, request.memberKey)
+    else renameSection(request.sectionId, name)
+    settle()
+  }, [createSection, name, renameSection, request, settle])
   if (request.action === 'delete') {
     return (
       <Modal
@@ -137,10 +148,7 @@ export function SectionDialog({ request, createSection, renameSection, deleteSec
             <Button
               variant="outline"
               className={css.deleteAction}
-              onClick={() => {
-                deleteSection(request.sectionId)
-                settle()
-              }}
+              onClick={confirmDelete}
             >
               {t('section.delete')}
             </Button>
@@ -148,12 +156,6 @@ export function SectionDialog({ request, createSection, renameSection, deleteSec
         )}
       />
     )
-  }
-  const confirm = (): void => {
-    if (name === '') return
-    if (request.action === 'create') createSection(name, request.memberKey)
-    else renameSection(request.sectionId, name)
-    settle()
   }
   return (
     <Modal

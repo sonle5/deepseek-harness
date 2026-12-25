@@ -119,7 +119,7 @@ export class ComposerEventForwarder {
     this.#socket = undefined
     const delay = COMPOSER_EVENTS_RETRY_DELAYS_MS[attempt]
     if (delay === undefined) {
-      this.options.onError(new Error('nexus composer event stream disconnected'))
+      this.options.onError(/* plain-error: The shell logs this stream failure and writes its crash report; no caller routes on a code. */ new Error('nexus composer event stream disconnected'))
       return
     }
     const schedule = this.options.schedule ?? ((run, ms) => {

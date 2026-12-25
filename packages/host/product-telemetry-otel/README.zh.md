@@ -25,7 +25,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-在 Cordis 组合中挂载插件，并提供应用标识和接收地址。仅当构建设置了 `DSH_PRODUCT_ANALYTICS_OTLP_URL` 时，桌面组合才挂载本插件；[产品埋点](../../client/product-analytics/README.zh.md)在用户同意后才提交事件。普通 Web 不挂载。下方独立示例读取 `DSH_APP_VERSION`；桌面端由原生启动器提供 `DSH_CLIENT_VERSION`。两者均须为运行中的发布版本；缺少版本时 schema 会拒绝配置。
+在 Cordis 组合中挂载插件，并提供应用标识和接收地址。桌面和 Web 按[产品采集策略](../../client/product-analytics/README.zh.md)挂载本插件，且仅当构建设置了 `DSH_PRODUCT_ANALYTICS_OTLP_URL`；导出器没有内置采集端，[产品埋点](../../client/product-analytics/README.zh.md)在用户同意后才提交事件。Web 通过 profile 上下文提供 dsh 运行版本。下方独立示例读取 `DSH_APP_VERSION`；桌面端由原生启动器提供 `DSH_CLIENT_VERSION`。两者均须为运行中的发布版本；缺少版本时 schema 会拒绝配置。
 
 ```yaml
 - name: '@deepseek-ai/dsh-otel'

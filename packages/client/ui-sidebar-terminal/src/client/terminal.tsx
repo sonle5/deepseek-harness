@@ -1,5 +1,5 @@
 /** Sidebar terminal screen and connection recovery. */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { Button, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -11,7 +11,9 @@ import type {} from './locales.ts'
 import '@xterm/xterm/css/xterm.css'
 import css from './terminal.module.css'
 import { TerminalTheme } from './terminal-theme.ts'
+import { TerminalHandBack } from './TerminalHandBack.tsx'
 import { observeTerminalCursor } from './terminal-cursor.ts'
+import { observeImeCommits } from './terminal-ime.ts'
 
 /** Copy for each product failure identifier the terminal model reports. */
 const ISSUE_COPY: Record<TerminalViewIssue, Parameters<PropsLocale<'sidebarTerminal'>['t']>[0]> = {
@@ -35,10 +37,19 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, chooseFo
   const model = view(tab.id)
   const state = useTerminal(tab.id)
   useEffect(() => model.mount(), [model])
+  const openTerminalTab = useCallback(() => {
+    tab.actions.openTab('terminal', { replaceTab: true })
+  }, [tab.actions])
+  const connectTerminal = useCallback(() => { model.connect() }, [model])
+  const refreshTerminal = useCallback((): void => { void model.refresh() }, [model])
+  const chooseMissingFolder = useCallback((): void => {
+    setChoosingFolder(true)
+    void chooseFolder().finally(() => { setChoosingFolder(false) })
+  }, [chooseFolder])
   if (state === undefined) return null
   const newTerminal = <Button variant="primary" size={state.issue === 'missingTerminal' ? 'md' : 'sm'}
     icon={<span className={css.actionIcon} aria-hidden="true"><IconPlusOutlineRegular /></span>}
-    onClick={() => { tab.actions.openTab('terminal', { replaceTab: true }) }}>
+    onClick={openTerminalTab}>
     {t('new')}
   </Button>
   if (state.issue === 'missingTerminal') return <section className={css.root} data-sidebar-terminal>
@@ -54,8 +65,10 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, chooseFo
   const missingFolder = state.phase === 'failed' && state.issue === 'missingDirectory'
   // A missing folder reopens through the folder choice alone; repeating creation cannot restore it.
   const reported = (issue: TerminalViewIssue): string => t(ISSUE_COPY[issue])
-  const error = state.phase === 'disconnected' || missingFolder ? undefined
-    : state.issue === undefined ? state.error ?? state.info?.error : reported(state.issue)
+  let error: string | undefined
+  if (state.phase !== 'disconnected' && !missingFolder) {
+    error = state.issue === undefined ? state.error ?? state.info?.error : reported(state.issue)
+  }
   let status: string | undefined
   if (missingFolder) status = t('missingFolder')
   else if (state.phase === 'idle' || state.phase === 'loading') status = t('loading')
@@ -66,22 +79,25 @@ export function TerminalBody({ useTabInfo, useTerminal, useTheme, view, chooseFo
   const ended = state.info?.state === 'exited' || state.phase === 'closed'
   const retry = !missingFolder && !ended && (state.phase === 'failed' || state.phase === 'disconnected')
   const readOnly = state.phase === 'connected' && state.info?.state === 'running' && !state.writable
+  // An Agent terminal the person took over can go back to its Agent until that Agent gives the terminal up.
+  const returnable = state.phase === 'connected' && state.info?.state === 'running' && state.info.origin === 'agent'
+    && state.info.control === 'user' && state.info.agentReleased !== true
+  let retryKey: 'reconnect' | 'retry' = 'retry'
+  if (state.phase === 'disconnected') retryKey = 'reconnect'
   return (
     <section className={css.root} data-sidebar-terminal>
       {(status !== undefined || retry || missingFolder || readOnly) && <div className={css.status} role="status">
         {status}
-        {readOnly && <>{t('readonly')} <Button variant="outline" size="sm" onClick={() => { model.connect() }}>{t('control')}</Button></>}
+        {readOnly && <>{t('readonly')} <Button variant="outline" size="sm" onClick={connectTerminal}>{t('control')}</Button></>}
         {missingFolder && <Button variant="outline" size="sm" disabled={choosingFolder}
-          onClick={() => {
-            setChoosingFolder(true)
-            void chooseFolder().finally(() => { setChoosingFolder(false) })
-          }}>{t('chooseFolder')}</Button>}
+          onClick={chooseMissingFolder}>{t('chooseFolder')}</Button>}
         {missingFolder && newTerminal}
         {retry && (state.info === undefined
-          ? <Button variant="outline" size="sm" onClick={() => { void model.refresh() }}>{t(state.phase === 'disconnected' ? 'reconnect' : 'retry')}</Button>
-          : <Button variant="outline" size="sm" onClick={() => { model.connect() }}>{t('reconnect')}</Button>)}
+          ? <Button variant="outline" size="sm" onClick={refreshTerminal}>{t(retryKey)}</Button>
+          : <Button variant="outline" size="sm" onClick={connectTerminal}>{t('reconnect')}</Button>)}
         {ended && newTerminal}
       </div>}
+      {returnable && <TerminalHandBack model={model} t={t} />}
       {state.info !== undefined && <TerminalScreen state={state} model={model} visible={tab.visible} label={t('title')} theme={theme} />}
       {error !== undefined && <p className={css.error} role="alert">{t('failed', { message: error })}</p>}
     </section>
@@ -129,6 +145,10 @@ function TerminalScreen({ state, model, visible, label, theme }: {
     colors.current = palette
     const cursor = observeTerminalCursor(xterm, node, () => palette.cursor)
     xterm.textarea?.setAttribute('aria-label', label)
+    const selectAll = (): void => { xterm.selectAll() }
+    const inputElement = xterm.textarea
+    inputElement?.setAttribute('data-terminal-input', '')
+    inputElement?.addEventListener('dsh-terminal-select-all', selectAll)
     terminal.current = xterm
     fit.current = addon
     lastRevision.current = 0
@@ -138,6 +158,7 @@ function TerminalScreen({ state, model, visible, label, theme }: {
     const input = xterm.onData((data) => {
       model.write(data, performance.now() - gestureAt < TYPED_INPUT_WINDOW_MS && !FOCUS_REPORTS.has(data))
     })
+    const ime = observeImeCommits(xterm, node)
     const measure = (): void => {
       if (!current.current.visible || !current.current.state.writable || node.clientWidth === 0 || node.clientHeight === 0) return
       fitScreen(xterm, addon, current.current.state, model)
@@ -145,6 +166,8 @@ function TerminalScreen({ state, model, visible, label, theme }: {
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     return () => {
+      inputElement?.removeEventListener('dsh-terminal-select-all', selectAll)
+      ime.dispose()
       observer.disconnect()
       for (const type of INPUT_GESTURES) node.removeEventListener(type, gesture, { capture: true })
       input.dispose()

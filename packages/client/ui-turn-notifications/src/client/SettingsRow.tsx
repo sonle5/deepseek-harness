@@ -1,4 +1,5 @@
 /** General settings row for the Desktop turn notification switch. */
+import { useCallback } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -40,6 +41,9 @@ export function SettingsRow({ useNotificationSettings, useNotificationsBlocked, 
   const blocked = useNotificationsBlocked(value => value)
   const enabled = settings.value?.enabled !== false
   const save = useSwitchWrite()
+  const changeEnabled = useCallback((next: boolean): void => {
+    save.write(next, setEnabled)
+  }, [save, setEnabled])
   return <div className={css.row}>
     <div>
       <div className={css.title}>{t('settings.title')}</div>
@@ -49,6 +53,6 @@ export function SettingsRow({ useNotificationSettings, useNotificationsBlocked, 
     </div>
     <Switch checked={enabled} label={t('settings.title')}
       disabled={save.busy || settings.status !== 'ready' || !settings.writable}
-      onChange={(enabled) => { save.write(enabled, setEnabled) }} />
+      onChange={changeEnabled} />
   </div>
 }

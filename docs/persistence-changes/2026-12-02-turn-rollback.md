@@ -40,7 +40,7 @@ The writer marks turn/rollback `ignorable`, so an older reader that does not kno
 <a id="verification"></a>
 ## Verification
 
-pnpm exec vitest run packages/core/session/tests/turn-rollback.spec.ts: replay validation, the surface fold, the ignorable marker, and refusals for a non-adjacent or empty shadowed range. packages/api/session-controller/tests/replace-turn.host.spec.ts: the edit and retry event pair and projection replay. packages/llm/token-meter/tests and packages/session/session-turn-outline/tests/projection.spec.ts: every fold that reads the event. packages/sdk/server/tests/resume.spec.ts: a persisted log with the event resumes and the replacement Turn alone reaches the model.
+pnpm exec vitest run packages/core/session-store/tests/turn-rollback.spec.ts: replay validation, the surface fold, the ignorable marker, and refusals for a non-adjacent or empty shadowed range. packages/api/session-controller/tests/replace-turn.host.spec.ts: the edit and retry event pair and projection replay. packages/llm/token-meter/tests and packages/session/session-turn-outline/tests/projection.spec.ts: every fold that reads the event. packages/sdk/server/tests/resume.spec.ts: a persisted log with the event resumes and the replacement Turn alone reaches the model.
 
 <a id="dev-note"></a>
 ## Dev Note

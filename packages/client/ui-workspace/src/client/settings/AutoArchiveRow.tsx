@@ -1,5 +1,5 @@
 /** General Settings row for automatic archive of inactive Sessions. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -34,6 +34,11 @@ export function AutoArchiveRow({ useAutoArchiveDays, setAutoArchiveDays, t }: Au
   const [open, setOpen] = useState(false)
   const label = (count: number): string => count === 0 ? t('settings.autoArchive.off') : t('settings.autoArchive.days', { n: count })
   const choices = CHOICES.some(choice => choice === days) ? CHOICES : [...CHOICES, days].sort((a, b) => a - b)
+  const close = useCallback((): void => { setOpen(false) }, [])
+  const select = useCallback((id: string): void => {
+    setOpen(false)
+    setAutoArchiveDays(Number(id))
+  }, [setAutoArchiveDays])
   return (
     <div className={css.row}>
       <div className={css.rowText}>
@@ -42,13 +47,10 @@ export function AutoArchiveRow({ useAutoArchiveDays, setAutoArchiveDays, t }: Au
       </div>
       <Menu
         open={open}
-        onClose={() => { setOpen(false) }}
+        onClose={close}
         items={choices.map(count => ({ id: String(count), label: label(count) }))}
         selectedId={String(days)}
-        onSelect={(id) => {
-          setOpen(false)
-          setAutoArchiveDays(Number(id))
-        }}
+        onSelect={select}
         align="end"
         portal
         anchor={(

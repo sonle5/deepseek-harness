@@ -38,7 +38,7 @@ export function readAppWindowArguments(argv: readonly string[]): AppWindowFacts 
   const number = value.slice(0, separator)
   const commit = value.slice(separator + 1)
   if (separator < 0 || !/^[1-9][0-9]*$/u.test(number) || !/^[0-9a-f]{7}(?:-dirty)?$/u.test(commit)) {
-    throw new Error('desktop preload: malformed build argument')
+    throw /* plain-error: The main process encodes this argument; a malformed value is an application defect that must fail the preload. */ new Error('desktop preload: malformed build argument')
   }
   return { build: { number: Number(number), commit }, updateChannels }
 }

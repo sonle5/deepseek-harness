@@ -33,14 +33,17 @@ export const RunningStatus = memo(function RunningStatus({ startTime, paused, ho
     const timer = setInterval(() => { setNow(Date.now()) }, LIVE_RUN_CLOCK_INTERVAL_MS)
     return () => { clearInterval(timer) }
   }, [startTime, paused, holding])
-  const label = startTime === undefined
-    ? t('chat.deepDiving')
-    : paused ? t('chat.connectionPaused') : t('chat.deepDivingFor', {
+  let label: string
+  if (startTime === undefined) label = t('chat.deepDiving')
+  else if (paused) label = t('chat.connectionPaused')
+  else {
+    label = t('chat.deepDivingFor', {
       duration: formatRunDuration(Math.max(1000, now - startTime), t).map(part => part.text).join(''),
     })
+  }
   return (
     <div className={css.running} data-chat-running data-holding={holding ? '' : undefined} aria-hidden={holding || undefined}>
-      {holding ? null : (
+      {!holding && (
         <span className={a11yCss.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">
           {paused ? t('chat.connectionPaused') : t('chat.deepDiving')}
         </span>

@@ -188,7 +188,12 @@ export class ComposerShell {
 
   private restartApp(): ComposerInvokeResult {
     (this.options.defer ?? ((run, ms) => { setTimeout(run, ms) }))(() => {
-      this.options.restart().catch((error: unknown) => { this.options.onError(error instanceof Error ? error : new Error(String(error))) })
+      this.options.restart().catch((error: unknown) => {
+        const failure = error instanceof Error
+          ? error
+          : /* plain-error: A restart rejection reaches the shell as a message only. */ new Error(String(error))
+        this.options.onError(failure)
+      })
     }, COMPOSER_RESTART_DEFER_MS)
     return { ok: true }
   }

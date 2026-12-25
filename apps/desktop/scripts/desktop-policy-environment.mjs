@@ -13,13 +13,13 @@ function origin(value, name) {
 
 /**
  * Decide whether a package embeds, and therefore requires, the mandatory-update policy.
- * macOS packages embed it only when signed and the product ships updates; Windows packages always do.
- * @param {'win32' | 'darwin'} platform Target platform.
+ * macOS and Linux packages embed it only when signed and the product ships updates; Windows packages always do.
+ * @param {'win32' | 'darwin' | 'linux'} platform Target platform.
  * @param {boolean} unsigned Whether the package is a local unsigned build.
  * @returns {boolean} Whether packaging must resolve the selected policy origin.
  */
 export function desktopPackageRequiresPolicy(platform, unsigned) {
-  return platform !== 'darwin' || (!unsigned && PRODUCT_IDENTITY.updatesEnabled)
+  return platform === 'win32' || (!unsigned && PRODUCT_IDENTITY.updatesEnabled)
 }
 
 /**

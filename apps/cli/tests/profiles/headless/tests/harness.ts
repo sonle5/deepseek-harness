@@ -125,7 +125,7 @@ export async function codingHarness(workdir: string, options: CodingHarnessOptio
     workingDirectory: true,
     systemPrompt: { personaPrefix: options.personaPrefix ?? '' },
   })
-  await ctx.plugin(AgentLoop, { agents: [] })
+  await ctx.plugin(AgentLoop, {})
   await mountModelRoute(ctx, options)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(BashEnvPlugin)

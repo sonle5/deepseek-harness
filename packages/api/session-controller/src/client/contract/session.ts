@@ -70,6 +70,10 @@ export interface ISession {
   readonly sessionId: SessionId
   /** Host-computed projection values by key (the useProjection seat). */
   readonly projections: ProjectionsFace
+  /** @returns The local working directory, falling back to the original project directory, or undefined if unknown. */
+  workingDirectory(): string | undefined
+  /** @returns The selected execution host's directory, or the local working directory when no remote host is selected. */
+  executionWorkingDirectory(): string | undefined
   /**
    * Register one local submission echo before the caller serializes and sends
    * the prompt. The echo reconciles against Host events from then on, and
@@ -108,7 +112,7 @@ export interface ISession {
    */
   readAttachment(
     attachment: ImageAttachmentRef,
-  ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array }>>
+  ): Promise<RemoteResult<{ attachment: ImageAttachmentRef; data: Uint8Array<ArrayBuffer> }>>
   /**
    * Apply one edit, remove, or Steer action to a still-pending queue occurrence.
    * @param itemId - agent-owned inbox occurrence identity.
@@ -117,13 +121,19 @@ export interface ISession {
    */
   updateQueue(itemId: MessageId, action: QueueAction): Promise<RemoteResult<{ accepted: true }>>
   /**
-   * Replace the latest closed Turn with its edited or original prompt. The
+  * Replace the latest closed Turn with its edited or original prompt. The
    * replaced Turn stays in the Session log; failures land in promptError.
    * @param turn - Turn number the caller shows as latest.
    * @param action - `retry` reruns its prompt; `edit` runs new text with the prompt's attachments.
    * @returns acceptance, or the business error.
    */
   replaceTurn(turn: number, action: TurnReplacement): Promise<RemoteResult<{ accepted: true }>>
+  /**
+   * Wake an idle Agent to consume already-pending queued messages in original
+   * order without inserting a new prompt.
+   * @returns acceptance, or a business/transport error.
+   */
+  resumeQueue(): Promise<RemoteResult<{ accepted: true }>>
   /**
    * Cancel the running turn. Pending queued work remains and resumes in FIFO
    * order after the Host reaches cancellation quiescence.

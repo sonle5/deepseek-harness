@@ -6,9 +6,14 @@
 
 ## Changes
 
-<!-- Three items: Interface changes, Behavior changes, and Module responsibilities and dependencies; write None for an item with nothing to report. -->
+<!-- Four items: Interface changes, Behavior changes, Module responsibilities and dependencies, and Public-facing impact; write None for an item with nothing to report. -->
 
 ## Testing
+
+<!-- One or two visible sentences on what the tests verified and what remains unverified. -->
+
+<details>
+<summary>Test design and entries</summary>
 
 <!-- Test design -->
 
@@ -18,6 +23,8 @@
   <summary>Proof</summary>
 
   </details>
+
+</details>
 
 ## User-visible evidence
 

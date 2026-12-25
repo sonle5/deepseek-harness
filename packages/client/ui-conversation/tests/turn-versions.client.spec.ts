@@ -9,10 +9,10 @@ import { turnTopicVersions, turnVersions } from '../src/client/conversation/turn
 
 /** Only surface events carry a marker, as a recorded log does. */
 function at(seq: number, type: string, data: unknown): SessionEvent {
-  const surface = type === 'turn/rollback'
-    ? { ignorable: true as const }
-    : type === 'user/message' || type === 'assistant/message' ? { surfaceOp: 'append' as const } : {}
-  return { seq: SessionSeq(seq), time: 1_700_000_000_000 + seq, type, data, ...surface } as SessionEvent
+  const event = { seq: SessionSeq(seq), time: 1_700_000_000_000 + seq, type, data }
+  if (type === 'turn/rollback') return { ...event, ignorable: true as const } as SessionEvent
+  if (type === 'user/message' || type === 'assistant/message') return { ...event, surfaceOp: 'append' as const } as SessionEvent
+  return event as SessionEvent
 }
 
 function input(...events: SessionEvent[]): SessionEventLikeEntry[] {

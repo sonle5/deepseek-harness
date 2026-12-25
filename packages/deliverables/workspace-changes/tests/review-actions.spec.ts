@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
-import SessionStore, { type SessionId, type Session } from '@deepseek-ai/dsh-session'
+import type { SessionId, Session } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import { createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -28,6 +31,7 @@ async function boot(config: Partial<WorkspaceChanges.Config> = {}) {
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(LocalSubprocessRuntime)
   await ctx.plugin(LocalFileSystem)
   const dshHome = config.dshHome ?? await scratchDir('dsh-workspace-changes-review-home-', cleanups)
@@ -63,7 +67,7 @@ function announcedSeq(session: Session): number {
 
 /** Record a turn that edits two hunks of a.txt, creates new.txt, deletes gone.txt, renames old.txt, and edits bin.dat and .env. */
 async function recordedTurn(ctx: Context, cwd: string, id = 'review') {
-  const session = ctx.sessions.create(brandString<SessionId>(id), { meta: { cwd } })
+  const session = await createLiveSession(ctx, { id: brandString<SessionId>(id), meta: { cwd } })
   startTurn(session, 1)
   await settle(ctx, session)
   await writeFile(join(cwd, 'a.txt'), EDITED_LINES)
@@ -122,7 +126,7 @@ describe('review actions in a repository', () => {
   it('keeps a file’s missing final newline when reverting a hunk, and refuses a deleted file', async () => {
     const cwd = await repository()
     const { ctx } = await boot()
-    const session = ctx.sessions.create(brandString<SessionId>('eol'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('eol'), meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
     await writeFile(join(cwd, 'a.txt'), LINES.replace('l2\n', 'l2 model\n').slice(0, -1))
@@ -198,7 +202,7 @@ describe('review actions in a repository', () => {
     await mkdir(join(cwd, 'conf'))
     await writeFile(join(cwd, 'conf', '.env'), 'A=1\n')
     const { ctx } = await boot()
-    const session = ctx.sessions.create(brandString<SessionId>('captured'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('captured'), meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
     await mutate(ctx, session, 1, 'write', { file_path: 'conf/.env', content: 'A=2\n' }, 'conf/.env', () => writeFile(join(cwd, 'conf', '.env'), 'A=2\n'))
@@ -213,7 +217,7 @@ describe('review actions in a repository', () => {
     const cwd = await repository()
     await writeFile(join(cwd, '.env'), 'x'.repeat(40))
     const { ctx } = await boot({ maxFileBytes: 16 })
-    const session = ctx.sessions.create(brandString<SessionId>('cap'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('cap'), meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
     await mutate(ctx, session, 1, 'write', { file_path: '.env', content: 'y' }, '.env', () => writeFile(join(cwd, '.env'), 'y'))
@@ -263,7 +267,7 @@ describe('review actions in a repository', () => {
     git(cwd, 'config', 'user.email', 'review@example.com')
     git(cwd, 'config', 'user.name', 'review')
     const { ctx } = await boot()
-    const session = ctx.sessions.create(brandString<SessionId>('unborn'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('unborn'), meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
     await writeFile(join(cwd, 'first.txt'), 'first\n')
@@ -456,7 +460,7 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     const cwd = await repository()
     await writeFile(join(cwd, '.env'), 'A=1\n')
     const first = await boot()
-    const session = first.ctx.sessions.create(brandString<SessionId>('captured-restart'), { meta: { cwd } })
+    const session = await createLiveSession(first.ctx, { id: brandString<SessionId>('captured-restart'), meta: { cwd } })
     startTurn(session, 1)
     await settle(first.ctx, session)
     await mutate(first.ctx, session, 1, 'write', { file_path: '.env', content: 'A=2\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=2\n'))
@@ -479,7 +483,7 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     const cwd = await repository()
     await writeFile(join(cwd, '.bin'), Uint8Array.of(0, 1, 2))
     const first = await boot()
-    const session = first.ctx.sessions.create(brandString<SessionId>('captured-binary-restart'), { meta: { cwd } })
+    const session = await createLiveSession(first.ctx, { id: brandString<SessionId>('captured-binary-restart'), meta: { cwd } })
     startTurn(session, 1)
     await settle(first.ctx, session)
     await mutate(first.ctx, session, 1, 'write', { file_path: '.bin', content: 'binary' }, '.bin', () => writeFile(join(cwd, '.bin'), Uint8Array.of(0, 9, 9)))
@@ -548,7 +552,7 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     const cwd = await repository()
     await writeFile(join(cwd, '.env'), 'A=1\nB=2\n')
     const first = await boot()
-    const session = first.ctx.sessions.create(brandString<SessionId>('captured-hunk'), { meta: { cwd } })
+    const session = await createLiveSession(first.ctx, { id: brandString<SessionId>('captured-hunk'), meta: { cwd } })
     startTurn(session, 1)
     await settle(first.ctx, session)
     await mutate(first.ctx, session, 1, 'write', { file_path: '.env', content: 'A=1\nB=3\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=1\nB=3\n'))
@@ -608,7 +612,7 @@ describe('review actions without a repository', () => {
     const cwd = await scratchDir('dsh-workspace-changes-review-plain-', cleanups)
     await writeFile(join(cwd, 'file.txt'), 'before\n')
     const { ctx } = await boot()
-    const session = ctx.sessions.create(brandString<SessionId>('plain'), { meta: { cwd } })
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('plain'), meta: { cwd } })
     startTurn(session, 1)
     await settle(ctx, session)
     await mutate(ctx, session, 1, 'write', { file_path: 'file.txt', content: 'after\n' }, 'file.txt', () => writeFile(join(cwd, 'file.txt'), 'after\n'))
@@ -627,7 +631,7 @@ describe('review actions without a repository', () => {
     const cwd = await scratchDir('dsh-workspace-changes-review-plain-', cleanups)
     await writeFile(join(cwd, 'file.txt'), 'before\n')
     const first = await boot()
-    const session = first.ctx.sessions.create(brandString<SessionId>('plain-restart'), { meta: { cwd } })
+    const session = await createLiveSession(first.ctx, { id: brandString<SessionId>('plain-restart'), meta: { cwd } })
     startTurn(session, 1)
     await settle(first.ctx, session)
     await mutate(first.ctx, session, 1, 'write', { file_path: 'file.txt', content: 'after\n' }, 'file.txt', () => writeFile(join(cwd, 'file.txt'), 'after\n'))

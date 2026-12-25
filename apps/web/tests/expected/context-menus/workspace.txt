@@ -1,5 +1,6 @@
 Pin project
-Rename
+Edit project…
 Show in folder
+Archive all sessions
 Move to section
 Delete project

@@ -41,11 +41,10 @@ export function FileCard({
   onRetry: () => void
 }) {
   const extension = fileExtension(name).toUpperCase().slice(0, 8)
-  const meta = state === 'uploading'
-    ? labels.uploading
-    : state === 'error'
-      ? refusal ?? labels.failed
-      : [extension, fileSizeText(bytes)].filter(part => part !== '').join(' ')
+  let meta: string
+  if (state === 'uploading') meta = labels.uploading
+  else if (state === 'error') meta = refusal ?? labels.failed
+  else meta = [extension, fileSizeText(bytes)].filter(part => part !== '').join(' ')
   const retryable = state === 'error' && refusal === undefined
   const body = (
     <span className={css.body} aria-label={retryable ? undefined : labels.label}>
@@ -63,15 +62,15 @@ export function FileCard({
           ? <span className={css.spinner} />
           : <FileTypeIcon path={name} />}
       </span>
-      {retryable
-        ? (
-          <button type="button" className={`${css.body} ${css.retry}`} aria-label={labels.retry} onClick={onRetry}>
-            {body}
-          </button>
-        )
-        : refusal === undefined
-          ? body
-          : <Tooltip label={refusal} side="top" delayMs={300} portal openOnClick>{body}</Tooltip>}
+      {retryable && (
+        <button type="button" className={`${css.body} ${css.retry}`} aria-label={labels.retry} onClick={onRetry}>
+          {body}
+        </button>
+      )}
+      {!retryable && refusal === undefined && body}
+      {!retryable && refusal !== undefined && (
+        <Tooltip label={refusal} side="top" delayMs={300} portal openOnClick>{body}</Tooltip>
+      )}
       {refusal !== undefined && <span className={css.refusedGlyph} aria-hidden><IconWarningOutlineRegular size={14} /></span>}
       <button
         type="button"

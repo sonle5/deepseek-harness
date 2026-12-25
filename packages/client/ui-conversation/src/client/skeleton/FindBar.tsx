@@ -1,5 +1,5 @@
 /** Find bar over the main Conversation: searches the shown transcript and steps through its matches. */
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import {
   IconChevronDownOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular, IconSearchOutlineRegular, Input, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -73,17 +73,17 @@ export function FindBar({ container, request, onClose, t }: FindBarProps) {
     return () => { clearMatches(window) }
   }, [container, matches, current])
 
-  const step = (delta: 1 | -1) => {
+  const step = useCallback((delta: 1 | -1) => {
     if (matches.length === 0) return
     reveal.current = true
     setCurrent(index => (index + delta + matches.length) % matches.length)
-  }
-  const close = () => {
+  }, [matches.length])
+  const close = useCallback(() => {
     onClose()
     const target = returnFocus.current
     if (target instanceof HTMLElement && target.isConnected) target.focus()
-  }
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+  }, [onClose])
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter') {
       event.preventDefault()
@@ -92,12 +92,17 @@ export function FindBar({ container, request, onClose, t }: FindBarProps) {
       event.preventDefault()
       close()
     }
-  }
+  }, [step, close])
+  const onChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
+    reveal.current = true
+    setQuery(event.target.value)
+    setCurrent(0)
+  }, [])
 
   const hasQuery = query.trim() !== ''
-  const count = matches.length === 0
-    ? (hasQuery ? t('find.none') : '')
-    : t('find.count', { current: current + 1, total: matches.length })
+  let count: string
+  if (matches.length === 0) count = hasQuery ? t('find.none') : ''
+  else count = t('find.count', { current: current + 1, total: matches.length })
   return (
     <div className={css.bar} role="search" aria-label={t('find.open')} data-conversation-find="">
       <Input
@@ -107,7 +112,7 @@ export function FindBar({ container, request, onClose, t }: FindBarProps) {
         value={query}
         placeholder={t('find.placeholder')}
         aria-label={t('find.open')}
-        onChange={(event) => { reveal.current = true; setQuery(event.target.value); setCurrent(0) }}
+        onChange={onChange}
         onKeyDown={onKeyDown}
       />
       <span className={css.count} aria-live="polite">{count}</span>

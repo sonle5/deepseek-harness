@@ -56,6 +56,8 @@
     - heading "Data management" [level=3]
     - text: Upload session log when using the official model API Sends Session logs to DeepSeek with official DeepSeek API requests to help improve DeepSeek models.
     - switch "Upload session log when using the official model API"
+    - text: Import DeepSeek chats Import your chats from your DeepSeek account or from a ZIP export of the DeepSeek website, and continue them in Nexus Superharness.
+    - button "Import"
   - region "Version and updates":
     - heading "Version and updates" [level=3]
     - text: "Current version: {{version}}"

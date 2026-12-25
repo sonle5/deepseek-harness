@@ -6,7 +6,7 @@ Status: implemented
 
 ## Problem
 
-[审批 seam](2026-07-06-approval-seam.zh.md) 只授权发起询问的那一个请求。Web 用户在只读会话中允许写入工作区后，每次相同的提权都会再次询问；而 Codex 提供在对话剩余时间内生效的回答。客户端卡片已经支持第三个操作，但 seam 没有能超出单次调用的回答。
+[审批 seam](../../archived/feature/2026-07-06-approval-seam.md) 只授权发起询问的那一个请求。Web 用户在只读会话中允许写入工作区后，每次相同的提权都会再次询问；而 Codex 提供在对话剩余时间内生效的回答。客户端卡片已经支持第三个操作，但 seam 没有能超出单次调用的回答。
 
 ## Decision
 

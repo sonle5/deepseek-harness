@@ -19,7 +19,9 @@ import * as StorageJson from '@deepseek-ai/dsh-storage-json'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import WorkingDirectoryService from '@deepseek-ai/dsh-working-directory'
 import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { MemorySessionDataService, createLiveSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -48,6 +50,7 @@ interface Fixture {
 
 async function fixture(options: Fixture = {}) {
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -60,9 +63,13 @@ async function fixture(options: Fixture = {}) {
     order.push(`undo:${sessionId}`)
     await options.undo?.()
   })
-  const workspace = { id: TARGET, path: '/target', status: () => Promise.resolve(options.targetStatus ?? 'ok') }
+  const workspace = { id: TARGET, defaultEnvironmentId: 'target-env' }
   ctx.provide('workspaceRegistry', {
     get: (id: WorkspaceId) => id === TARGET ? workspace : undefined,
+    environments: {
+      mainDirectory: () => '/target',
+      unavailable: (resources: readonly unknown[]) => Promise.resolve(options.targetStatus === 'missing-dir' ? resources : []),
+    },
     moveSession,
     undoMoveSession,
   } as never)
@@ -73,13 +80,13 @@ async function fixture(options: Fixture = {}) {
   })
   if (options.workingDirectory !== false) ctx.provide('workingDirectory', { set } as never)
   const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
-  const session = ctx.sessions.create(SESSION, { meta: { cwd: '/source' } })
+  const session = await createLiveSession(ctx, { id: SESSION, meta: { cwd: '/source' } })
   const runMaintenance = vi.fn(<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     if (options.busy === true) throw new Error('agent already has active work')
     order.push('maintenance')
     return task(new AbortController().signal)
   })
-  await ctx.agents.register({ id: session.id, session, status: options.status ?? 'idle', ctx, runMaintenance } as never)
+  await registerTestAgent(ctx, { id: session.id, session, status: options.status ?? 'idle', ctx, runMaintenance } as never)
   const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
   return { remote, moveSession, undoMoveSession, set, runMaintenance, order, warn }
 }
@@ -231,6 +238,7 @@ describe('sessions.moveToWorkspace over the real registry and working-directory 
     const ctx = new Context()
     cleanups.push(() => ctx.fiber.dispose())
     await ctx.plugin(SessionStore)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(SystemPrompt)
@@ -242,8 +250,8 @@ describe('sessions.moveToWorkspace over the real registry and working-directory 
     await ctx.plugin(StorageDomain, { backend: 'json', routes: {} })
     await ctx.plugin(WorkspaceRegistry)
 
-    const session = ctx.sessions.create(SESSION, { meta: { cwd: source } })
-    await ctx.agents.register({
+    const session = await createLiveSession(ctx, { id: SESSION, meta: { cwd: source } })
+    await registerTestAgent(ctx, {
       id: session.id, session, status: 'idle', ctx,
       runMaintenance: <T>(task: (signal: AbortSignal) => Promise<T>) => task(new AbortController().signal),
     } as never)

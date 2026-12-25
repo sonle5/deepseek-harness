@@ -5,7 +5,9 @@ import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-test
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { createMessage, createUserMessage, type ImageBlock, type Message } from '@deepseek-ai/dsh-llm'
-import { Session, deriveEventMessage, type SessionEvent, type SessionId } from '@deepseek-ai/dsh-session'
+import { deriveEventMessage, type SessionEvent, type SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { estimateMessage } from '@deepseek-ai/dsh-token-meter/estimate'
 import { expect, it, onTestFinished } from 'vitest'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
@@ -110,8 +112,12 @@ it('rejects blank edits, stale turns, queued input, running turns and fresh sess
   expect(adapter.requests).toHaveLength(1)
 })
 
-it('recovers the replaceable turn from replay and withdraws it only once', () => {
-  const session = Session.create(brandString<SessionId>('latest-turn'))
+it('recovers the replaceable turn from replay and withdraws it only once', async () => {
+  const ctx = new Context()
+  onTestFinished(() => ctx.fiber.dispose())
+  await ctx.plugin(MemorySessionDataService)
+  await ctx.plugin(SessionStore)
+  const session = await createLiveSession(ctx, { id: brandString<SessionId>('latest-turn') })
   const reduce = () => session.snapshotEvents().reduce(
     (state, event) => latestTurnProjectionDefinition.apply(state, event),
     latestTurnProjectionDefinition.init(),

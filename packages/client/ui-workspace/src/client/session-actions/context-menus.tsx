@@ -118,9 +118,9 @@ export function registerSessionMenus(ctx: Context, actions: Actions): void {
     const n = selectionTargets(
       actions.sessionSelection.getSnapshot(), target.sessionId, ctx.workspaces.list.getSnapshot().archivedSessionIds,
     ).length
-    const label = n > 1
-      ? t(restoring ? 'menu.unarchiveSelected' : 'menu.archiveSelected', { n })
-      : t(restoring ? 'menu.unarchiveSession' : 'menu.archiveSession')
+    let label: string
+    if (n > 1) label = t(restoring ? 'menu.unarchiveSelected' : 'menu.archiveSelected', { n })
+    else label = t(restoring ? 'menu.unarchiveSession' : 'menu.archiveSession')
     return [{
       id: 'archive', label,
       icon: { key: restoring ? 'workspace.unarchive' : 'workspace.archive' }, separatorBefore: true, afterContent: true,

@@ -1,5 +1,5 @@
 /** Archive hover button and confirmation for stopping the Session’s running work. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { SessionActivity } from '@deepseek-ai/dsh-api-workspace-controller/client'
 // Type-only: the family keys each provider merges; a key this program did not compile takes the generic line.
 import type {} from '@deepseek-ai/dsh-agent/types'
@@ -77,11 +77,11 @@ function ArchiveConfirmForm({ request, stopAndArchiveSessions, onSettle, t }: {
   const [archiving, setArchiving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const only = request.sessions.length === 1 ? request.sessions[0] : undefined
-  const close = () => {
+  const close = useCallback((): void => {
     if (archiving) return
     onSettle()
-  }
-  const confirm = () => {
+  }, [archiving, onSettle])
+  const confirm = useCallback((): void => {
     setArchiving(true)
     setError(null)
     stopAndArchiveSessions(request.sessions.map(session => session.sessionId)).then(() => {
@@ -91,7 +91,7 @@ function ArchiveConfirmForm({ request, stopAndArchiveSessions, onSettle, t }: {
       setArchiving(false)
       setError(reason instanceof Error ? reason.message : String(reason))
     })
-  }
+  }, [onSettle, request.sessions, stopAndArchiveSessions])
   return (
     <Modal
       open

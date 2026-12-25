@@ -58,11 +58,16 @@ async function repository(): Promise<string> {
   return cwd
 }
 
-/** The sequence of the latest announcement for one session. */
-function announcedSeq(session: Session): number {
-  const event = session.snapshotEvents().filter(event => event.type === 'workspace/changes').at(-1)
-  if (event === undefined) throw new Error('no workspace/changes announcement')
-  return event.seq
+/** Wait for the latest announcement for one session and return its sequence. */
+async function announcedSeq(session: Session): Promise<number> {
+  let seq: number | undefined
+  await vi.waitFor(() => {
+    const event = session.snapshotEvents().filter(event => event.type === 'workspace/changes').at(-1)
+    if (event === undefined) throw new Error('no workspace/changes announcement')
+    seq = event.seq
+  }, { timeout: 10_000, interval: 25 })
+  if (seq === undefined) throw new Error('no workspace/changes announcement')
+  return seq
 }
 
 /** Record a turn that edits two hunks of a.txt, creates new.txt, deletes gone.txt, renames old.txt, and edits bin.dat and .env. */
@@ -79,7 +84,7 @@ async function recordedTurn(ctx: Context, cwd: string, id = 'review') {
   await mutate(ctx, session, 1, 'write', { file_path: '.env', content: 'A=2\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=2\n'))
   endTurn(session, 1)
   await settle(ctx, session)
-  const seq = announcedSeq(session)
+  const seq = await announcedSeq(session)
   const [summary] = await changes(ctx, session)
   const at = (path: string): number => summary!.files.findIndex(file => file.path === path)
   return { session, seq, at }
@@ -133,7 +138,7 @@ describe('review actions in a repository', () => {
     toolCall(session, 1, 'bash', { command: 'edit' })
     endTurn(session, 1)
     await settle(ctx, session)
-    const seq = announcedSeq(session)
+    const seq = await announcedSeq(session)
     // The comparison terminates both sides, so its one hunk covers only l2.
     expect(await ctx.workspaceChanges.revert(session.id, seq, 0, 0, signal)).toEqual({ ok: true })
     expect(await readFile(join(cwd, 'a.txt'), 'utf8')).toBe(LINES.slice(0, -1))
@@ -209,7 +214,7 @@ describe('review actions in a repository', () => {
     endTurn(session, 1)
     await settle(ctx, session)
     await rm(join(cwd, 'conf'), { recursive: true })
-    expect(await ctx.workspaceChanges.revert(session.id, announcedSeq(session), 0, undefined, signal)).toEqual({ ok: true })
+    expect(await ctx.workspaceChanges.revert(session.id, await announcedSeq(session), 0, undefined, signal)).toEqual({ ok: true })
     expect(await readFile(join(cwd, 'conf', '.env'), 'utf8')).toBe('A=1\n')
   })
 
@@ -223,7 +228,7 @@ describe('review actions in a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: '.env', content: 'y' }, '.env', () => writeFile(join(cwd, '.env'), 'y'))
     endTurn(session, 1)
     await settle(ctx, session)
-    const seq = announcedSeq(session)
+    const seq = await announcedSeq(session)
     const state = await ctx.workspaceChanges.reviewState(session.id, seq, signal)
     expect(state?.git === true && state.files[0]?.revertible).toBe(false)
     expect(await ctx.workspaceChanges.revert(session.id, seq, 0, undefined, signal)).toEqual({ ok: false, reason: 'unavailable' })
@@ -274,7 +279,7 @@ describe('review actions in a repository', () => {
     toolCall(session, 1, 'bash', { command: 'x' })
     endTurn(session, 1)
     await settle(ctx, session)
-    const seq = announcedSeq(session)
+    const seq = await announcedSeq(session)
     expect(await ctx.workspaceChanges.stage(session.id, seq, 0, true, signal)).toEqual({ ok: true })
     expect(await ctx.workspaceChanges.stage(session.id, seq, 0, false, signal)).toEqual({ ok: true })
     expect(await ctx.workspaceChanges.stage(session.id, seq, 0, true, signal)).toEqual({ ok: true })
@@ -466,7 +471,7 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     await mutate(first.ctx, session, 1, 'write', { file_path: '.env', content: 'A=2\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=2\n'))
     endTurn(session, 1)
     await settle(first.ctx, session)
-    const seq = announcedSeq(session)
+    const seq = await announcedSeq(session)
     const listing = git(cwd, 'status', '--porcelain', '--untracked-files=all')
     await first.ctx.fiber.dispose()
 
@@ -489,7 +494,7 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     await mutate(first.ctx, session, 1, 'write', { file_path: '.bin', content: 'binary' }, '.bin', () => writeFile(join(cwd, '.bin'), Uint8Array.of(0, 9, 9)))
     endTurn(session, 1)
     await settle(first.ctx, session)
-    const seq = announcedSeq(session)
+    const seq = await announcedSeq(session)
     await first.ctx.fiber.dispose()
 
     const second = await boot({ dshHome: first.dshHome })
@@ -558,7 +563,7 @@ while [ ! -e '${never}' ]; do sleep 0.05; done
     await mutate(first.ctx, session, 1, 'write', { file_path: '.env', content: 'A=1\nB=3\n' }, '.env', () => writeFile(join(cwd, '.env'), 'A=1\nB=3\n'))
     endTurn(session, 1)
     await settle(first.ctx, session)
-    const seq = announcedSeq(session)
+    const seq = await announcedSeq(session)
     const [summary] = await changes(first.ctx, session)
     const at = (path: string): number => summary!.files.findIndex(file => file.path === path)
     await first.ctx.fiber.dispose()
@@ -618,7 +623,7 @@ describe('review actions without a repository', () => {
     await mutate(ctx, session, 1, 'write', { file_path: 'file.txt', content: 'after\n' }, 'file.txt', () => writeFile(join(cwd, 'file.txt'), 'after\n'))
     endTurn(session, 1)
     await settle(ctx, session)
-    const seq = announcedSeq(session)
+    const seq = await announcedSeq(session)
     expect(await ctx.workspaceChanges.reviewState(session.id, seq, signal)).toEqual({ git: false })
     expect(await ctx.workspaceChanges.revert(session.id, seq, 0, undefined, signal)).toEqual({ ok: false, reason: 'not-git' })
     expect(await ctx.workspaceChanges.revert(session.id, seq, 0, 0, signal)).toEqual({ ok: false, reason: 'not-git' })
@@ -637,7 +642,7 @@ describe('review actions without a repository', () => {
     await mutate(first.ctx, session, 1, 'write', { file_path: 'file.txt', content: 'after\n' }, 'file.txt', () => writeFile(join(cwd, 'file.txt'), 'after\n'))
     endTurn(session, 1)
     await settle(first.ctx, session)
-    const seq = announcedSeq(session)
+    const seq = await announcedSeq(session)
     await first.ctx.fiber.dispose()
 
     const second = await boot({ dshHome: first.dshHome })

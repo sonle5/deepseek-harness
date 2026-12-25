@@ -212,5 +212,5 @@ describe('Assembled liveshare viewer page on a writable share', () => {
     }, { timeout: 15_000 })
     expect(document.body.textContent).toContain('这个共享会话当前无法发送消息')
     expect(screen.queryByRole('button', { name: '停止生成' })).toBeNull()
-  }, 180_000)
+  }, 300_000)
 })

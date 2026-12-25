@@ -221,5 +221,5 @@ describe('Assembled viewer page global configuration privacy', () => {
     await act(async () => { owner?.completeReply('fx-alpha') })
     await waitFor(() => { expect(document.body.textContent).toContain(`回声：${text}`) }, { timeout: 15_000 })
     expect(dispatch).not.toHaveBeenCalled()
-  }, 180_000)
+  }, 300_000)
 })

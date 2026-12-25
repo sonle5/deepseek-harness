@@ -430,11 +430,11 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     if (detectedRef !== undefined) credentialHint = t('keyEnvironmentDetected')
     else credentialHint = t(missingRefs ? 'keyMissing' : 'keyFallbackUnchecked')
   } else if (detectedRef === undefined) {
-    credentialHint = t(missingRefs ? 'keyFallbackMissing' : 'keyFallbackUnchecked')
-      .replace('{hint}', () => detectedVisibleRef ?? keyHint)
+    credentialHint = t(missingRefs ? 'keyFallbackMissing' : 'keyFallbackUnchecked').replace('{hint}', keyHint)
+  } else if (detectedVisibleRef === undefined) {
+    credentialHint = t('keyFallbackDetectedHidden')
   } else {
-    credentialHint = t(detectedVisibleRef === undefined ? 'keyFallbackDetectedHidden' : 'keyFallbackDetected')
-      .replace('{hint}', () => detectedVisibleRef ?? keyHint)
+    credentialHint = t('keyFallbackDetected').replace('{hint}', detectedVisibleRef)
   }
   const keyHelp = visibleRefs.length === 0
     ? undefined

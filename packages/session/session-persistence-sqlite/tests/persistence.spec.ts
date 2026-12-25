@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DatabaseSync } from 'node:sqlite'
 import { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -219,8 +220,11 @@ describe('permanent delete', () => {
 
     const writer = await fresh.persistence.create(meta('row-less', '/work'))
     await writer.append(oneTurnLog())
-    await writer.close()
+    const openWriter = await fresh.persistence.create(meta('still-open', '/work'))
     const store = fixture.storeOf(fresh.persistence)
+    await expect(store.remove(openWriter.id)).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+    await openWriter.close()
+    await writer.close()
     const db = new DatabaseSync(join(fixture.root, '.segments', 'sessions.sqlite'))
     try {
       db.prepare('DELETE FROM sessions WHERE session_id = ?').run(writer.id)
@@ -266,6 +270,22 @@ describe('permanent delete', () => {
     expect(await persistence.stat(writer.id)).toBeUndefined()
     // The open handle is dropped with the rows, so it can no longer read them.
     await expect(reader.read()).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
+  })
+
+  it('rejects reusing a direct store reservation after release or delete', async () => {
+    const fixture = await persistenceFixture()
+    const { persistence } = await fixture.mount('sqlite')
+    const header = meta('direct-reservation', '/work')
+    const writer = await persistence.create(header)
+    await writer.append(oneTurnLog())
+    await writer.close()
+    const store = fixture.storeOf(persistence)
+    const released = await store.reserveDeletion(header.id, header)
+    await released.release()
+    await expect(released.delete()).rejects.toThrow('the deletion reservation is already released')
+    const deleted = await store.reserveDeletion(header.id, header)
+    await deleted.delete()
+    await expect(deleted.delete()).rejects.toThrow('the deletion reservation is already released')
   })
 
   it('leaves the append-only guards in place after a delete', async () => {

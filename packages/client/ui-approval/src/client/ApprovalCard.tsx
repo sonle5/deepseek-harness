@@ -15,6 +15,17 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
   return <ApprovalFlow key={props.requestKey} {...props} />
 }
 
+/** Primary action for an application-wide allow, stable across renders. */
+function AlwaysAllowButton({ onAlways, onAnswer, label, disabled }: {
+  readonly onAlways: () => Promise<void>
+  readonly onAnswer: (send: () => Promise<void>) => void
+  readonly label: string
+  readonly disabled: boolean
+}) {
+  const click = useCallback((): void => { onAnswer(onAlways) }, [onAlways, onAnswer])
+  return <Button variant="primary" disabled={disabled} onClick={click}>{label}</Button>
+}
+
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
   const {
     requestKey, title, description, subject, warning, allowLabel, alwaysLabel, canAnswer, onAllow, onReject, onAlways,
@@ -59,7 +70,6 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
   }
   const answerReject = useCallback(() => { answer(currentReject) }, [answer, currentReject])
   const answerAllow = useCallback(() => { answer(currentAllow) }, [answer, currentAllow])
-  const answerAlways = useCallback(() => { if (onAlways !== undefined) answer(onAlways) }, [answer, onAlways])
   const clearCountdown = answered ? undefined : rejectCountdown?.onClear
   let rejectLabel = t('reject')
   if (rejectCountdown !== undefined) {
@@ -114,9 +124,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             <Button variant={onAlways === undefined ? 'primary' : 'outline'} disabled={answered} onClick={answerAllow}>
               {allowLabel ?? t(remember === undefined ? 'allowOnce' : 'allow')}
             </Button>
-            {onAlways !== undefined && <Button variant="primary" disabled={answered} onClick={answerAlways}>
-              {alwaysLabel ?? t('allowAlways')}
-            </Button>}
+            {onAlways !== undefined && <AlwaysAllowButton onAlways={onAlways} onAnswer={answer}
+              label={alwaysLabel ?? t('allowAlways')} disabled={answered} />}
           </div>
         </div>
       </div>

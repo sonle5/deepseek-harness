@@ -1440,13 +1440,13 @@ export class SqliteStore {
    * leases until the reservation ends. Write opens and creation of the id are
    * refused while held; reads keep working.
    * @param id - the Session to reserve.
-   * @param header - the stored Session header, or undefined for an unknown id.
+   * @param header - the stored Session header.
    * @param signal - optional cancellation checked before acquisition.
    * @returns the held reservation: `delete` removes the rows, `release` keeps them.
    * @throws {SessionAlreadyOwnedError} when a writer or another reservation holds the id.
    */
   async reserveDeletion(
-    id: SessionId, header: SessionHeader | undefined, signal?: AbortSignal,
+    id: SessionId, header: SessionHeader, signal?: AbortSignal,
   ): Promise<{ delete(): Promise<void>; release(): Promise<void> }> {
     this.check(); signal?.throwIfAborted()
     if (this.creating.has(id) || this.pendingCreates.has(id) || this.writers.has(id) || this.deletionReservations.has(id)) {
@@ -1455,7 +1455,7 @@ export class SqliteStore {
     this.deletionReservations.add(id)
     let lease: { release(): Promise<void> } | undefined
     try {
-      if (header !== undefined) lease = await this.acquireWriteLease(header, false)
+      lease = await this.acquireWriteLease(header, false)
     } catch (error: unknown) {
       this.deletionReservations.delete(id)
       throw error
@@ -1464,7 +1464,7 @@ export class SqliteStore {
     const release = async (): Promise<void> => {
       if (state === 'released') return
       state = 'released'
-      try { await lease?.release() } finally { this.deletionReservations.delete(id) }
+      try { await lease.release() } finally { this.deletionReservations.delete(id) }
     }
     return {
       delete: async () => {

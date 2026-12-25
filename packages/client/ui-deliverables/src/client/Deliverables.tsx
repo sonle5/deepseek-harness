@@ -54,6 +54,17 @@ function TurnChangedFiles({ changes, t, sessionId, useChangesDiff, loadChangesDi
     useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff} />
 }
 
+/** Retry button for a failed summary read, bound to the announced sequence. */
+function SummaryErrorRetry({ seq, sessionId, loadChangesSummary, label }: {
+  readonly seq: number
+  readonly sessionId: SessionStandardProps['sessionId']
+  readonly loadChangesSummary: ChangesSummaryStore['load']
+  readonly label: string
+}) {
+  const retry = useCallback((): void => { void loadChangesSummary(sessionId, seq) }, [loadChangesSummary, seq, sessionId])
+  return <Button size="sm" onClick={retry}>{label}</Button>
+}
+
 /** One declared file row, with its preview bound to that file's path. */
 function PresentedFileRow({ file, openFile, ...rest }:
   Pick<Parameters<typeof PresentedFileCard>[0], 'cwd' | 'phase' | 'host' | 'contextMenuProps' | 'actions' | 't'> & {
@@ -121,7 +132,7 @@ export function Deliverables({
   const changes = announced !== null && typeof summary === 'object' && summary.files.length > 0
     ? { seq: announced.seq, ...summary }
     : null
-  const summaryError = announced !== null && summary === 'error'
+  const summaryError = announced !== null && summary === 'error' ? { seq: announced.seq } : null
   const collapsible = matched.presented.length > COLLAPSED_PRESENTED_COUNT
   const presented = collapsible && !expanded
     ? matched.presented.slice(0, COLLAPSED_PRESENTED_COUNT)
@@ -130,19 +141,16 @@ export function Deliverables({
     if (host === null) void reloadPresentedHost()
   }, [host, reloadPresentedHost])
   const retryPresentedHost = useCallback((): void => { void reloadPresentedHost() }, [reloadPresentedHost])
-  const retrySummary = useCallback((): void => {
-    if (announced !== null) void loadChangesSummary(sessionId, announced.seq)
-  }, [announced, loadChangesSummary, sessionId])
   return <>
     {changes !== null && <TurnChangedFiles changes={changes} t={t} sessionId={sessionId}
       useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff} openChangesReview={openChangesReview} />}
-    {summaryError && <div className={css.summaryStatus} data-changes-summary-error>
+    {summaryError !== null && <div className={css.summaryStatus} data-changes-summary-error>
       <span>{t('diff.error')}</span>
-      <Button size="sm" onClick={retrySummary}>{t('presented.retry')}</Button>
+      <SummaryErrorRetry seq={summaryError.seq} sessionId={sessionId} loadChangesSummary={loadChangesSummary} label={t('presented.retry')} />
     </div>}
     {matched.presented.length > 0 && <div
       className={css.root}
-      data-after-changes={changes !== null || summaryError || undefined}
+      data-after-changes={changes !== null || summaryError !== null || undefined}
     >
       {host === 'error' && <div className={css.hostStatus}>
         <span>{t('presented.hostError')}</span>

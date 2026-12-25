@@ -363,6 +363,18 @@ describe('sessions.list cold merge', () => {
     await ctx.fiber.dispose()
   })
 
+  it('keeps cached recency when the activity projection fails during the rebuild', async () => {
+    const { ctx, remote, inspect, activity } = await activityRebuildFixture(['legacy-failed-projection'])
+    const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
+    vi.spyOn(ctx.sessionProjections, 'getProjections').mockReturnValue({ error: new Error('projection failed') } as never)
+
+    await remote.list(request({}))
+    await vi.waitFor(() => { expect(inspect).toHaveBeenCalledOnce() })
+    await vi.waitFor(() => { expect(warn).toHaveBeenCalledWith(expect.stringContaining('activity rebuild for "legacy-failed-projection" failed')) })
+    expect(activity).not.toHaveBeenCalled()
+    await ctx.fiber.dispose()
+  })
+
   it('skips a queued rebuild once persistence leaves', async () => {
     const { ctx, remote, inspect, unprovide } = await activityRebuildFixture(['legacy-cache'])
     await remote.list(request({}))

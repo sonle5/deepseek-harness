@@ -294,6 +294,19 @@ describe('worktreeUi.removeWorktree', () => {
     await access(created.path)
   })
 
+  it('preserves a non-Error removal failure and a non-Error busy refusal', async () => {
+    const repo = await project()
+    const opened = await open(repo)
+    await startInWorktree(opened)
+    vi.spyOn(opened.ctx.worktrees, 'remove').mockRejectedValueOnce('git exploded')
+    await expect(opened.ctx.worktreeUi.removeWorktree(opened.session, false, signal))
+      .rejects.toMatchObject({ code: 'worktreeUi/remove-failed', message: 'git exploded' })
+
+    vi.spyOn(opened.agent, 'runMaintenance').mockImplementationOnce(() => { throw 'maintenance busy' })
+    await expect(opened.ctx.worktreeUi.removeWorktree(opened.session, false, signal))
+      .rejects.toMatchObject({ code: 'worktreeUi/session-busy', message: 'The Session is busy: maintenance busy' })
+  })
+
   it('refuses an aborted request before it starts', async () => {
     const repo = await project()
     const opened = await open(repo)

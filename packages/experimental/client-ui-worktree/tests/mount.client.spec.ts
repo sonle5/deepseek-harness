@@ -256,6 +256,7 @@ describe('mountWorktreeUi registration', () => {
     expect(f.contextMenus.register).toHaveBeenCalledWith(expect.objectContaining({
       id: 'worktree-ui.remove-worktree', target: 'directory', order: 200,
     }))
+    expect((f.contextMenus.register.mock.calls[0]?.[0] as { observe: () => unknown[] }).observe()).toEqual([f.sessionList])
     expect(f.worktreeUi.follow).not.toHaveBeenCalled()
 
     await f.dispose()

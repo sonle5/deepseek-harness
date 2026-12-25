@@ -147,6 +147,24 @@ function AccountConfirm({ item, confirm, disabled, entry, run, resolveText, t, o
   )
 }
 
+/** Action opening the authorization page again while the Host stream is down. */
+function OutageOpenPageButton({ canOpenPage, entryKey, openPage, message, label }: {
+  readonly canOpenPage: boolean
+  readonly entryKey: string
+  readonly openPage: (key: string) => void
+  readonly message: string
+  readonly label: string
+}) {
+  const open = useCallback((): void => { openPage(entryKey) }, [entryKey, openPage])
+  return canOpenPage ? (
+    <p className={css.detail}>
+      {message}
+      {' '}
+      <Button variant="ghost" size="sm" onClick={open}>{label}</Button>
+    </p>
+  ) : null
+}
+
 /**
  * The `plugins.bundle.config` entry: the account section on its bundle's page.
  * @param props - the bundle's face and the translator.
@@ -162,9 +180,6 @@ export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode 
   const disabled = busy || !linked
   const [confirming, setConfirming] = useState<ConnectorAccountButton>()
   const dismissConfirm = useCallback((): void => { setConfirming(undefined) }, [])
-  const openEntryPage = useCallback((): void => {
-    if (entry !== undefined) openPage(entry.key)
-  }, [entry, openPage])
   if (entry === undefined) return null
   const { display } = entry
   const details = display.failure?.details ?? []
@@ -191,13 +206,8 @@ export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode 
         </div>
       </div>
       <p className={css.detail}>{t('outage.hint')}</p>
-      {canOpenPage ? (
-        <p className={css.detail}>
-          {t('outage.operation')}
-          {' '}
-          <Button variant="ghost" size="sm" onClick={openEntryPage}>{t('outage.open')}</Button>
-        </p>
-      ) : null}
+      <OutageOpenPageButton canOpenPage={canOpenPage} entryKey={entry.key} openPage={openPage}
+        message={t('outage.operation')} label={t('outage.open')} />
     </>
   )
   const linkedExtras = (

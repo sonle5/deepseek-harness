@@ -611,6 +611,21 @@ it.each(['allow', 'reject', 'rememberAllow', 'rememberReject', 'keyboard', 'keyb
   },
 )
 
+it.each([undefined, 'Always allow this app'])('offers the always action with its %s label', async (alwaysLabel) => {
+  const onAlways = vi.fn(async () => {})
+  render(<ApprovalCard {...{
+    requestKey: 'always-approval', title: 'Control this app?', canAnswer: () => true,
+    onAllow: vi.fn(async () => {}), onReject: vi.fn(async () => {}), onAlways,
+    ...alwaysLabel === undefined ? {} : { alwaysLabel },
+    renderSlot: vi.fn(() => null),
+    t: (key: string) => ({
+      reject: 'Reject', allow: 'Allow', allowAlways: 'Always allow',
+    })[key] ?? key, useDocumentPortal: () => Portal,
+  } as FactoryComponentPropsOf<'conversation.approval.card'>} />)
+  fireEvent.click(screen.getByRole('button', { name: alwaysLabel ?? 'Always allow' }))
+  expect(onAlways).toHaveBeenCalledOnce()
+})
+
 it('uses generic remember copy without a subject and resets the checkbox on a new request', () => {
   const props = {
     requestKey: 'first-request', title: 'Control this resource?',

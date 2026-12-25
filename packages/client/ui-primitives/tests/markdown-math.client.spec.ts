@@ -478,10 +478,14 @@ describe('math among other Markdown', () => {
     const openers = ['$x ', '$$x$$$ ', '$$$\n', '- $$\n  x\n\n', '> $$\n> x\n\n', 'text\n$$\nx\n\n', '\\(x ', '\\[\nx\n\n']
     openers.push('- a\n$$\nx\n\n', '- a\n\\[\nx\n\\[\n')
     openers.push('$\\frac{$ x ', '$$\\frac{$$ ', '$$\n\\frac{\n$$\n\n', '\\(\\frac{\\) ')
+    // Coverage instrumentation slows the parser differently per platform; the
+    // Windows coverage lane can take one opener past 3s while the normal run
+    // stays strict.
+    const budget = process.env.DSH_COVERAGE_TEST_TIMEOUT_MS === undefined ? 3_000 : 6_000
     for (const opener of openers) {
       const startedAt = performance.now()
       expect(formulas(opener.repeat(6_400))).toEqual([])
-      expect(performance.now() - startedAt).toBeLessThan(3_000)
+      expect(performance.now() - startedAt).toBeLessThan(budget)
     }
     // The bound is per opener; coverage instrumentation takes the whole loop past the default test timeout.
   }, 30_000)

@@ -113,7 +113,7 @@ jobs:
           const cp=require('node:child_process'); const preset=process.env.DSH_PACKAGING_PRESET;
           if(!['test','production'].includes(preset)) throw Error('Unknown packaging preset');
           const tag=/^dsh-v[0-9][0-9A-Za-z.-]*$/.test(ref);
-          if(preset==='production' && ref!=='master' && !tag) throw Error('Production source must be master or dsh-v*');
+          if(preset==='production' && ref!=='master' && ref!=='develop' && !tag) throw Error('Production source must be master, develop or dsh-v*');
           if(tag) {
           const v=JSON.parse(fs.readFileSync('package.json','utf8')).version;
           if(ref!=='dsh-v'+v) throw Error('Source tag must match product version');

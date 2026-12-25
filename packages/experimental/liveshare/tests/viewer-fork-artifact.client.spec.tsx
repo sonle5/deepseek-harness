@@ -259,5 +259,6 @@ describe('Assembled liveshare viewer page branching a share', () => {
       expect(document.body.textContent).toContain('Sharing stopped')
     }, { timeout: 15_000 })
     expect(screen.queryAllByRole('button', { name: 'Branch into a new conversation' })).toHaveLength(0)
-  }, 180_000)
+    // Coverage instrumentation makes this assembled page several times slower on the Windows runners.
+  }, 300_000)
 })

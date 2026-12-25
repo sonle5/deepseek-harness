@@ -369,4 +369,36 @@ describe('Cordis runtime type candidates', () => {
       ['Wide', 'export interface Wide { re /* …truncated — full shape in source */'],
     ])
   })
+
+  it('names referenced types cut off by the display budget so runtime closure stays complete', () => {
+    const declaration = (
+      name: string,
+      text: string,
+    ): SourceDeclarationModel => ({
+      face: 'host',
+      package: '@fixture/candidates',
+      name,
+      kind: 'interface',
+      location: { file: 'packages/core/candidates/src/index.ts', line: 1, column: 1 },
+      text,
+    })
+    const projector = new CordisCatalogProjector({ face: 'host', packages: [], graph: { declarations: [], nodes: [] } }, [
+      declaration('Referenced', 'export interface Referenced {}'),
+      declaration('Thing', 'export interface Thing { readonly first: string; readonly second: Referenced }'),
+    ], { ...POLICY, runtimeDeclarationMaxChars: 26 })
+    const types = typeEntries(projector.renderRuntimeApi({
+      services: [{
+        key: 'candidates',
+        type: 'Candidates',
+        abstract: false,
+        doc: 'Candidates.',
+        source: 'packages/core/candidates/src/index.ts:1',
+        methods: [{ signature: 'peek(): Thing', jsDoc: '' }],
+      }],
+      events: [],
+    }))
+
+    expect(types.get('Thing')).toBe('export interface Thing { r /* …truncated — full shape in source; references: Referenced */')
+    expect(types.get('Referenced')).toBe('export interface Reference /* …truncated — full shape in source */')
+  })
 })

@@ -180,11 +180,11 @@ pi-ai 检查会在内存中重新生成预期元数据。数据过期时，检�
 
 ### CI 门禁
 
-keyless [CI 工作流](../.github/workflows/ci.yml) 将独立门禁分组到若干宽粒度 lane，并在受支持的 Node 版本上运行一组较小的兼容性检查。产物消费方在各自 lane 内等待一次 build。覆盖率分区复用按平台和运行器池隔离的文件耗时，在配置的 worker 上限内均衡工作量。在拉取请求上，[CI Windows](../.github/workflows/ci-windows.yml) 和 [CI Python](../.github/workflows/ci-python.yml) 是独立的工作流，你可以分别重新运行。必需 benchmark 在标准 GitHub 托管 Linux 上独立运行；[benchmark 运行器说明](../benchmarks/AGENTS.md)拥有路由及 job 超时。单独的真实 API 工作流按其配置的 worker 上限运行 `pnpm run test:e2e`。当前门禁和 job 清单以 [scripts/run-gates.ts](../scripts/run-gates.ts) 和工作流文件为准。
+keyless [CI 工作流](../.github/workflows/ci.yml) 将独立门禁分组到若干宽粒度 lane，并在受支持的 Node 版本上运行一组较小的兼容性检查。产物消费方在各自 lane 内等待一次 build。覆盖率分区复用按平台和运行器池隔离的文件耗时，在配置的 worker 上限内均衡工作量。在拉取请求上，[CI Windows](../.github/workflows/ci-windows.yml) 和 [CI Python](../.github/workflows/ci-python.yml) 是独立的工作流，你可以分别重新运行。必需 benchmark 在标准 GitHub 托管 Linux 上独立运行；[benchmark 运行器说明](../benchmarks/AGENTS.md)拥有路由及 job 超时。单独的真实 API 工作流在同仓库且非 Dependabot 的拉取请求、`loop-merged` 分发、每晚计划任务和手动分发上按其配置的 worker 上限运行 `pnpm run test:e2e`；它不监听 push，因此直接推送永远不会获得真实 API 密钥。当前门禁和 job 清单以 [scripts/run-gates.ts](../scripts/run-gates.ts) 和工作流文件为准。
 
 每次推送到 master 时，[CI master](../.github/workflows/ci-master.yml) 都会运行 Wine，并调用与拉取请求相同的 Linux、Windows 和 Python 工作流。[Python 运行时 CI](../.github/workflows/build-exe-for-python-sdk.yml) 在拉取请求上只检查 Linux x64 和 Windows x64，使用 `build:artifacts` 构建。推送到 master 时，这两个目标采用相同的构建方式，其余三个目标（Linux ARM64 和两种 macOS 架构）执行完整构建。
 
-每次 master 推送的检查相互独立，运行器容量允许时可以并行执行。后续推送和手动运行既不会替换排队中的检查，也不会取消正在执行的检查。这一规则适用于 CI master 及其嵌套工作流、[E2E](../.github/workflows/e2e.yml)、[dsh](../.github/workflows/release.yml) 和 [vendor](../.github/workflows/release-vendor.yml) 发布演练、[Sandbox](../.github/workflows/sandbox.yml)，以及路径匹配时触发的 [Node Addon System](../.github/workflows/node-addon-system.yml)。更新拉取请求时，工作流会取消该拉取请求的旧运行。
+每次 master 推送的检查相互独立，运行器容量允许时可以并行执行。后续推送和手动运行既不会替换排队中的检查，也不会取消正在执行的检查。这一规则适用于 CI master 及其嵌套工作流、[dsh](../.github/workflows/release.yml) 和 [vendor](../.github/workflows/release-vendor.yml) 发布演练、[Sandbox](../.github/workflows/sandbox.yml)，以及路径匹配时触发的 [Node Addon System](../.github/workflows/node-addon-system.yml)。更新拉取请求时，工作流会取消该拉取请求的旧运行。
 
 在分支保护中，将 `windows checks passed` 设为拉取请求的必需检查。两个 `windows-coverage` 分片都必须成功，且 `windows-coverage-report` 必须确认每个文件的覆盖率都已达标。分片和报表均无需单独设置分支保护规则。Windows 观察性步骤失败不会阻止合并。
 

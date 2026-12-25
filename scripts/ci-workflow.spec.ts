@@ -645,7 +645,7 @@ describe('CI workflow', () => {
     expect(loadWorkflow('.github/workflows/sandbox.yml').concurrency).toBeUndefined()
   })
 
-  it.each(['e2e.yml', 'release.yml', 'release-vendor.yml', 'node-addon-system.yml'])(
+  it.each(['release.yml', 'release-vendor.yml', 'node-addon-system.yml'])(
     '%s keeps every master push separate from manual and scheduled runs', (file) => {
       const master = 'refs/heads/master'
       const pushes = [101, 102, 103].map(run => scheduling(file, 'push', master, run))
@@ -653,12 +653,11 @@ describe('CI workflow', () => {
       expect(groups.size).toBe(3)
       expect(pushes.every(push => push.cancel === false)).toBe(true)
       expect(groups).not.toContain(scheduling(file, 'workflow_dispatch', master, 104).group)
-      if (file === 'e2e.yml') expect(groups).not.toContain(scheduling(file, 'schedule', master, 105).group)
     },
   )
 
-  it('keeps the latest E2E run per ref outside master pushes', () => {
-    for (const [event, ref] of [['push', 'refs/heads/main'], ['schedule', 'refs/heads/master'], ['workflow_dispatch', 'refs/heads/master']] as const) {
+  it('keeps the latest E2E run per ref', () => {
+    for (const [event, ref] of [['schedule', 'refs/heads/develop'], ['workflow_dispatch', 'refs/heads/develop'], ['repository_dispatch', 'refs/heads/develop']] as const) {
       const first = scheduling('e2e.yml', event, ref, 101)
       expect(first.cancel).toBe(true)
       expect(scheduling('e2e.yml', event, ref, 102)).toEqual(first)
@@ -2128,7 +2127,9 @@ describe('DeepSeek e2e workflow', () => {
       expect(evaluateRunsOn(test.env.DSH_E2E_API_KEY, { secrets })).toBe(key)
     }
     const workflow = loadWorkflow('.github/workflows/e2e.yml')
-    expect(Object.keys(workflow.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'push', 'repository_dispatch', 'schedule', 'workflow_dispatch'])
+    // This public fork carries an external catalog key, so the real-API workflow
+    // subscribes to no push event: a pushed tree never receives the secret.
+    expect(Object.keys(workflow.on as Record<string, unknown>).sort()).toEqual(['pull_request', 'repository_dispatch', 'schedule', 'workflow_dispatch'])
     // A fork repository reports head.repo.fork for its own branches, so the
     // same-repository head is what admits a PR.
     const runs = (github: Record<string, unknown>) => evaluateRunsOn(`\${{ ${String(workflowJob(workflow, 'e2e').if)} }}`, { github: { repository: 'owner/repo', ...github } })
@@ -2136,7 +2137,7 @@ describe('DeepSeek e2e workflow', () => {
     expect(runs(pullRequest('maintainer', 'owner/repo'))).toBe(true)
     expect(runs(pullRequest('outsider', 'outsider/repo'))).toBe(false)
     expect(runs(pullRequest('dependabot[bot]', 'owner/repo'))).toBe(false)
-    for (const event_name of ['push', 'schedule', 'workflow_dispatch']) expect(runs({ event_name })).toBe(true)
+    for (const event_name of ['schedule', 'workflow_dispatch', 'repository_dispatch']) expect(runs({ event_name })).toBe(true)
   })
 
   it('skips the build and test steps with a notice and step summary when no key is set', () => {

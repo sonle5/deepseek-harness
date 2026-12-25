@@ -362,13 +362,23 @@ export class CordisCatalogProjector {
       ...events.map(event => event.signature),
     ], declarations)
     // The closure reads full declarations, so truncation cannot hide a member's
-    // referenced type; only the rendered text is bounded.
-    return referenced.map(declaration => ({
-      name: declaration.name,
-      declaration: declaration.declaration.length > maxDeclarationChars
-        ? `${declaration.declaration.slice(0, maxDeclarationChars)} /* …truncated — full shape in source */`
-        : declaration.declaration,
-    }))
+    // referenced type while generating; the runner re-derives the closure from
+    // the rendered TYPE_API, so a truncated preview also names the referenced
+    // types it cut off. Otherwise a long declaration (such as SessionEventMap)
+    // would lose members that appear after the display budget.
+    const referencedNames = referenced.map(entry => entry.name)
+    return referenced.map((declaration) => {
+      if (declaration.declaration.length <= maxDeclarationChars) return declaration
+      const preview = declaration.declaration.slice(0, maxDeclarationChars)
+      const cut = referencedNames.filter(name => name !== declaration.name
+        && wordPattern(name).test(declaration.declaration)
+        && !wordPattern(name).test(preview))
+      const references = cut.length > 0 ? `; references: ${cut.join(', ')}` : ''
+      return {
+        name: declaration.name,
+        declaration: `${preview} /* …truncated — full shape in source${references} */`,
+      }
+    })
   }
 
   /**

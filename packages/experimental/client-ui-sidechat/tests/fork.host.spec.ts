@@ -105,7 +105,7 @@ async function composed(workspaces: readonly ForkWorkspace[] = []): Promise<Cont
   modelSetters.set(ctx, (next) => { currentModel = next })
   const archivedSessionIds: SessionId[] = []
   archivedByCtx.set(ctx, archivedSessionIds)
-  ctx.provide('workspaceRegistry', { list: () => workspaces, archivedSessionIds } as never)
+  ctx.provide('workspaceRegistry', { list: () => workspaces, archivedSessionIds, relocatedPath: () => undefined } as never)
   ctx.provide('agentDefaultModel', { currentSelection: () => currentModel } as never)
   ctx.provide('typertGateway', {} as never)
   ctx.agents.setFactory({
@@ -424,7 +424,7 @@ describe('sidechat.fork', () => {
     ])
     ctx.llm.registerAdapter(['mock'], adapter)
     await new TestSessionQuery(ctx).initialize()
-    ctx.provide('workspaceRegistry', { list: () => [], archivedSessionIds: [] } as never)
+    ctx.provide('workspaceRegistry', { list: () => [], archivedSessionIds: [], relocatedPath: () => undefined } as never)
     ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'mock', model: 'mock' }) } as never)
     ctx.provide('typertGateway', {} as never)
     await createSessionTestController(ctx, { cwd: tmpdir(), defaultModelSelection: () => ({ provider: 'mock', model: 'mock' }) })

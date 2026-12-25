@@ -33,12 +33,17 @@ name: E2E (real DeepSeek API)
 # Historical rationale for the fork and secret policy is recorded in
 # .agents/notes/archived/testing/2026-06-19-real-api-e2e-ci.md.
 #
+# SECURITY — this public fork has no `push` trigger: a direct push to develop,
+# master, main, or a feature branch must never hand the real-API secret to the
+# pushed tree. The suite runs on same-repository non-Dependabot pull requests,
+# the nightly schedule, manual dispatch, and the Parity loop's `loop-merged`
+# dispatch (which reaches develop after loop merges); direct pushes wait for
+# the next scheduled or manual run.
+#
 # Note: scheduled triggers are auto-disabled after 60 days of repo inactivity;
-# push/pull_request/workflow_dispatch act as backstops.
+# pull_request/workflow_dispatch/repository_dispatch act as backstops.
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master, develop]
   # Loop merges use GITHUB_TOKEN and push no workflow; Parity loop dispatches
   # this event for them (see parity-loop.yml).
   repository_dispatch:
@@ -48,11 +53,11 @@ on:
     # 00:17 UTC nightly = 08:17 Asia/Shanghai — off the top-of-hour cron stampede.
     - cron: '17 0 * * *'
 
-# Only master pushes need a result for every run. Other events, including
-# develop and loop-merged dispatches, keep the latest per ref.
+# Keep only the newest validation per ref, including loop-merged dispatches,
+# nightly runs, and manual dispatches.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/master' }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # Least privilege: this job only reads the repo to run tests.
 permissions:
@@ -71,9 +76,11 @@ jobs:
       ${{ vars.DSH_CI_FAILOVER_LINUX == 'blacksmith'
           && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     name: e2e
-    # Run on every trusted event. Skip untrusted PRs (forks + Dependabot) where
-    # the secret is withheld. The head-repository match is the fork exclusion:
-    # head.repo.fork is true for every PR when this repository is itself a fork.
+    # The workflow subscribes to no push event; every run is a pull request,
+    # schedule, manual dispatch, or loop-merged dispatch. Skip untrusted PRs
+    # (forks + Dependabot) where the secret is withheld. The head-repository
+    # match is the fork exclusion: head.repo.fork is true for every PR when this
+    # repository is itself a fork.
     if: >-
       github.event_name != 'pull_request'
       || (github.event.pull_request.head.repo.full_name == github.repository

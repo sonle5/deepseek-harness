@@ -48,6 +48,7 @@ test('PR updates include drafts and every target, while title and body edits and
   expect(workflow.env.PULL_NUMBER).toBe('${{ github.event.pull_request.number || inputs.pull_number }}')
   expect(workflow.env.EVENT_HEAD).toBe('${{ github.event.pull_request.head.sha }}')
   expect(workflow.env.EVENT_BASE).toBe('${{ github.event.pull_request.base.ref }}')
+  expect(workflow.env.REPOSITORY_FORK).toBe('${{ github.event.repository.fork }}')
   expect(reviewers.needs).toBe('select')
   expect(reviewers.if).toBe("needs.select.outputs.eligible == 'true'")
   expect(generate.needs).toEqual(['select', 'reviewers'])
@@ -164,7 +165,7 @@ function run(script: string, overrides: NodeJS.ProcessEnv) {
         GITHUB_REPOSITORY: 'example/project', GITHUB_STEP_SUMMARY: join(dir, 'summary'),
         GITHUB_REF: 'refs/pull/42/merge', GITHUB_EVENT_NAME: 'pull_request', PULL_NUMBER: '42',
         HEAD_REPOSITORY: 'example/project', PR_AUTHOR: 'contributor', GITHUB_ACTOR: 'contributor',
-        EVENT_HEAD: head, EVENT_BASE: 'main', DEFAULT_BRANCH: 'main', PILOT: pilot,
+        EVENT_HEAD: head, EVENT_BASE: 'main', DEFAULT_BRANCH: 'main', PILOT: pilot, REPOSITORY_FORK: 'false',
         BASE: 'c'.repeat(40), HEAD: head,
         PULL: JSON.stringify({ state: 'open', number: 42, base: { ref: 'main', sha: 'c'.repeat(40) }, head: { sha: head } }),
         ...overrides,
@@ -176,6 +177,16 @@ function run(script: string, overrides: NodeJS.ProcessEnv) {
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+test.skipIf(process.platform === 'win32')('fork repositories pause automatic and manual publication', () => {
+  const script = select.steps.find(s => s.id === 'select')?.run
+  if (!script) throw new Error('Missing workflow selection script.')
+  expect(run(script, { REPOSITORY_FORK: 'true', STATUS: 'ahead' }).output).toBe('eligible=false\n')
+  expect(run(script, {
+    REPOSITORY_FORK: 'true', GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main',
+  }).output).toBe('eligible=false\n')
+  expect(run(script, { REPOSITORY_FORK: 'false', STATUS: 'ahead' }).output).toBe('eligible=true\n')
+})
 
 test.skipIf(process.platform === 'win32')('the pilot merge must be an ancestor, except for manual default-branch dispatch', () => {
   const script = select.steps.find(s => s.id === 'select')?.run

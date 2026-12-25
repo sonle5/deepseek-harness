@@ -3145,7 +3145,7 @@ describe('Plugin compatibility workflows', () => {
     const types = workflowJob(analysis, 'types')
     expect(types).toMatchObject({
       'name': 'declarations',
-      'if': "!github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base.ref.from != null)",
+      'if': "!github.event.pull_request.draft && (github.event.action != 'edited' || github.event.changes.base.ref.from != null) && github.event.repository.fork != true",
       'timeout-minutes': 30,
       'strategy': { 'fail-fast': false, 'matrix': { side: ['before', 'after'] } },
     })

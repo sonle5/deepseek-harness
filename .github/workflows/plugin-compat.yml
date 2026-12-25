@@ -31,6 +31,7 @@ jobs:
     if: >-
       !github.event.pull_request.draft
       && (github.event.action != 'edited' || github.event.changes.base.ref.from != null)
+      && github.event.repository.fork != true
     # The repository typecheck is too slow for the 2-vCPU hosted runner.
     runs-on: >-
       ${{ vars.DSH_CI_FAILOVER_LINUX == 'blacksmith' && 'blacksmith-8vcpu-ubuntu-2404'

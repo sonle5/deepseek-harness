@@ -33,6 +33,14 @@ export interface E2eRoute {
 
 const OPENAI_COMPLETIONS_ROUTE = 'e2e-openai-completions'
 
+/**
+ * Output-token cap for the external openai-completions route. The OneNexus
+ * catalog rejects requests above 65536 output tokens, while pi-ai's default
+ * model budget is 128000; without this cap every harness request fails with
+ * HTTP 400 "This model supports at most 65536 output tokens".
+ */
+const EXTERNAL_MAX_OUTPUT_TOKENS = 65_536
+
 function resolveE2eRoute(env: NodeJS.ProcessEnv): E2eRoute | undefined {
   const protocol = env.DSH_E2E_PROTOCOL || 'anthropic-messages'
   if (protocol === 'anthropic-messages') {
@@ -109,7 +117,7 @@ async function mountModelRoute(ctx: Context, options: CodingHarnessOptions): Pro
           api: 'openai-completions',
           apiKeyEnv: 'DSH_E2E_API_KEY',
           baseURL: process.env.DSH_E2E_BASE_URL ?? null,
-          models: [{ id: e2eRoute.model, ...sizing }],
+          models: [{ id: e2eRoute.model, maxTokens: EXTERNAL_MAX_OUTPUT_TOKENS, ...sizing }],
         },
       },
     })

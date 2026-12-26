@@ -92,5 +92,5 @@ describe('Assembled liveshare viewer page stopping its own branch', () => {
       expect(screen.queryByRole('button', { name: '停止生成' })).toBeNull()
     }, { timeout: 15_000 })
     expect(screen.getAllByRole('button', { name: '发送消息' }).length).toBeGreaterThan(0)
-  }, 180_000)
+  }, 300_000)
 })

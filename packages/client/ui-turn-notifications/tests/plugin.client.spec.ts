@@ -50,7 +50,7 @@ async function mount(enabled: boolean | undefined = true) {
   const status = createSnapshotStore<SessionStatusSnapshot>(new Map())
   const readingReady = createSnapshotStore(false)
   ctx.provide('uiSession', { sessionStatus: Object.assign(status, { readingReady }) } as never)
-  ctx.provide('uiSession.sessionStatus', Object.assign(status, { readingReady }) as never)
+  ctx.provide('uiSession:sessionStatus', Object.assign(status, { readingReady }) as never)
   const list = createSnapshotStore({ byId: { a: { title: ' Refactor parser ' } } })
   ctx.provide('sessions', { list } as never)
   const openSession = vi.fn()

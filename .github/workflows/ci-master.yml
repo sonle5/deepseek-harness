@@ -21,11 +21,11 @@ on:
           - ssh-helper
           - wine
 
-# New master or develop pushes and manual runs replace obsolete checks in this workflow/ref.
-# Standby drills share cancellation; use completed runs as readiness evidence.
+# A shared ref would let the next push replace a pending run even with
+# cancel-in-progress disabled. Manual suites still supersede one another per ref.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -35,8 +35,18 @@ env:
   # CI runs must never report to the production telemetry endpoint baked
   # into apps/cli/cordis.yml (AppCLIEntry disables the row when set).
   DSH_TELEMETRY_DISABLED: '1'
+  # Experimental TypeScript compiler switch (docs/development.md#typescript-project-layout).
+  DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
 
 jobs:
+  linux:
+    if: &postMerge (github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+    uses: ./.github/workflows/ci.yml
+
+  native-windows:
+    if: *postMerge
+    uses: ./.github/workflows/ci-windows.yml
+
   ssh-helper:
     if: github.event_name == 'workflow_dispatch' && inputs.suite == 'ssh-helper'
     name: ssh helper / native artifacts
@@ -44,11 +54,20 @@ jobs:
     with:
       targets: node24-linux-x64,node24-linux-arm64,node24-macos-arm64,node24-macos-x64
 
+  # Post-merge pushes reuse the pull-request Python workflow; it selects the
+  # full five-target runtime matrix for post-merge events.
+  python:
+    if: *postMerge
+    uses: ./.github/workflows/ci-python.yml
+    secrets:
+      DEEPSEEK_API_KEY_EXTERNAL: ${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}
+      DSH_E2E_API_KEY: ${{ secrets.DSH_E2E_API_KEY }}
+
   # These native runtime carriers are post-merge checks; release keeps all targets.
   # An explicit suite=python-runtime dispatch runs the same carriers on any ref,
   # so a branch proves the self-hosted Mac leg before its push lane starts.
   python-runtime:
-    if: ((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'python-runtime')
+    if: github.event_name == 'workflow_dispatch' && inputs.suite == 'python-runtime'
     name: python runtime / macOS and Linux ARM64
     uses: ./.github/workflows/build-exe-for-python-sdk.yml
     with:

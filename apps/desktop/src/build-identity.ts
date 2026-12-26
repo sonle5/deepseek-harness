@@ -8,16 +8,16 @@ import type { DesktopBuild } from '@deepseek-ai/dsh-client-ui-settings-general/t
  * @throws Error when the manifest records an invalid build number or commit, instead of displaying it.
  */
 export function desktopBuild(manifest: unknown): DesktopBuild | undefined {
-  if (typeof manifest !== 'object' || manifest === null) throw new Error('desktop build: invalid application manifest')
+  if (typeof manifest !== 'object' || manifest === null) throw /* plain-error: The packaged application manifest is this app's own file; a non-object value is a packaging defect that fails startup. */ new Error('desktop build: invalid application manifest')
   if (!('dshBuildNumber' in manifest)) return undefined
   const { dshBuildNumber: number } = manifest
   const commit = 'dshBuildCommit' in manifest ? manifest.dshBuildCommit : undefined
   const dirty = 'dshBuildDirty' in manifest ? manifest.dshBuildDirty : undefined
   if (typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1) {
-    throw new Error('desktop build: invalid packaged build number')
+    throw /* plain-error: Packaging records a positive safe integer; any other build number is a manifest defect that fails startup instead of displaying it. */ new Error('desktop build: invalid packaged build number')
   }
   if (typeof commit !== 'string' || !/^[0-9a-f]{40}$/u.test(commit) || typeof dirty !== 'boolean') {
-    throw new Error('desktop build: invalid packaged commit')
+    throw /* plain-error: Packaging records a full hex commit and boolean dirty flag; any other value is a manifest defect that fails startup. */ new Error('desktop build: invalid packaged commit')
   }
   return { number, commit: `${commit.slice(0, 7)}${dirty ? '-dirty' : ''}` }
 }

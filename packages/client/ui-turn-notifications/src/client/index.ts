@@ -24,7 +24,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const SETTINGS_NAMESPACE = 'ui-turn-notifications'
 
 /** Required services (cordis fiber inject). */
-export const inject = ['slots', 'locale', 'sessions', 'uiWorkspace', 'uiSession', 'uiSession.sessionStatus', 'configForms']
+export const inject = ['slots', 'locale', 'sessions', 'uiWorkspace', 'uiSession', 'uiSession:sessionStatus', 'configForms']
 
 /**
  * Follow Session status and drive the Desktop notification bridge while the preference is on.

@@ -296,7 +296,11 @@ describe('built-in conversation node Definitions', () => {
       at(12, 'step/end', { turn: 2, step: 1, finishReason: 'stop' }),
       at(13, 'turn/end', { turn: 2, reason: 'completed' }),
     ]
-    const value = assembler(mode === 'replay' ? [...replaced, ...replacement] : mode === 'live' ? replaced : replacement, mode === 'prepend')
+    let entries: SessionLiveEventEntry[]
+    if (mode === 'replay') entries = [...replaced, ...replacement]
+    else if (mode === 'live') entries = replaced
+    else entries = replacement
+    const value = assembler(entries, mode === 'prepend')
     const before = snapshot(value)
     if (mode === 'live') {
       const replacedKeys = [...before.order]
@@ -312,9 +316,10 @@ describe('built-in conversation node Definitions', () => {
     }
     const current = snapshot(value)
     const visible = current.order.map(key => current.nodes.get(key) as ChatNode)
-    const texts: unknown[] = visible.flatMap((candidate): unknown[] => candidate.kind === 'user'
-      ? [...candidate.data.content]
-      : candidate.kind === 'assistant-step' ? [...candidate.data.blocks] : [])
+    const texts: unknown[] = visible.flatMap((candidate): unknown[] => {
+      if (candidate.kind === 'user') return [...candidate.data.content]
+      return candidate.kind === 'assistant-step' ? [...candidate.data.blocks] : []
+    })
     expect(JSON.stringify(texts)).toContain('edited prompt')
     expect(JSON.stringify(texts)).toContain('new reply')
     expect(JSON.stringify(texts)).not.toContain('first prompt')
@@ -1354,7 +1359,7 @@ describe('built-in conversation node Definitions', () => {
     }, { surfaceOp: 'append' }))
     value.flush()
     const settled = node(snapshot(value), 'assistant-step')?.data as AssistantChatData
-    expect(settled.finalNode?.timing?.firstTokenTime).toBe(1_700_000_000_004)
+    expect(settled.finalNode?.time).toBe(1_700_000_000_007)
     expect(settled.blocks).toEqual([{ kind, text: content }])
   })
 
@@ -1515,12 +1520,12 @@ describe('built-in conversation node Definitions', () => {
     const toolOnlySnapshot = snapshot(toolOnlyValue)
     expect(toolOnlySnapshot.order.map(key => toolOnlySnapshot.nodes.get(key)?.kind)).toEqual(['turn-process', 'tool-call'])
     expect(node(toolOnlySnapshot, 'tool-call')?.data).toMatchObject({ root: { phase: 'preparing' } })
-    expect(node(toolOnlySnapshot, 'assistant-step')?.visibility).toBe('hidden')
-    expect(toolOnlySnapshot.legacy.nodes).toMatchObject([{
-      kind: 'assistant',
-      seq: 33,
-      timing: { firstTokenTime: 1_700_000_000_032 },
-    }])
+    expect(node(toolOnlySnapshot, 'assistant-step')).toMatchObject({
+      visibility: 'hidden',
+      data: {
+        finalNode: { kind: 'assistant', seq: 33, time: 1_700_000_000_033 },
+      },
+    })
 
     const interruptedToolOnlyValue = assembler([
       at(35, 'turn/start', { turn: 5 }),
@@ -1536,7 +1541,7 @@ describe('built-in conversation node Definitions', () => {
     expect(interruptedToolOnly?.visibility).toBe('visible')
     expect(interruptedToolOnly?.data).toMatchObject({ status: 'interrupted' })
 
-    const retryTimingValue = assembler([
+    const retried = assembler([
       at(50, 'turn/start', { turn: 6 }),
       at(51, 'step/start', { turn: 6, step: 1 }),
       at(52, 'assistant/live-chunk', {
@@ -1545,7 +1550,7 @@ describe('built-in conversation node Definitions', () => {
         chunk: { type: 'text-delta', index: 0, text: 'first attempt' },
       }),
       at(53, 'llm/retry', {
-        retryId: 'retry-timing', turn: 6, step: 1, provider: 'fake', mode: 'normal',
+        retryId: 'retry-anchor', turn: 6, step: 1, provider: 'fake', mode: 'normal',
         policyKey: 'fake-normal', retry: 1, maxRetries: 2, delayMs: 10,
         failure: { code: 'TRANSPORT', message: 'temporary' },
       }),
@@ -1560,8 +1565,10 @@ describe('built-in conversation node Definitions', () => {
         message: assistantMessage('assistant-retried', 'done'),
       }, { surfaceOp: 'append' }),
     ])
-    const retryTiming = (node(snapshot(retryTimingValue), 'assistant-step')?.data as AssistantChatData).finalNode
-    expect(retryTiming?.timing?.firstTokenTime).toBe(1_700_000_000_052)
+    expect(node(snapshot(retried), 'assistant-step')).toMatchObject({
+      anchorSeq: 54,
+      data: { status: 'settled', time: 1_700_000_000_055, blocks: [{ kind: 'text', text: 'done' }] },
+    })
 
     const partialWindow = assembler([
       at(40, 'assistant/live-chunk', {
@@ -1645,7 +1652,7 @@ describe('built-in conversation node Definitions', () => {
     expect(replacement?.data).toMatchObject({ blocks: [{ kind: 'text', text: 'Replacement reply' }] })
   })
 
-  it('omits first-token metrics after live settlement and after reopening the same history', () => {
+  it('uses the message timestamp and usage on settlement and replay', () => {
     const attemptId = brandString<LlmAttemptId>('settled-chat-timing')
     const starts = [
       at(1, 'turn/start', { turn: 1 }, { time: 1_000 }),
@@ -1685,9 +1692,8 @@ describe('built-in conversation node Definitions', () => {
     for (const current of [value, reopened]) {
       const view = snapshot(current)
       const assistant = (node(view, 'assistant-step')?.data as AssistantChatData).finalNode
-      expect(assistant?.timing).toEqual({
-        stepStartTime: 1_010, firstTokenTime: null, completedTime: 1_050,
-      })
+      expect(assistant).toMatchObject({ time: 1_050, usage: { outputTokens: 10 } })
+      expect(assistant).not.toHaveProperty('timing')
       const tail = node(view, 'turn-tail')?.data as TurnTailChatData
       expect(tail.turn).toBe(1)
     }
@@ -1749,7 +1755,6 @@ describe('built-in conversation node Definitions', () => {
         { kind: 'tool-call', callId: 'call-1', name: '', argsRaw: '' },
       ],
     })
-    expect(snapshot(packed).legacy.partial).toBeNull()
     expect(node(snapshot(packed), 'assistant-step')).toBeUndefined()
 
     for (const value of [scalar, packed]) {
@@ -1766,7 +1771,6 @@ describe('built-in conversation node Definitions', () => {
       at(14, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
     ]
     const partialPacked = snapshot(assembler(packedInputs(partialHistory), true))
-    expect(partialPacked.legacy.partial).toBeNull()
     expect(node(partialPacked, 'assistant-step')).toBeUndefined()
 
     const finalizedHistory = [
@@ -1808,7 +1812,6 @@ describe('built-in conversation node Definitions', () => {
     const finalNode = (node(finalizedPacked, 'assistant-step')?.data as AssistantChatData).finalNode
     expect(finalNode).toMatchObject({
       blocks: [{ kind: 'text', text: 'done' }],
-      timing: { firstTokenTime: null },
     })
 
     const namedToolHistory = [
@@ -1835,7 +1838,6 @@ describe('built-in conversation node Definitions', () => {
     const namedTool = (node(namedToolPacked, 'assistant-step')?.data as AssistantChatData).finalNode
     expect(namedTool).toMatchObject({
       blocks: [{ kind: 'tool-call', callId: 'call-2', name: 'read', argsRaw: '' }],
-      timing: { firstTokenTime: null },
     })
   })
 
@@ -2795,7 +2797,6 @@ describe('built-in conversation node Definitions', () => {
     expect(nodes.map(candidate => candidate.kind)).toEqual(['user', 'context'])
     expect(nodes[0]?.key).toBe(before?.key)
     expect(nodes[0]?.data).toMatchObject({ referenceLabels: ['Research notes'] })
-    expect(current.legacy.nodes[0]).toMatchObject({ referenceLabels: ['Research notes'] })
   })
 
   it('associates a claimed steering message with its following recall', () => {

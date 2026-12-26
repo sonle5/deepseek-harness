@@ -104,7 +104,7 @@ async function bench() {
     }
   }
   new Remote()
-  ctx.provide('remote.connectorAccounts', {
+  ctx.provide('remote:connectorAccounts', {
     watch: (signal: AbortSignal) => {
       opens++
       const generation = failure

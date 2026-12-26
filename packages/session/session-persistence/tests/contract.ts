@@ -622,7 +622,7 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
       }
     })
 
-    it('delete removes a stored Session from stat, list, open and resume, and an unknown id is a no-op', async () => {
+    it('a deletion reservation removes a stored Session from stat, list and open, and an unknown id is a no-op', async () => {
       const { persistence, dispose, reopen } = await make()
       try {
         const m = meta('delete-me')
@@ -631,14 +631,15 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
         await writeLog(persistence, kept)
         expect(await persistence.stat(m.id)).toBeDefined()
 
-        await persistence.delete(m.id)
+        const reservation = await persistence.reserveDeletion(m.id)
+        await reservation.delete()
 
         expect(await persistence.stat(m.id)).toBeUndefined()
         expect((await persistence.list()).map(snapshot => snapshot.header.id)).toEqual([kept.id])
         await expect(persistence.open(m.id, 'read')).rejects.toBeInstanceOf(SessionPersistenceNotFoundError)
         // Repeating the request from another surface is not an error.
-        await expect(persistence.delete(m.id)).resolves.toBeUndefined()
-        await expect(persistence.delete(brandString<SessionId>('never-stored'))).resolves.toBeUndefined()
+        await (await persistence.reserveDeletion(m.id)).delete()
+        await (await persistence.reserveDeletion(brandString<SessionId>('never-stored'))).delete()
       } finally {
         await dispose()
       }
@@ -656,15 +657,15 @@ export function runPersistenceContract(name: string, make: () => Promise<Contrac
       }
     })
 
-    it('delete refuses while a write handle owns the Session and succeeds once it closes', async () => {
+    it('a deletion reservation is refused while a write handle owns the Session and succeeds once it closes', async () => {
       const { persistence, dispose } = await make()
       try {
         const m = meta('delete-owned')
         const writer = await persistence.create(m)
         await writer.append(oneTurnLog())
-        await expect(persistence.delete(m.id)).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+        await expect(persistence.reserveDeletion(m.id)).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
         await writer.close()
-        await expect(persistence.delete(m.id)).resolves.toBeUndefined()
+        await (await persistence.reserveDeletion(m.id)).delete()
         expect(await persistence.stat(m.id)).toBeUndefined()
       } finally {
         await dispose()

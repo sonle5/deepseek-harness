@@ -21,6 +21,6 @@ export async function readAssetBytes(
 ): Promise<Uint8Array> {
   const asset = Asset.fromModule(module)
   if (asset.localUri === null) await asset.downloadAsync()
-  if (asset.localUri === null) throw new Error(`apps/mobile: asset ${asset.uri} has no local file`)
+  if (asset.localUri === null) throw /* plain-error: app/index.tsx shows this launch failure's message; no caller routes on a code */ new Error(`apps/mobile: asset ${asset.uri} has no local file`)
   return await read(asset.localUri)
 }

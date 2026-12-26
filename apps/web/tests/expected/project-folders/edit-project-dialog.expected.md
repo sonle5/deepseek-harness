@@ -1,0 +1,17 @@
+- dialog "Edit project":
+  - heading "Edit project" [level=2]
+  - button "Close"
+  - textbox "Project name": alpha
+  - text: Folders
+  - list "Folders":
+    - listitem:
+      - text: alpha {{cwd}} Main folder
+      - button "Remove alpha"
+    - listitem:
+      - text: shared-lib {{cwd}}
+      - button "Set as main folder"
+      - button "Remove shared-lib"
+  - button "Add folder"
+  - paragraph: Folder changes apply to every session in this project. Existing sessions use the new folders from their next turn.
+  - button "Cancel"
+  - button "Save"

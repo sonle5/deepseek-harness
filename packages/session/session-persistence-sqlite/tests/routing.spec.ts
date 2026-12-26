@@ -60,8 +60,7 @@ class Adapter extends SqliteSessionPersistence {
       async stat() { return undefined },
       async list() { return [] },
       async hasStoredJsonl() { return false },
-      async deleteJsonl() { return false },
-      async sweepDeleted() {},
+      async reserveDeletion() { throw new Error('unexpected reserveDeletion') },
     })
   }
   publishRoute(id: SessionId) { return this.publish(id) }

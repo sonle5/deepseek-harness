@@ -6,7 +6,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/types'
+import type { EnvironmentId, WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/types'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { CommandPalette } from '../src/client/Palette.tsx'
 import { createPaletteStore } from '../src/client/palette-store.ts'
@@ -49,8 +49,8 @@ function paletteFixture() {
   const stamp = { createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' }
   const workspaces = createSnapshotStore<WorkspaceSnapshot>({
     items: [
-      { workspaceId: 'w1' as WorkspaceId, path: '/repo', title: 'harness', sessionIds: ['s-old', 's-new'] as SessionId[], ...stamp },
-      { workspaceId: 'w2' as WorkspaceId, path: '/other', title: 'other', sessionIds: ['s-new'] as SessionId[], ...stamp },
+      { workspaceId: 'w1' as WorkspaceId, defaultEnvironmentId: 'env-w1' as EnvironmentId, path: '/repo', title: 'harness', sessionIds: ['s-old', 's-new'] as SessionId[], ...stamp },
+      { workspaceId: 'w2' as WorkspaceId, defaultEnvironmentId: 'env-w2' as EnvironmentId, path: '/other', title: 'other', sessionIds: ['s-new'] as SessionId[], ...stamp },
     ],
     archivedSessionIds: ['s-archived'] as SessionId[], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
   })

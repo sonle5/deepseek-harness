@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Nexus Superharness SDK Серверная часть субагента",
-    "description": "Запустите Nexus Superharness в подпроцессе через TypeScript SDK и JSON-RPC через стандартный ввод и вывод."
+    "title": "Бэкенд субагентов Nexus Superharness SDK",
+    "description": "Запускает Nexus Superharness в подпроцессе с помощью TypeScript SDK и JSON-RPC через стандартный ввод и вывод."
   }
 }

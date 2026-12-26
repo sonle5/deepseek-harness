@@ -50,5 +50,31 @@
       "copyright": "Copyright © 2026 One Nexus",
       "iconPath": "<app icon>"
     }
+  },
+  "linux:zh-CN": {
+    "menu": [
+      { "label": "关于 Nexus Superharness" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "Nexus Superharness",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "Copyright © 2026 One Nexus",
+      "iconPath": "<app icon>"
+    }
+  },
+  "linux:en-US": {
+    "menu": [
+      { "label": "About Nexus Superharness" },
+      { "type": "separator" }
+    ],
+    "options": {
+      "applicationName": "Nexus Superharness",
+      "applicationVersion": "1.0.0",
+      "version": "",
+      "copyright": "Copyright © 2026 One Nexus",
+      "iconPath": "<app icon>"
+    }
   }
 }

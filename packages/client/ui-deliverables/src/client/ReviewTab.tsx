@@ -6,16 +6,15 @@
  * stages and unstages the file, and commits the staged changes; outside one
  * it stays read-only and says so.
  */
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ChangeEvent, ReactNode } from 'react'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCompareSplitOutlineRegular, IconInspectOutlineRegular,
   IconNowrapFillRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconWrapFillRegular, Input, Menu, Modal, PathLabel, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
+import { fileAddressFor, resolveWorkingDirectory, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceChangedFile } from '@deepseek-ai/dsh-workspace-changes/types'
 import { changedFileUrl, changesDiffUrl, changesReviewUrl, changesSummaryUrl, parseChangesReviewAddress } from '../changes.ts'
 import type { ChangesDiffStore } from './changes-diff.ts'
@@ -94,8 +93,9 @@ interface PendingRevert { hunk: number | undefined }
  * @returns the selected file's comparison behind the file selector, or the state that stands in for it.
  */
 export function ReviewTab({
-  useTabInfo, sessionId, useSessions, useStore, actions, useChangesSummary, useChangesDiff, usePresentedOpen, usePresentedHost,
-  useChangesReview, useChangesAction, loadChangesSummary, loadChangesDiff, loadChangesReview, reloadPresentedHost, openChanged,
+  useTabInfo, sessionId, useSession, useProjection, useStore, actions, useChangesSummary, useChangesDiff,
+  usePresentedOpen, usePresentedHost, useChangesReview, useChangesAction,
+  loadChangesSummary, loadChangesDiff, loadChangesReview, reloadPresentedHost, openChanged,
   revertChange, stageChange, commitChanges, t, renderSlot,
 }: ReviewTabProps): ReactNode {
   const { tab } = useTabInfo()
@@ -103,7 +103,7 @@ export function ReviewTab({
   const coordinates = useMemo(() => parseChangesReviewAddress(tab.contentId), [tab.contentId])
   if (coordinates === undefined) throw new Error(`ui-deliverables: not a review address "${tab.contentId}"`)
   const { seq } = coordinates
-  const cwd = useSessions(sessions => selectSessionDirectory(sessions, sessionId))
+  const cwd = resolveWorkingDirectory(useProjection('workingDirectory'), useSession(s => s.cwd))
   const summary = useChangesSummary(value => value[changesSummaryUrl(sessionId, seq)])
   const state = useStore(store => store.byTab[tab.id])
   const host = usePresentedHost(value => value)
@@ -153,23 +153,37 @@ export function ReviewTab({
   const reviewFile = git?.files[index]
   const running = action?.kind === 'running'
   const feedback = phaseMessage(action, t)
-  const confirmRevert = (hunk: number | undefined): void => {
+  const confirmRevert = useCallback((hunk: number | undefined): void => {
     setPending(null)
     void revertChange(sessionId, seq, index, hunk)
-  }
-  const commit = (): void => {
+  }, [index, revertChange, seq, sessionId])
+  const commit = useCallback((): void => {
     void commitChanges(sessionId, seq, message).then((committed) => { if (committed) setMessage('') })
-  }
+  }, [commitChanges, message, seq, sessionId])
   const split = state?.split === true
   const wrap = state?.wrap === true
   const native = host !== null && host !== 'error' && host.available && phase !== 'nativeUnavailable'
-  const summaryState = summary === undefined || summary === 'loading' ? 'loading' : summary === 'missing' ? 'missing' : summary === 'error' ? 'error' : 'ready'
+  let summaryState: 'loading' | 'missing' | 'error' | 'ready'
+  if (summary === undefined || summary === 'loading') summaryState = 'loading'
+  else if (summary === 'missing') summaryState = 'missing'
+  else if (summary === 'error') summaryState = 'error'
+  else summaryState = 'ready'
+  const closeMenu = useCallback((): void => { setMenuOpen(false) }, [])
+  const selectFile = useCallback((id: string): void => {
+    actions.selected(tab.id, Number(id))
+    setMenuOpen(false)
+  }, [actions, tab.id])
+  const retryDiff = useCallback((): void => { void loadChangesDiff(sessionId, seq, index) }, [loadChangesDiff, sessionId, seq, index])
+  const retrySummary = useCallback((): void => { void loadChangesSummary(sessionId, seq) }, [loadChangesSummary, sessionId, seq])
+  const onMessageChange = useCallback((event: ChangeEvent<HTMLInputElement>): void => { setMessage(event.target.value) }, [])
+  const closePending = useCallback((): void => { setPending(null) }, [])
+  const confirmPending = useCallback((): void => { confirmRevert(pending?.hunk) }, [confirmRevert, pending])
   return (
     <div className={`${diffCss.root} ${css.root}`} data-changes-review data-review-state={summaryState}>
       <div className={diffCss.header}>
         {file === undefined
           ? <span className={css.selectorLabel}>{t('review.title', { turn: String(coordinates.turn) })}</span>
-          : <Menu className={css.selector} open={menuOpen} autoFocus portal align="start" dense onClose={() => { setMenuOpen(false) }}
+          : <Menu className={css.selector} open={menuOpen} autoFocus portal align="start" dense onClose={closeMenu}
             anchor={<button type="button" className={css.selectorButton} aria-haspopup="menu" aria-expanded={menuOpen}
               aria-label={t('review.selectFile')} title={file.display} data-review-file={file.path}
               onClick={() => { setMenuOpen(value => !value) }}>
@@ -181,7 +195,7 @@ export function ReviewTab({
               <span className={css.itemCounts}><Counts file={entry} t={t} /></span>
             </span> }))}
             selectedId={String(index)}
-            onSelect={(id) => { actions.selected(tab.id, Number(id)); setMenuOpen(false) }} />}
+            onSelect={selectFile} />}
         {file !== undefined && <span className={css.counts}><Counts file={file} t={t} /></span>}
         <span className={css.tools}>
           <Tooltip label={t(split ? 'review.unified' : 'review.split')} side="bottom" delayMs={500}>
@@ -229,10 +243,10 @@ export function ReviewTab({
       {summaryState === 'missing' && <p className={diffCss.status}>{t('diff.missing')}</p>}
       {summaryState === 'error' && <div className={diffCss.status}>
         <span>{t('diff.error')}</span>
-        <Button size="sm" onClick={() => { void loadChangesSummary(sessionId, seq) }}>{t('presented.retry')}</Button>
+        <Button size="sm" onClick={retrySummary}>{t('presented.retry')}</Button>
       </div>}
       {file !== undefined && <FileDiff state={diffState} split={split} wrap={wrap} t={t}
-        retry={() => { void loadChangesDiff(sessionId, seq, index) }}
+        retry={retryDiff}
         hunkActions={git === undefined ? undefined : {
           disabled: running,
           reverted: position => reviewFile?.reverted === true || reviewFile?.revertedHunks.includes(position) === true,
@@ -241,17 +255,17 @@ export function ReviewTab({
       {git !== undefined && !repositoryGone && <form className={css.commit} data-review-commit
         onSubmit={(event) => { event.preventDefault(); commit() }}>
         <Input className={css.commitMessage as string} value={message} placeholder={t('review.commitPlaceholder')} aria-label={t('review.commitPlaceholder')}
-          onChange={(event) => { setMessage(event.target.value) }} />
+          onChange={onMessageChange} />
         <Button type="submit" variant="primary" size="sm" disabled={running || !git.hasStaged || message.trim() === ''}>
           {t('review.commit')}
         </Button>
       </form>}
-      {file !== undefined && <Modal open={pending !== null} onClose={() => { setPending(null) }} tone="warning" closeLabel={t('review.close')}
+      {file !== undefined && <Modal open={pending !== null} onClose={closePending} tone="warning" closeLabel={t('review.close')}
         title={t(pending?.hunk === undefined ? 'review.confirmFileTitle' : 'review.confirmHunkTitle')}
         description={t(pending?.hunk === undefined ? 'review.confirmFile' : 'review.confirmHunk', { name: file.display })}
         footer={<>
-          <Button variant="secondary" onClick={() => { setPending(null) }}>{t('review.cancel')}</Button>
-          <Button variant="primary" data-modal-autofocus data-review-confirm onClick={() => { confirmRevert(pending?.hunk) }}>{t('review.confirmRevert')}</Button>
+          <Button variant="secondary" onClick={closePending}>{t('review.cancel')}</Button>
+          <Button variant="primary" data-modal-autofocus data-review-confirm onClick={confirmPending}>{t('review.confirmRevert')}</Button>
         </>} />}
     </div>
   )

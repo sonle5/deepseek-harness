@@ -444,7 +444,7 @@ describe('frame layout conversion', () => {
     try { writeFrameLayout(seeded) } finally { seeded.close() }
     const persistence = new SqliteSessionPersistence(ctx, ctx, { root }, {
       hasStoredJsonl: async () => false, list: async () => [], stat: async () => undefined,
-      deleteJsonl: async () => false, sweepDeleted: async () => {},
+      reserveDeletion: async () => { throw new Error('unexpected reserveDeletion') },
       prepare: async () => { throw new Error('no legacy history') },
     })
     await persistence.start()
@@ -691,7 +691,7 @@ describe('frame layout conversion', () => {
     } finally { seeded.close() }
     const persistence = new SqliteSessionPersistence(ctx, ctx, { root }, {
       hasStoredJsonl: async () => false, list: async () => [], stat: async () => undefined,
-      deleteJsonl: async () => false, sweepDeleted: async () => {},
+      reserveDeletion: async () => { throw new Error('unexpected reserveDeletion') },
       prepare: async () => { throw new Error('no legacy history') },
     })
     await persistence.start()

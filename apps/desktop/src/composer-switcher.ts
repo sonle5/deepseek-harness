@@ -175,7 +175,7 @@ export function installComposerSwitcher(options: ComposerSwitcherOptions): {
     const owner = options.window()
     if (owner === undefined || owner.isDestroyed() || event.sender !== owner.webContents
       || event.senderFrame === null || event.senderFrame !== owner.webContents.mainFrame
-      || !event.senderFrame.url.startsWith('dsh-app://app/')) throw new Error('Rejected Composer switcher command')
+      || !event.senderFrame.url.startsWith('dsh-app://app/')) throw /* plain-error: Only the owner's top frame at dsh-app://app/ may issue switcher IPC; other senders get a rejected invoke. */ new Error('Rejected Composer switcher command')
     return owner
   }
   const current = (): ComposerSwitcherState => composerSwitcherState(options.surface(), available,
@@ -189,14 +189,14 @@ export function installComposerSwitcher(options: ComposerSwitcherOptions): {
     try {
       return platformBounds(value, owner?.webContents.getZoomFactor())
     } catch {
-      throw new Error('Invalid Composer bounds')
+      throw /* plain-error: Bounds from the application document are untrusted; malformed values reject the invoke with this message. */ new Error('Invalid Composer bounds')
     }
   }
   const show = (bounds: unknown): void => {
     const owner = options.window()
     const surface = options.surface()
     if (owner === undefined || owner.isDestroyed() || surface === undefined) return
-    if (!available) throw new Error('Composer is not available')
+    if (!available) throw /* plain-error: A build or OS without Composer rejects the document's show invoke with this message. */ new Error('Composer is not available')
     const area = validBounds(bounds, owner)
     lastBounds = area
     // Blocking overlays own the surface; the renderer retries once they release.
@@ -242,7 +242,7 @@ export function installComposerSwitcher(options: ComposerSwitcherOptions): {
   }
   const revealReport = async (): Promise<void> => {
     const surface = options.surface()
-    if (surface?.reportPath === undefined || surface.revealReport === undefined) throw new Error('No Composer crash report')
+    if (surface?.reportPath === undefined || surface.revealReport === undefined) throw /* plain-error: The renderer's reveal invoke rejects while no report exists; Electron transports only the message. */ new Error('No Composer crash report')
     await surface.revealReport()
   }
   const select = (product: ComposerProduct | 'toggle'): void => {
@@ -254,11 +254,11 @@ export function installComposerSwitcher(options: ComposerSwitcherOptions): {
   // validated here rather than trusted from the application document: it is a
   // different renderer, and malformed input must not reach the Composer view.
   const navigate = (request: unknown): void => {
-    if (typeof request !== 'object' || request === null) throw new Error('Invalid Composer navigation request')
+    if (typeof request !== 'object' || request === null) throw /* plain-error: Navigation from the application document is validated here; malformed input rejects the invoke by message. */ new Error('Invalid Composer navigation request')
     const { view, app } = request as { view?: unknown; app?: unknown }
-    if (typeof view !== 'string' || view === '') throw new Error('Invalid Composer navigation request')
+    if (typeof view !== 'string' || view === '') throw /* plain-error: Composer views are named strings; a non-string or empty view rejects the invoke by message. */ new Error('Invalid Composer navigation request')
     if (app !== undefined && app !== 'codex' && app !== 'vscode' && app !== 'claude') {
-      throw new Error('Invalid Composer navigation request')
+      throw /* plain-error: A navigation product tab outside the three Composer apps rejects the invoke by message. */ new Error('Invalid Composer navigation request')
     }
     options.surface()?.navigate?.(
       app === undefined ? { view } : { view, app },

@@ -7,7 +7,7 @@
  * adopt.
  */
 
-import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver'
+import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver/types'
 import {
   DEFAULT_FONT_SIZES, DEFAULT_PREFERENCE, DEFAULT_REDUCE_MOTION, FONT_ROLES, FONT_SIZE_SPECS, fontFamilyVariable,
   normalizeFontFamily, REDUCED_MOTION_ATTRIBUTE,

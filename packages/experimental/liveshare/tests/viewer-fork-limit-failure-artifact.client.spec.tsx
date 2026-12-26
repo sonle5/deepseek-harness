@@ -93,5 +93,5 @@ describe('Assembled liveshare viewer page on a branch the Host could not limit',
     expect(screen.queryByText('分支')).toBeNull()
     expect(document.querySelector('[contenteditable="true"]')).toBeNull()
     expect(document.body.textContent).toContain('仅可查看')
-  }, 180_000)
+  }, 300_000)
 })

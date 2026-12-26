@@ -287,10 +287,10 @@
 }
 
 /* Browsers below 768px stack the section list above the section and turn it
-   into a horizontal strip. Windows custom captions and macOS native titlebars
-   retain the sidebar; their independent root markers exclude both
-   window-chrome layouts. Linux follows the browser layout. The selected cell
-   receives initial focus and scrolls into view when the page opens. */
+   into a horizontal strip. Windows and Linux custom captions and macOS native
+   titlebars retain the sidebar; their independent root markers exclude both
+   window-chrome layouts. The selected cell receives initial focus and scrolls
+   into view when the page opens. */
 @media (max-width: 767px) {
   /* Window-chrome layouts keep the sidebar but narrow it and the column
      gutters, so a section keeps its controls inside their rows. */

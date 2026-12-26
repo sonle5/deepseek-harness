@@ -6,7 +6,9 @@ name: Release Desktop · macOS · Apple Silicon
 # verdict; with none of them it builds today's ad-hoc signed DMG and says so in
 # the job summary. A partial set fails. Secret names and formats are documented
 # in apps/desktop/packaging/README.md#macos-hosted-release. A pull request that
-# changes this file runs it too, so the change is exercised before it merges.
+# changes this file runs it too, so the change is exercised before it merges;
+# fork repositories skip that PR rehearsal because this fork routes macOS CI to
+# a self-hosted Mac and has no hosted macOS capacity.
 
 on:
   workflow_dispatch:
@@ -14,6 +16,10 @@ on:
     tags: ['dsh-v*']
   pull_request:
     paths: ['.github/workflows/macos-release.yml']
+
+env:
+  # Experimental TypeScript compiler switch (docs/development.md#typescript-project-layout).
+  DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
 
 permissions:
   contents: read
@@ -24,6 +30,9 @@ concurrency:
 
 jobs:
   package:
+    # Hosted macOS runners are unavailable to forks; tags and manual dispatches
+    # still exercise the release build.
+    if: github.event_name != 'pull_request' || github.event.repository.fork != true
     runs-on: macos-latest
     timeout-minutes: 150
     defaults:

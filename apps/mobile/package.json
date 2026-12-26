@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-mobile",
   "description": "React Native shell that shows one deployment's Sessions through the bundled Web client",
-  "version": "0.2.3-alpha.3",
+  "version": "0.4.0-alpha.1",
   "private": true,
   "license": "MIT",
   "type": "module",

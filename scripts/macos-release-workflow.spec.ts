@@ -19,7 +19,7 @@ interface Step {
 const workflow = yaml.load(readFileSync(resolve(import.meta.dirname, '../.github/workflows/macos-release.yml'), 'utf8')) as {
   on: Record<string, unknown>
   permissions: Record<string, string>
-  jobs: Record<string, { 'runs-on': string; steps: Step[] }>
+  jobs: Record<string, { 'runs-on': string; if?: string; steps: Step[] }>
 }
 const steps = workflow.jobs.package!.steps
 const step = (name: string): Step => {
@@ -52,11 +52,12 @@ function selectMode(values: Record<string, string>): ModeSelection {
 }
 
 describe('macOS hosted release workflow', () => {
-  it('runs on a hosted Apple Silicon Mac for manual and tag releases, and for changes to itself, with read-only permissions', () => {
+  it('runs on a hosted Apple Silicon Mac for manual and tag releases, and for changes to itself outside forks, with read-only permissions', () => {
     expect(workflow.on).toEqual({ workflow_dispatch: null, push: { tags: ['dsh-v*'] },
       pull_request: { paths: ['.github/workflows/macos-release.yml'] } })
     expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(workflow.jobs.package!['runs-on']).toBe('macos-latest')
+    expect(workflow.jobs.package!.if).toBe("github.event_name != 'pull_request' || github.event.repository.fork != true")
     expect(step('Select signing mode').env).toEqual(Object.fromEntries(SECRETS.map(name => [name, `\${{ secrets.${name} }}`])))
     expect(SECRETS).toEqual(['MACOS_CERTIFICATE_P12_BASE64', 'MACOS_CERTIFICATE_PASSWORD', 'MACOS_SIGNING_IDENTITY', 'MACOS_TEAM_ID',
       'APPLE_API_KEY_P8_BASE64', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER'])

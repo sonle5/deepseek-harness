@@ -6,7 +6,7 @@ English | [中文](2026-12-01-conversation-scoped-approval-grants.zh.md)
 
 ## Problem
 
-[The approval seam](2026-07-06-approval-seam.md) granted only the request that asked. A Web user who allowed a Read Only Session to write in the workspace was asked again for every identical escalation, while Codex offers an answer for the rest of the conversation. The client card already supported a third action, but the seam had no answer that outlived one call.
+[The approval seam](../../archived/feature/2026-07-06-approval-seam.md) granted only the request that asked. A Web user who allowed a Read Only Session to write in the workspace was asked again for every identical escalation, while Codex offers an answer for the rest of the conversation. The client card already supported a third action, but the seam had no answer that outlived one call.
 
 ## Decision
 

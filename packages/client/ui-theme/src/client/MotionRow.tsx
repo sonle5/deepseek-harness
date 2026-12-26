@@ -4,6 +4,7 @@
  * non-essential motion regardless of the OS; off follows the OS
  * `prefers-reduced-motion` setting.
  */
+import { useCallback } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -29,6 +30,9 @@ export type MotionRowComponentProps =
  */
 export function MotionRow({ t, setReduceMotion, useStore }: MotionRowComponentProps) {
   const reduceMotion = useStore(s => s.reduceMotion)
+  const changeReduceMotion = useCallback((next: boolean): void => {
+    setReduceMotion(next ? 'on' : 'system')
+  }, [setReduceMotion])
   return (
     <div className={css.row}>
       <div className={css.rowText}>
@@ -38,7 +42,7 @@ export function MotionRow({ t, setReduceMotion, useStore }: MotionRowComponentPr
       <Switch
         checked={reduceMotion === 'on'}
         label={t('motion.title')}
-        onChange={(on) => { setReduceMotion(on ? 'on' : 'system') }}
+        onChange={changeReduceMotion}
       />
     </div>
   )

@@ -36,7 +36,7 @@ describe('copying .worktreeinclude files into a new worktree', () => {
     await writeFile(join(root, 'scratch.txt'), 'not listed\n')
     await symlink('.env', join(root, '.env.link'))
     ctx = await harness(root)
-    const first = testAgent(ctx, root, 'first')
+    const first = await testAgent(ctx, root, 'first')
 
     const result = await ctx.worktrees.create(first, { name: 'with-env' })
 
@@ -49,7 +49,7 @@ describe('copying .worktreeinclude files into a new worktree', () => {
 
     // A second worktree from the source copies nothing out of the first one inside the pool.
     await writeFile(join(result.path, '.env.pool'), 'POOL=1\n')
-    const second = testAgent(ctx, root, 'second')
+    const second = await testAgent(ctx, root, 'second')
     const next = await ctx.worktrees.create(second, { name: 'second' })
     expect(existsSync(join(next.path, '.agents'))).toBe(false)
     expect(await contents(join(next.path, '.env'))).toBe('SECRET=1\n')
@@ -60,7 +60,7 @@ describe('copying .worktreeinclude files into a new worktree', () => {
     await writeFile(join(root, '.worktreeinclude'), 'tracked.txt\n')
     await writeFile(join(root, 'tracked.txt'), 'edited\n')
     ctx = await harness(root)
-    const agent = testAgent(ctx, root)
+    const agent = await testAgent(ctx, root)
 
     const result = await ctx.worktrees.create(agent, { name: 'tracked' })
     expect(await contents(join(result.path, 'tracked.txt'))).toBe('initial\n')
@@ -68,7 +68,7 @@ describe('copying .worktreeinclude files into a new worktree', () => {
 
     await rm(join(root, '.worktreeinclude'))
     await writeFile(join(root, '.env'), 'SECRET=1\n')
-    const other = testAgent(ctx, root, 'other')
+    const other = await testAgent(ctx, root, 'other')
     const plain = await ctx.worktrees.create(other, { name: 'plain' })
     expect(existsSync(join(plain.path, '.env'))).toBe(false)
   })
@@ -78,7 +78,7 @@ describe('removing the worktree a Session created', () => {
   it('returns the Session to the source checkout, removes the checkout, and keeps the branch', async () => {
     const root = await repo()
     ctx = await harness(root)
-    const agent = testAgent(ctx, root)
+    const agent = await testAgent(ctx, root)
     const created = await ctx.worktrees.create(agent, { name: 'done' })
     await mkdir(join(created.path, 'nested'))
     await ctx.workingDirectory.set(agent, join(created.path, 'nested'))
@@ -97,7 +97,7 @@ describe('removing the worktree a Session created', () => {
   it('removes the innermost of two created worktrees that contain the working directory', async () => {
     const root = await repo()
     ctx = await harness(root)
-    const agent = testAgent(ctx, root)
+    const agent = await testAgent(ctx, root)
     const outer = await ctx.worktrees.create(agent, { name: 'outer' })
     const inner = await ctx.worktrees.create(agent, { name: 'inner' })
     expect(inner.path.startsWith(`${outer.path}${sep}`)).toBe(true)
@@ -113,7 +113,7 @@ describe('removing the worktree a Session created', () => {
   it('keeps a checkout with uncommitted changes unless forced', async () => {
     const root = await repo()
     ctx = await harness(root)
-    const agent = testAgent(ctx, root)
+    const agent = await testAgent(ctx, root)
     const created = await ctx.worktrees.create(agent, { name: 'dirty' })
     await writeFile(join(created.path, 'untracked.txt'), 'draft\n')
 
@@ -135,25 +135,25 @@ describe('removing the worktree a Session created', () => {
     await writeFile(join(root, '.env'), 'SECRET=1\n')
     await symlink('.env', join(root, '.env.link'))
     ctx = await harness(root)
-    const clean = testAgent(ctx, root, 'clean')
+    const clean = await testAgent(ctx, root, 'clean')
     const copied = await ctx.worktrees.create(clean, { name: 'copied' })
     // Ignored output the include patterns do not select is not counted.
     await mkdir(join(copied.path, 'build'))
     await writeFile(join(copied.path, 'build/out.js'), '1\n')
     await expect(ctx.worktrees.remove(clean)).resolves.toEqual(copied)
 
-    const edited = testAgent(ctx, root, 'edited')
+    const edited = await testAgent(ctx, root, 'edited')
     const changed = await ctx.worktrees.create(edited, { name: 'edited' })
     await writeFile(join(changed.path, '.env'), 'SECRET=2\n')
     await expect(ctx.worktrees.remove(edited)).rejects.toMatchObject({ code: 'WORKTREE_DIRTY' })
     expect(await contents(join(changed.path, '.env'))).toBe('SECRET=2\n')
 
-    const added = testAgent(ctx, root, 'added')
+    const added = await testAgent(ctx, root, 'added')
     const fresh = await ctx.worktrees.create(added, { name: 'added' })
     await writeFile(join(fresh.path, '.env.local'), 'LOCAL=1\n')
     await expect(ctx.worktrees.remove(added)).rejects.toMatchObject({ code: 'WORKTREE_DIRTY' })
 
-    const relinked = testAgent(ctx, root, 'relinked')
+    const relinked = await testAgent(ctx, root, 'relinked')
     const linked = await ctx.worktrees.create(relinked, { name: 'relinked' })
     await rm(join(linked.path, '.env.link'))
     await symlink('.env.other', join(linked.path, '.env.link'))
@@ -167,7 +167,7 @@ describe('removing the worktree a Session created', () => {
   it('refuses outside a created worktree and for a locked checkout, and forgets a directory already deleted', async () => {
     const root = await repo()
     ctx = await harness(root)
-    const agent = testAgent(ctx, root)
+    const agent = await testAgent(ctx, root)
     await expect(ctx.worktrees.remove(agent)).rejects.toMatchObject({ code: 'WORKTREE_NOT_ENTERED' })
 
     const locked = await ctx.worktrees.create(agent, { name: 'locked' })
@@ -176,7 +176,7 @@ describe('removing the worktree a Session created', () => {
     expect(ctx.workingDirectory.get(agent.session)).toBe(locked.path)
     await git(root, 'worktree', 'unlock', locked.path)
 
-    const other = testAgent(ctx, root, 'gone')
+    const other = await testAgent(ctx, root, 'gone')
     const gone = await ctx.worktrees.create(other, { name: 'gone' })
     await rm(gone.path, { recursive: true, force: true })
     await git(root, 'worktree', 'prune')
@@ -187,7 +187,7 @@ describe('removing the worktree a Session created', () => {
   it('rejects a removal cancelled before it starts and every removal after disposal', async () => {
     const root = await repo()
     ctx = await harness(root)
-    const agent = testAgent(ctx, root)
+    const agent = await testAgent(ctx, root)
     const created = await ctx.worktrees.create(agent, { name: 'kept' })
     const controller = new AbortController()
     controller.abort(new Error('caller stopped'))

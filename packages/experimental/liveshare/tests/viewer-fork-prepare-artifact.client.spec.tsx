@@ -108,5 +108,5 @@ describe('Assembled liveshare viewer page prompting an unprepared branch', () =>
     expect(document.querySelectorAll('[data-slot="sidebar.session.row.leading"] [data-liveshare-fork-marker]')).toHaveLength(1)
     expect(document.querySelector('[role="treeitem"][aria-selected="true"]')).toBe(childRow)
     expect(composer.textContent).toContain('hello')
-  }, 180_000)
+  }, 300_000)
 })

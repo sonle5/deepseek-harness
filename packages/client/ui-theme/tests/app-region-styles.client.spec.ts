@@ -109,11 +109,6 @@ const CHROME_ROWS: readonly ChromeRow[] = [
     markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
   },
   {
-    file: PLUGIN_MANAGER,
-    selector: '.moreHead',
-    markup: 'client/ui-plugin-manager/src/client/PluginManagerPage.tsx',
-  },
-  {
     file: 'client/ui-product-switcher/src/client/ComposerView.module.css',
     selector: '.dragBand',
     markup: 'client/ui-product-switcher/src/client/ComposerView.tsx',

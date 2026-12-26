@@ -65,9 +65,9 @@ export function readTar(archive: Uint8Array): Map<string, Uint8Array> {
   while (offset + TAR_BLOCK <= archive.byteLength) {
     const header = archive.subarray(offset, offset + TAR_BLOCK)
     if (header.every(byte => byte === 0)) break
-    if (decoder.decode(header.subarray(257, 262)) !== 'ustar') throw new Error('apps/mobile: bundle archive is not ustar')
+    if (decoder.decode(header.subarray(257, 262)) !== 'ustar') throw /* plain-error: the archive comes from this app's pack-bundle script; a bad header is a build defect the launch screen reports as text */ new Error('apps/mobile: bundle archive is not ustar')
     const size = Number.parseInt(decoder.decode(header.subarray(124, 136)).replace(/\0.*$/u, '').trim(), 8)
-    if (!Number.isSafeInteger(size) || size < 0) throw new Error('apps/mobile: bundle archive entry has no valid size')
+    if (!Number.isSafeInteger(size) || size < 0) throw /* plain-error: a malformed entry size is a build defect in the app's own archive; the launch screen reports the message */ new Error('apps/mobile: bundle archive entry has no valid size')
     const name = decoder.decode(header.subarray(0, 100)).replace(/\0.*$/u, '')
     const type = String.fromCharCode(header[156] ?? 0)
     const start = offset + TAR_BLOCK
@@ -93,7 +93,7 @@ export function unpack(asset: Uint8Array): Map<string, Uint8Array> {
     if (!name.startsWith(ARCHIVE_PREFIX)) continue
     files.set(name.slice(ARCHIVE_PREFIX.length), body)
   }
-  if (!files.has('index.html')) throw new Error('apps/mobile: bundled client has no index.html')
+  if (!files.has('index.html')) throw /* plain-error: a bundle without index.html is a build defect; the launch screen reports the message */ new Error('apps/mobile: bundled client has no index.html')
   return files
 }
 
@@ -119,7 +119,7 @@ export interface LoadedBundle {
 export async function loadBundle(readAsset: () => Promise<Uint8Array>, base: string): Promise<LoadedBundle> {
   const files = unpack(await readAsset())
   const index = files.get('index.html')
-  if (index === undefined) throw new Error('apps/mobile: bundled client has no index.html')
+  if (index === undefined) throw /* plain-error: unpack() above already rejected a bundle without index.html; this repeats the guarantee for the map lookup */ new Error('apps/mobile: bundled client has no index.html')
   const directory = new Directory(Paths.document, 'web')
   if (directory.exists) directory.delete()
   directory.create({ intermediates: true })

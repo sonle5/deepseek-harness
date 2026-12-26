@@ -17,7 +17,7 @@
  * `aria-checked` carries the current product; the menu shares the trigger's
  * accessible name, and the open trigger names the list in `aria-controls`.
  */
-import { useId, useState } from 'react'
+import { useCallback, useId, useState } from 'react'
 import clsx from 'clsx'
 import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -56,19 +56,21 @@ export function ProductControl({ value, label, superharness, composer, onChange,
   const [open, setOpen] = useState(false)
   const listId = useId()
   const labels: Record<ComposerProduct, string> = { superharness, composer }
+  const close = useCallback((): void => { setOpen(false) }, [])
+  const select = useCallback((id: string): void => {
+    setOpen(false)
+    onChange(id as ComposerProduct)
+  }, [onChange])
   return (
     <Menu
       open={open}
-      onClose={() => { setOpen(false) }}
+      onClose={close}
       items={PRODUCTS.map(id => ({ id, label: labels[id] }))}
       selectedId={value}
       radio
       label={label}
       listId={listId}
-      onSelect={(id) => {
-        setOpen(false)
-        onChange(id as ComposerProduct)
-      }}
+      onSelect={select}
       side="bottom"
       align="start"
       // The sidebar logo row clips its overflow, so the list cannot live inside

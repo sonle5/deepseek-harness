@@ -110,8 +110,9 @@ async function mount(options: {
     describeBinding={options.describe ?? describeBinding}
     recording={recording} t={makeTranslate(en)}
     onClose={onClose} onSaved={onSaved} onError={onError} />)
-  // The enabled recorder focuses itself in a passive effect, which can run after the commit that enables it.
-  if (options.recording === undefined) await waitFor(() => { expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Press a shortcut' })) })
+  // The enabled recorder focuses itself in a passive effect, which can run after the commit that enables it;
+  // coverage instrumentation can delay that first effect past waitFor's default 1s bound.
+  if (options.recording === undefined) await waitFor(() => { expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Press a shortcut' })) }, { timeout: 5_000 })
   return { registry, persistence, storage, onClose, onSaved, onError, recording, view }
 }
 const press = (code: string, extra: KeyboardEventInit = {}) => {

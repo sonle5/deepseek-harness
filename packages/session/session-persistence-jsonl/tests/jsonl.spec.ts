@@ -2,7 +2,7 @@ import { type MessageId, createMessage } from '@deepseek-ai/dsh-llm'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import { appendFile, mkdtemp, mkdir, open, rename, rm, readFile, writeFile, readdir, stat, symlink, utimes } from 'node:fs/promises'
+import { appendFile, mkdtemp, mkdir, open, rm, readFile, writeFile, readdir, stat, symlink, utimes } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -11,8 +11,6 @@ import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq, type SessionId } 
 import type { SessionEvent, SessionHeader } from '@deepseek-ai/dsh-session'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
-import type { JsonlSessionPersistence as JsonlBackendClass } from '../src/index.ts'
-import { sweepDeletedTombstones, sweepStartupTombstones } from '../src/sweep.ts'
 import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath,
   logPath, parseGenerationLogFilename, projectDir, projectKey, scanLog, sessionDir, SessionLogScanner,
@@ -24,7 +22,9 @@ import {
 import { runLiveWritePathContract } from '../../session-persistence/tests/live-write-contract.ts'
 import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
 import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
-import SessionStore from '@deepseek-ai/dsh-session'
+import { DURABLE_MKDIR_STAGING_PREFIX } from '../src/win32.ts'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 const statRace = vi.hoisted(() => ({
   path: undefined as string | undefined,
@@ -44,15 +44,17 @@ const readdirFailure = vi.hoisted(() => ({
 }))
 
 /**
- * While active, every `readdir` and `stat` waits `delayMs`, records how many
- * such calls overlap, and fails with the error registered for its path.
+ * While active, every `readdir` and `stat` waits `delayMs`, records its path
+ * and how many such calls overlap, and fails with the error registered for its path.
  */
 const listingProbe = vi.hoisted(() => ({
   active: false,
   delayMs: 0,
   inFlight: 0,
   maxInFlight: 0,
+  paths: [] as string[],
   failures: new Map<string, Error>(),
+  beforeRead: undefined as ((path: string) => Promise<void> | void) | undefined,
 }))
 
 const readTally = vi.hoisted(() => ({
@@ -79,10 +81,12 @@ const pausedRead = vi.hoisted(() => ({
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   const probeListingRead = async <T>(path: string, read: () => Promise<T>): Promise<T> => {
+    listingProbe.paths.push(path)
     listingProbe.inFlight += 1
     listingProbe.maxInFlight = Math.max(listingProbe.maxInFlight, listingProbe.inFlight)
     try {
       await new Promise(resolvePromise => setTimeout(resolvePromise, listingProbe.delayMs))
+      await listingProbe.beforeRead?.(path)
       const failure = listingProbe.failures.get(path)
       if (failure !== undefined) throw failure
       return await read()
@@ -365,118 +369,6 @@ runPersistenceContract('jsonl-none', async () => {
   }
 })
 
-describe('permanent delete', () => {
-  it('renames the Session directory to a tombstone and sweeps it on the next startup', async () => {
-    const dir = await freshRoot()
-    const ctx = new Context()
-    await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
-    const m = meta('deleted-at', '/work')
-    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
-    const project = projectDir(dir, m.cwd)
-    const sessionPath = sessionDir(dir, m.cwd, m.id)
-    expect(await readdir(project)).toEqual([encodeSegment(m.id)])
-
-    // Crash between the rename and the removal: the directory is gone under its own name.
-    const fsPromises = await import('node:fs/promises')
-    vi.spyOn(fsPromises, 'rm').mockRejectedValueOnce(
-      Object.assign(new Error('disk full'), { code: 'ENOSPC' }),
-    )
-    await expect(ctx.sessionPersistence.delete(m.id)).rejects.toThrow(/disk full/)
-    expect(await readdir(project)).toEqual([expect.stringMatching(/^\.deleted-at\.deleting-[0-9a-f]{12}$/)])
-
-    // Listing skips the tombstone; the startup sweep that reclaims it is covered below.
-    expect((await ctx.sessionPersistence.list()).map(snapshot => snapshot.header.id)).not.toContain(m.id)
-    expect(await stat(sessionPath).catch(() => undefined)).toBeUndefined()
-    // A live provider sweeps its own root on demand, through the typed class.
-    const service = ctx.get('sessionPersistence') as JsonlBackendClass
-    await expect(service.sweepDeleted()).resolves.toBeUndefined()
-    expect(await readdir(project)).toEqual([])
-    // A directory that vanishes between lookup and rename is another surface's delete:
-    // recreate it as a real Session, then remove it underneath the rename.
-    await writeLog(ctx.sessionPersistence, m, oneTurnLog())
-    const vanish = vi.spyOn(fsPromises, 'rename').mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'ENOENT' }))
-    await expect(ctx.sessionPersistence.delete(m.id)).resolves.toBeUndefined()
-    expect(vanish).toHaveBeenCalled()
-    // Any other rename failure is reported, and the Session stays whole.
-    vanish.mockRestore()
-    const denied = vi.spyOn(fsPromises, 'rename').mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
-    await expect(ctx.sessionPersistence.delete(m.id)).rejects.toThrow(/denied/)
-    expect(denied).toHaveBeenCalled()
-    denied.mockRestore()
-    expect((await ctx.sessionPersistence.list()).map(snapshot => snapshot.header.id)).toContain(m.id)
-    await ctx.fiber.dispose()
-  })
-})
-
-describe('tombstone sweep edge paths', () => {
-  it('treats an absent root as nothing to sweep', async () => {
-    const dir = await freshRoot()
-    const ctx = new Context()
-    await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
-    await rm(dir, { recursive: true })
-    const service = ctx.get('sessionPersistence') as JsonlBackendClass
-    await expect(service.sweepDeleted()).resolves.toBeUndefined()
-    await ctx.fiber.dispose()
-  })
-
-  it('a sweep that cannot read the root reports the failure to its caller', async () => {
-    const dir = await freshRoot()
-    const ctx = new Context()
-    const logged: string[] = []
-    ctx.logger.warn = ((message: unknown) => { logged.push(String(message)) }) as typeof ctx.logger.warn
-    const fsPromises = await import('node:fs/promises')
-    const readdirFailure = vi.spyOn(fsPromises, 'readdir')
-    try {
-      await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
-      // A startup sweep that cannot read the root warns and leaves the provider serving.
-      readdirFailure.mockImplementation(() => Promise.reject(Object.assign(new Error('denied'), { code: 'EACCES' })))
-      await expect(sweepStartupTombstones(ctx, dir)).resolves.toBeUndefined()
-      expect(logged.some(line => /leftover delete tombstones were not removed/.test(line))).toBe(true)
-    } finally {
-      readdirFailure.mockRestore()
-      await ctx.fiber.dispose()
-    }
-  })
-
-  it('skips non-directories at the root and reclaims tombstones beside real projects', async () => {
-    const dir = await freshRoot()
-    // A loose file at the root is not a project and is left alone.
-    await writeFile(join(dir, 'notes.txt'), 'x')
-    const project = join(dir, '--work--')
-    await mkdir(project, { recursive: true })
-    const tombstone = join(project, '.gone.deleting-0123456789ab')
-    await mkdir(tombstone)
-    await writeFile(join(dir, 'kept.txt'), 'y')
-
-    await sweepDeletedTombstones(dir)
-
-    expect(await readdir(project)).toEqual([])
-    expect(await readdir(dir)).toEqual(expect.arrayContaining(['--work--', 'kept.txt']))
-  })
-})
-
-describe('permanent-delete tombstones at startup', () => {
-  it('reclaims a tombstone a crash left before the provider serves listings', async () => {
-    const dir = await freshRoot()
-    const m = meta('crashed-delete', '/work')
-    const first = new Context()
-    await first.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
-    await writeLog(first.sessionPersistence, m, oneTurnLog())
-    await first.fiber.dispose()
-    // Simulate the crash: the directory carries only its tombstone name.
-    const project = projectDir(dir, m.cwd)
-    const encoded = encodeSegment(m.id)
-    await rename(join(project, encoded), join(project, `.${encoded}.deleting-0123456789ab`))
-
-    const restarted = new Context()
-    await restarted.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
-
-    expect(await readdir(project)).toEqual([])
-    expect((await restarted.sessionPersistence.list()).map(snapshot => snapshot.header.id)).not.toContain(m.id)
-    await restarted.fiber.dispose()
-  })
-})
-
 runLiveWritePathContract('jsonl', LIVE_WRITE_BATCH_MAX_DELAY_MS, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-jsonl-live-'))
   dirs.push(dir)
@@ -484,6 +376,7 @@ runLiveWritePathContract('jsonl', LIVE_WRITE_BATCH_MAX_DELAY_MS, async () => {
     const ctx = new Context()
     liveContexts.push(ctx)
     await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(JsonlSessionPersistence, { root: dir, compression: 'none' })
     return ctx
   }
@@ -575,10 +468,12 @@ describe('JsonlSessionPersistence: format helpers', () => {
     ))
     expect(scan.meta).toEqual(full)
     expect(scan.inheritedEventCount).toBe(3)
-    const side: SessionHeader = { ...full, origin: 'side' }
-    expect(scanLog(Buffer.from(
-      `${[toHeaderLine(side, SessionLogOffset(3)), ...events].map(value => JSON.stringify(value)).join('\n')}\n`,
-    )).meta).toEqual(side)
+    for (const origin of ['side', 'rewind'] as const) {
+      const child: SessionHeader = { ...full, origin }
+      expect(scanLog(Buffer.from(
+        `${[toHeaderLine(child, SessionLogOffset(3)), ...events].map(value => JSON.stringify(value)).join('\n')}\n`,
+      )).meta).toEqual(child)
+    }
   })
 
   it.each([
@@ -3035,7 +2930,9 @@ describe('JsonlSessionPersistence listing concurrency', () => {
     listingProbe.delayMs = 0
     listingProbe.inFlight = 0
     listingProbe.maxInFlight = 0
+    listingProbe.paths.length = 0
     listingProbe.failures.clear()
+    listingProbe.beforeRead = undefined
     await listingCtx.fiber.dispose()
     await rm(listingRoot, { recursive: true, force: true })
   })
@@ -3075,6 +2972,24 @@ describe('JsonlSessionPersistence listing concurrency', () => {
     for (const listing of listings) expect(listing.map(s => s.header.id).sort()).toEqual(expected)
   })
 
+  it('reads the root, each project, and each Session directory once in a cold listing', async () => {
+    await seed('/work-a', ['once-a1', 'once-a2'])
+    await seed('/work-b', ['once-b1'])
+    const projects = await directoriesOf(listingRoot)
+    const sessions = (await Promise.all(projects.map(directoriesOf))).flat()
+    const directories = [listingRoot, ...projects, ...sessions]
+    const cold = new Context()
+    try {
+      await cold.plugin(JsonlSessionPersistence, { root: listingRoot, compression: 'none', listConcurrency: 2 })
+      listingProbe.active = true
+      expect((await cold.sessionPersistence.list()).map(s => s.header.id).sort()).toEqual(['once-a1', 'once-a2', 'once-b1'])
+      listingProbe.active = false
+    } finally {
+      await cold.fiber.dispose()
+    }
+    expect(listingProbe.paths.filter(path => directories.includes(path)).sort()).toEqual([...directories].sort())
+  })
+
   it('reports the failure a sequential traversal would reach first', async () => {
     await seed('/work-a', ['order-a1', 'order-a2'])
     await seed('/work-b', ['order-b1', 'order-b2'])
@@ -3092,5 +3007,44 @@ describe('JsonlSessionPersistence listing concurrency', () => {
     await expect(listingCtx.sessionPersistence.list()).rejects.toBe(laterSessionFailure)
     listingProbe.failures.set(earlierSession, earlierSessionFailure)
     await expect(listingCtx.sessionPersistence.list()).rejects.toBe(earlierSessionFailure)
+  })
+
+  it('skips durable-mkdir staging directories under the root during listing and lookup', async () => {
+    await seed('/work-a', ['staging-kept'])
+    const staging = join(listingRoot, `${DURABLE_MKDIR_STAGING_PREFIX}cMduhM`)
+    await mkdir(staging)
+    const cold = new Context()
+    try {
+      await cold.plugin(JsonlSessionPersistence, { root: listingRoot, compression: 'none', listConcurrency: 2 })
+      listingProbe.beforeRead = async (path) => {
+        if (path === staging) await rm(staging, { recursive: true, force: true })
+      }
+      listingProbe.active = true
+      expect((await cold.sessionPersistence.list()).map(s => s.header.id)).toEqual(['staging-kept'])
+      expect(await cold.sessionPersistence.stat(brandString<SessionId>('absent'))).toBeUndefined()
+      listingProbe.active = false
+    } finally {
+      await cold.fiber.dispose()
+    }
+    expect(listingProbe.paths).not.toContain(staging)
+  })
+
+  it('ignores a project directory that vanishes between root discovery and project scan', async () => {
+    await seed('/work-a', ['vanish-kept'])
+    await seed('/work-b', ['vanish-gone'])
+    const vanishedProject = projectDir(listingRoot, '/work-b')
+    const cold = new Context()
+    try {
+      await cold.plugin(JsonlSessionPersistence, { root: listingRoot, compression: 'none', listConcurrency: 2 })
+      listingProbe.beforeRead = async (path) => {
+        if (path === vanishedProject) await rm(vanishedProject, { recursive: true, force: true })
+      }
+      listingProbe.active = true
+      expect((await cold.sessionPersistence.list()).map(s => s.header.id)).toEqual(['vanish-kept'])
+      listingProbe.active = false
+    } finally {
+      await cold.fiber.dispose()
+    }
+    expect(listingProbe.paths).toContain(vanishedProject)
   })
 })

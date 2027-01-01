@@ -11,6 +11,10 @@ permissions:
   issues: read
   pull-requests: read
 
+env:
+  # Experimental TypeScript compiler switch (docs/development.md#typescript-project-layout).
+  DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
+
 # Agents push, label and review in bursts; every event re-validates the same
 # pull request against its current metadata, so only the newest run matters.
 # The job itself stays unconditional (it is a required check).

@@ -232,13 +232,13 @@ export async function readRecord(directory: string, seq: number): Promise<Loaded
   const address = async (git: GitRunner | null): Promise<Repository | undefined> => {
     const { repository: location } = stored
     if (location === undefined) return undefined
-    if (git === null) throw new Error('git is unavailable to read the turn snapshots')
+    if (git === null) throw /* plain-error: record materialization documents git unavailability as a rejection; callers report the message. */ new Error('git is unavailable to read the turn snapshots')
     return { git, workspace: gitWorkspace(location.root, location.gitDir, await canonicalPath(directory), location.alternate) }
   }
   const side = (side: StoredSide, repository: Repository | undefined): ContentSource => {
     switch (side.kind) {
       case 'snapshot':
-        if (repository === undefined) throw new Error('a snapshot side names no repository')
+        if (repository === undefined) throw /* plain-error: a snapshot side that names no repository is a malformed stored record; callers report the message. */ new Error('a snapshot side names no repository')
         return { kind: 'snapshot', repository, tree: side.tree, path: side.path }
       case 'absent': return side
       case 'file': return { kind: 'file', file: join(directory, 'captures', side.name), binary: side.binary }

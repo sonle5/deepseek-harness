@@ -1,4 +1,4 @@
-/* One icon in the Session row's resting seat, sized to the row's 20px line. */
+/* The change request icon in the Session row's resting seat, sized to the row's 20px line. */
 .icon {
   display: inline-flex;
   flex: none;
@@ -6,25 +6,6 @@
   justify-content: center;
   height: 20px;
   color: var(--dsw-alias-label-tertiary);
-}
-
-/* A worktree Session's glyph and branch name; the name clips so the row title keeps its room. */
-.worktree {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  height: 20px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
-.branch {
-  max-width: 96px;
-  overflow: hidden;
-  font-size: 12px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Hover card section: the card keeps one dark surface in both themes, so it
@@ -64,7 +45,6 @@
   min-width: 0;
 }
 
-.hoverBranch,
 .hoverTitle {
   overflow: hidden;
   color: var(--dsw-alias-hovercard-label-primary);
@@ -72,10 +52,6 @@
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.hoverBranch {
-  font-family: var(--ds-font-family-code);
 }
 
 .hoverNote,

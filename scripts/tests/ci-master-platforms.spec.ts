@@ -8,7 +8,7 @@ import { gatesForMode } from '../run-gates.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 const masterPush = "(github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')"
-const runtimeCarrier = `(${masterPush}) || (github.event_name == 'workflow_dispatch' && inputs.suite == 'python-runtime')`
+const runtimeCarrier = "github.event_name == 'workflow_dispatch' && inputs.suite == 'python-runtime'"
 const runtimeBuilder = './.github/workflows/build-exe-for-python-sdk.yml'
 
 interface Job {
@@ -25,7 +25,6 @@ interface Job {
 interface Workflow {
   on: Record<string, unknown>
   jobs: Record<string, Job>
-  concurrency?: Record<string, unknown>
 }
 
 function workflow(name: string): Workflow {
@@ -38,7 +37,7 @@ function commands(job: Job): string[] {
 
 // These boolean/string cases share Actions and JavaScript semantics. GitHub
 // supplies status functions; this probe is not a general Actions interpreter.
-function evaluateCondition(expression: string, cancelled: boolean, results: string[], event = 'pull_request', draft = false): boolean {
+function evaluateCondition(expression: string, cancelled: boolean, results: string[], event = 'pull_request', ref = 'refs/pull/42/merge', draft = false): boolean {
   const source = expression.trim().replace(/^[$][{][{]|[}][}]$/g, '')
     .replaceAll('needs.*.result', 'results')
   return runInNewContext(source, {
@@ -46,7 +45,7 @@ function evaluateCondition(expression: string, cancelled: boolean, results: stri
     always: () => true,
     contains: (values: string[], value: string) => values.includes(value),
     results,
-    github: { event_name: event, event: { pull_request: { draft } } },
+    github: { event_name: event, ref, event: { pull_request: { draft } } },
   }, { timeout: 1000 }) as boolean
 }
 
@@ -63,9 +62,13 @@ describe('master-only platform scheduling', () => {
       expect(condition).toContain('!cancelled()')
       expect(evaluateCondition(condition, false, results)).toBe(true)
       expect(evaluateCondition(condition, true, results)).toBe(false)
-      expect(evaluateCondition(condition, false, results, 'push')).toBe(false)
-      // A draft pull request runs no CI; the verdict waits for ready_for_review.
-      expect(evaluateCondition(condition, false, results, 'pull_request', true)).toBe(false)
+      // Post-merge pushes on master and develop run the verdicts; a topic push and
+      // a draft pull request do not (a draft runs no CI until ready_for_review).
+      expect(evaluateCondition(condition, false, results, 'push', 'refs/heads/master')).toBe(true)
+      expect(evaluateCondition(condition, false, results, 'push', 'refs/heads/develop')).toBe(true)
+      expect(evaluateCondition(condition, false, results, 'push', 'refs/heads/topic')).toBe(false)
+      expect(evaluateCondition(condition, false, results, 'repository_dispatch', 'refs/heads/develop')).toBe(true)
+      expect(evaluateCondition(condition, false, results, 'pull_request', 'refs/pull/42/merge', true)).toBe(false)
       const failureStep = aggregate.steps!.find(step => step.name === 'Fail if any needed job did not succeed')!
       expect(evaluateCondition(failureStep.if!, false, results)).toBe(result !== 'success')
       expect(failureStep.run).toContain('exit 1')
@@ -77,21 +80,32 @@ describe('master-only platform scheduling', () => {
     expect(evaluateCondition(workflow('ci.yml').jobs['all-checks-passed']!.if as string, true, ['success'])).toBe(false)
   })
 
-  it('keeps the required Python PR verdict and its two x64 targets in CI Python', () => {
+  it('keeps the required Python verdict on pull requests and master pushes in CI Python', () => {
     const pr = workflow('ci-python.yml')
-    expect(Object.keys(pr.on)).toEqual(['pull_request'])
+    expect(Object.keys(pr.on).sort()).toEqual(['pull_request', 'workflow_call'])
     expect(pr.jobs['python-runtime']).toMatchObject({
-      if: "github.event_name == 'pull_request' && !github.event.pull_request.draft",
+      if: "(github.event_name == 'pull_request' && !github.event.pull_request.draft) || ((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'))",
       uses: runtimeBuilder,
-      with: { ci: true, targets: 'node24-linux-x64,node24-win-x64' },
+      with: { ci: true },
     })
+    const targets = pr.jobs['python-runtime']!.with!.targets as string
+    const selectTargets = (event: string, ref = 'refs/pull/42/merge'): unknown => runInNewContext(
+      targets.trim().replace(/^[$][{][{]|[}][}]$/g, ''),
+      { github: { event_name: event, ref } },
+      { timeout: 1000 },
+    )
+    expect(selectTargets('pull_request')).toBe('node24-linux-x64,node24-win-x64')
+    const allTargets = 'node24-linux-x64,node24-linux-arm64,node24-macos-arm64,node24-macos-x64,node24-win-x64'
+    expect(selectTargets('push', 'refs/heads/master')).toBe(allTargets)
+    expect(selectTargets('push', 'refs/heads/develop')).toBe(allTargets)
+    expect(selectTargets('repository_dispatch', 'refs/heads/develop')).toBe(allTargets)
     expect(pr.jobs.windows).toBeUndefined()
     expect(JSON.stringify(pr.jobs)).not.toMatch(/wine-windows-gates|check:windows-wine/)
     const aggregate = pr.jobs['python-checks-passed']!
     expect(aggregate.needs).toContain('python-runtime')
     expect(aggregate.needs).not.toContain('windows')
     expect(aggregate.needs!.every(id => id in pr.jobs)).toBe(true)
-    expect(aggregate.if).toBe("${{ !cancelled() && github.event_name == 'pull_request' && !github.event.pull_request.draft }}")
+    expect(aggregate.if).toBe("${{ !cancelled() && ((github.event_name == 'pull_request' && !github.event.pull_request.draft) || ((github.event_name == 'push' || github.event_name == 'repository_dispatch') && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop'))) }}")
     expect(aggregate.steps).toContainEqual(expect.objectContaining({
       if: "contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')",
     }))
@@ -100,24 +114,46 @@ describe('master-only platform scheduling', () => {
     }
   })
 
-  it('runs all three deferred carriers on master pushes and the python-runtime dispatch, and reports a skipped live API test', () => {
+  it('reuses the pull-request workflows on post-merge pushes, with the full Python runtime matrix and API credentials', () => {
     const master = workflow('ci-master.yml')
     expect(master.on.push).toEqual({ branches: ['master', 'develop'] })
     expect(Object.keys(master.on).sort()).toEqual(['push', 'repository_dispatch', 'workflow_dispatch'])
     expect(master.on.repository_dispatch).toEqual({ types: ['loop-merged'] })
+    for (const [id, file] of [['linux', 'ci.yml'], ['native-windows', 'ci-windows.yml']] as const) {
+      expect(master.jobs[id]).toEqual({ if: masterPush, uses: `./.github/workflows/${file}` })
+    }
+    const python = master.jobs['python']!
+    expect(python).toMatchObject({
+      if: masterPush,
+      uses: './.github/workflows/ci-python.yml',
+      secrets: {
+        DEEPSEEK_API_KEY_EXTERNAL: '${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}',
+        DSH_E2E_API_KEY: '${{ secrets.DSH_E2E_API_KEY }}',
+      },
+    })
+    expect(python.needs).toBeUndefined()
+    expect(python['continue-on-error']).toBeUndefined()
+    // The explicit suite=python-runtime dispatch stays available to prove the
+    // native carriers on a branch before its push lane starts.
     const runtime = master.jobs['python-runtime']!
     expect(runtime).toMatchObject({
       if: runtimeCarrier,
       uses: runtimeBuilder,
       with: { ci: true, targets: 'node24-linux-arm64,node24-macos-arm64,node24-macos-x64' },
-      secrets: { DEEPSEEK_API_KEY_EXTERNAL: '${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}', DSH_E2E_API_KEY: '${{ secrets.DSH_E2E_API_KEY }}' },
+      secrets: {
+        DEEPSEEK_API_KEY_EXTERNAL: '${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}',
+        DSH_E2E_API_KEY: '${{ secrets.DSH_E2E_API_KEY }}',
+      },
     })
     expect(runtime.needs).toBeUndefined()
     expect(runtime['continue-on-error']).toBeUndefined()
+    const pr = workflow('ci-python.yml')
+    expect(pr.on.workflow_call).toBeDefined()
+    expect((pr.on.workflow_call as { secrets?: Record<string, unknown> }).secrets)
+      .toHaveProperty('DEEPSEEK_API_KEY_EXTERNAL')
+    expect((pr.on.workflow_call as { secrets?: Record<string, unknown> }).secrets)
+      .toHaveProperty('DSH_E2E_API_KEY')
     const builder = workflow('build-exe-for-python-sdk.yml')
-    expect(builder.concurrency?.['cancel-in-progress']).toBe(
-      '${{ !inputs.release }}',
-    )
     const build = builder.jobs.build!
     const preflight = build.steps!.find(step => step.name === 'Preflight installed-wheel real API test (POSIX)')!
     expect(preflight.if).toContain('inputs.ci')

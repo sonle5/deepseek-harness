@@ -42,11 +42,10 @@ describe.skipIf(e2eRoute === undefined)('compaction: a long session compacts mid
       compact: {
         thresholdRatio: 0.5,
         headroomTokens: 4_000,
-        retainTokens: 400,
+        quoteTokens: 400,
         summarizationProvider: '',
         summarizationModel: '',
         maxTokens: 1024,
-        compactionRetries: 1,
       },
       persistenceRoot: join(workdir, '.sessions'),
     })

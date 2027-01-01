@@ -11,6 +11,7 @@
  * `meta[name="theme-color"]` for surrounding browser UI. Pure DOM writes, no
  * React involvement; the presenter only ever retracts what it wrote itself,
  * so foreign attributes, metadata, and inline styles survive.
+ * @see [Theme presentation](../../README.md#theme-presentation)
  */
 import type { FontRole, ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 

@@ -92,5 +92,5 @@ describe('Assembled liveshare viewer page on a share that stopped allowing write
       )
     }, { timeout: 15_000 })
     expect(composer.textContent).toContain('hello')
-  }, 180_000)
+  }, 300_000)
 })

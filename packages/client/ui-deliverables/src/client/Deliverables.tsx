@@ -2,8 +2,8 @@
  * The changed-files card, shown while the Host serves the turn's summary or
  * reports a failed read, and explicitly declared files for a closing turn.
  */
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { useEffect, useRef, useState } from 'react'
+import { resolveWorkingDirectory } from '@deepseek-ai/dsh-util-workspace-path'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { Button, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { GlobalStandardProps, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -14,7 +14,7 @@ import type { ChangesSummaryStore } from './changes-summary.ts'
 import { ChangedFiles } from './ChangedFiles.tsx'
 import { changesForClosing, presentedForClosing, type ChangesTurnData, type PresentedPath } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
-import { changesSummaryUrl, type ChangesReviewCoordinates } from '../changes.ts'
+import { changesSummaryUrl, type ChangesReviewCoordinates, type ChangesSummary } from '../changes.ts'
 import { presentedFileUrl } from '../presented.ts'
 import { PresentedFileCard } from './PresentedFileCard.tsx'
 import css from './Deliverables.module.css'
@@ -39,6 +39,40 @@ export interface DeliverablesInjected {
   openChanged: PresentedOpenController['openChanged']
   /** Open one turn's review in the right Sidebar on the file at an index. */
   openChangesReview: (coordinates: ChangesReviewCoordinates, index: number) => void
+}
+
+/** One turn's changed-files card, with its review opener bound to that turn's coordinates. */
+function TurnChangedFiles({ changes, t, sessionId, useChangesDiff, loadChangesDiff, openChangesReview }:
+  Pick<Parameters<typeof ChangedFiles>[0], 't' | 'sessionId' | 'useChangesDiff' | 'loadChangesDiff'> & {
+    readonly changes: ChangesTurnData & ChangesSummary
+    readonly openChangesReview: DeliverablesInjected['openChangesReview']
+  }) {
+  const openReview = useCallback((index: number): void => {
+    openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index)
+  }, [changes.seq, changes.turn, openChangesReview, sessionId])
+  return <ChangedFiles changes={changes} openReview={openReview} t={t} sessionId={sessionId}
+    useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff} />
+}
+
+/** Retry button for a failed summary read, bound to the announced sequence. */
+function SummaryErrorRetry({ seq, sessionId, loadChangesSummary, label }: {
+  readonly seq: number
+  readonly sessionId: SessionStandardProps['sessionId']
+  readonly loadChangesSummary: ChangesSummaryStore['load']
+  readonly label: string
+}) {
+  const retry = useCallback((): void => { void loadChangesSummary(sessionId, seq) }, [loadChangesSummary, seq, sessionId])
+  return <Button size="sm" onClick={retry}>{label}</Button>
+}
+
+/** One declared file row, with its preview bound to that file's path. */
+function PresentedFileRow({ file, openFile, ...rest }:
+  Pick<Parameters<typeof PresentedFileCard>[0], 'cwd' | 'phase' | 'host' | 'contextMenuProps' | 'actions' | 't'> & {
+    readonly file: PresentedPath
+    readonly openFile: TurnTailOwnerProps['openFile']
+  }) {
+  const preview = useCallback((): void => { openFile(file.path) }, [file.path, openFile])
+  return <PresentedFileCard file={file} onPreview={preview} {...rest} />
 }
 
 /**
@@ -71,15 +105,17 @@ export function DeliverablesTail(props: PropsRuntime<'conversation.chat.turnTail
  * @returns the closing turn's file rows.
  */
 export function Deliverables({
-  matched, openFile, useContextMenu, t, sessionId, useSessions, openPresented, openChangesReview, usePresentedOpen, usePresentedHost,
+  matched, openFile, useContextMenu, t, sessionId, useSession, useProjection,
+  openPresented, openChangesReview, usePresentedOpen, usePresentedHost,
   useChangesDiff, loadChangesDiff, useChangesSummary, reloadPresentedHost, loadChangesSummary, useShowCodeDiff, renderSlot,
 }: Pick<TurnTailOwnerProps, 'openFile'> & {
   matched: DeliverablesMatch
-} & PropsLocale<typeof NS> & Pick<SessionStandardProps, 'sessionId'> & Pick<GlobalStandardProps, 'useSessions' | 'useContextMenu'> & InjectFace<DeliverablesInjected> & PropsRenderSlots<'deliverables.file.actions'>) {
+} & PropsLocale<typeof NS> & Pick<SessionStandardProps, 'sessionId' | 'useSession' | 'useProjection'>
+  & Pick<GlobalStandardProps, 'useContextMenu'> & InjectFace<DeliverablesInjected> & PropsRenderSlots<'deliverables.file.actions'>) {
   const { getTriggerProps } = useContextMenu()
   const [expanded, setExpanded] = useState(false)
   const showCodeDiff = useShowCodeDiff(value => value)
-  const cwd = useSessions(state => selectSessionDirectory(state, sessionId))
+  const cwd = resolveWorkingDirectory(useProjection('workingDirectory'), useSession(s => s.cwd))
   const states = usePresentedOpen(value => value)
   const host = usePresentedHost(value => value)
   const announced = showCodeDiff ? matched.changes : null
@@ -96,7 +132,7 @@ export function Deliverables({
   const changes = announced !== null && typeof summary === 'object' && summary.files.length > 0
     ? { seq: announced.seq, ...summary }
     : null
-  const summaryError = announced !== null && summary === 'error'
+  const summaryError = announced !== null && summary === 'error' ? { seq: announced.seq } : null
   const collapsible = matched.presented.length > COLLAPSED_PRESENTED_COUNT
   const presented = collapsible && !expanded
     ? matched.presented.slice(0, COLLAPSED_PRESENTED_COUNT)
@@ -104,28 +140,27 @@ export function Deliverables({
   useEffect(() => {
     if (host === null) void reloadPresentedHost()
   }, [host, reloadPresentedHost])
+  const retryPresentedHost = useCallback((): void => { void reloadPresentedHost() }, [reloadPresentedHost])
   return <>
-    {changes !== null && <ChangedFiles changes={changes} t={t}
-      sessionId={sessionId} useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff}
-      openReview={(index) => { openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index) }} />}
-    {summaryError && <div className={css.summaryStatus} data-changes-summary-error>
+    {changes !== null && <TurnChangedFiles changes={changes} t={t} sessionId={sessionId}
+      useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff} openChangesReview={openChangesReview} />}
+    {summaryError !== null && <div className={css.summaryStatus} data-changes-summary-error>
       <span>{t('diff.error')}</span>
-      <Button size="sm" onClick={() => { void loadChangesSummary(sessionId, announced.seq) }}>{t('presented.retry')}</Button>
+      <SummaryErrorRetry seq={summaryError.seq} sessionId={sessionId} loadChangesSummary={loadChangesSummary} label={t('presented.retry')} />
     </div>}
     {matched.presented.length > 0 && <div
       className={css.root}
-      data-after-changes={changes !== null || summaryError || undefined}
+      data-after-changes={changes !== null || summaryError !== null || undefined}
     >
       {host === 'error' && <div className={css.hostStatus}>
         <span>{t('presented.hostError')}</span>
-        <Button size="sm" onClick={() => { void reloadPresentedHost() }}>{t('presented.retry')}</Button>
+        <Button size="sm" onClick={retryPresentedHost}>{t('presented.retry')}</Button>
       </div>}
       {host !== null && host !== 'error' && !host.available && <span className={css.hostStatus}>{t('presented.unavailable')}</span>}
       <div className={css.presented} data-presented-files-row data-single={matched.presented.length === 1 ? true : undefined}>
-        {presented.map(file => <PresentedFileCard key={`${file.seq}:${file.index}`} file={file} cwd={cwd}
+        {presented.map(file => <PresentedFileRow key={`${file.seq}:${file.index}`} file={file} cwd={cwd}
           phase={states[presentedFileUrl(sessionId, file.seq, file.index)]}
-          host={host === 'error' ? null : host} t={t}
-          onPreview={() => { openFile(file.path) }}
+          host={host === 'error' ? null : host} t={t} openFile={openFile}
           contextMenuProps={getTriggerProps({ kind: 'file', value: { sessionId, path: file.path } })}
           actions={renderSlot('deliverables.file.actions', {
             actionUrl: presentedFileUrl(sessionId, file.seq, file.index),

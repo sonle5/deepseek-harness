@@ -48,10 +48,10 @@ export async function releaseComposerForQuit(options: ComposerQuitOptions): Prom
 async function settle(request: Promise<ComposerRelease>, options: ComposerQuitOptions): Promise<ComposerRelease> {
   try {
     const outcome = await request
-    if (outcome.status === 'failed') options.onError?.(new Error(`nexus composer release failed: ${outcome.error}`))
+    if (outcome.status === 'failed') options.onError?.(/* plain-error: The quit path logs the release failure; the outcome already carries the error text. */ new Error(`nexus composer release failed: ${outcome.error}`))
     return outcome
   } catch (error) {
-    const failure = error instanceof Error ? error : new Error(String(error))
+    const failure = error instanceof Error ? error : /* plain-error: Quit keeps only the failure message. */ new Error(String(error))
     options.onError?.(failure)
     return { status: 'failed', error: failure.message }
   }

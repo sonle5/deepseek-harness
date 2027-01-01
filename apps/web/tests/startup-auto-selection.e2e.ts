@@ -42,9 +42,10 @@ describe('web e2e: startup auto-selection', () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-first-workspace-stable-tree'))
     await page.locator(`${ROOT_PHASE}[data-phase="hero"]`).waitFor({ timeout: 15_000 })
     const headline = page.getByText('What should we build?', { exact: true })
-    // The mark hitbox is the span right before the headline text. The brand mark rides
-    // the hitbox, so the hero's swim animation is asserted on the hitbox itself.
-    const fishHitbox = headline.locator('xpath=preceding-sibling::span[1]')
+    // The headline text sits in its own span inside the headline slot's
+    // layout-neutral outlets, below the mark hitbox. The brand mark rides the
+    // hitbox, so the hero's swim animation is asserted on the hitbox itself.
+    const fishHitbox = headline.locator('xpath=ancestor::span[preceding-sibling::span][1]/preceding-sibling::span[1]')
     expect(await fishHitbox.locator('[data-nexus-brand-tile]').count()).toBe(1)
     await fishHitbox.hover()
     expect(await fishHitbox.evaluate(node => getComputedStyle(node).animationName)).not.toBe('none')

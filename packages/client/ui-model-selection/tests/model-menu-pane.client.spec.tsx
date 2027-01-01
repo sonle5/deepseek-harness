@@ -42,7 +42,9 @@ function setup(autoFocus = true, extraOption?: ReactNode) {
     }
     return options?.fallback ?? null
   }
-  render(<ModelSelect {...responsiveHooks()} locked={false} available directory={directory} load={vi.fn()} select={select}
+  render(<ModelSelect {...responsiveHooks()}
+    useProjection={(_key: string, selector?: (value: undefined) => unknown) => selector?.(undefined)}
+    locked={false} available directory={directory} load={vi.fn()} select={select}
     openModelSettings={vi.fn()}
     resolveText={text => typeof text === 'string' ? text : text.en} t={makeTranslate(en)} renderSlot={renderSlot} />)
   const trigger = screen.getByRole('button', { name: /^Select model/ })
@@ -136,7 +138,9 @@ describe('keyless catalog', () => {
     })
     const openModelSettings = vi.fn()
     const select = vi.fn()
-    const view = () => render(<ModelSelect {...responsiveHooks()} locked={false} available directory={directory}
+    const view = () => render(<ModelSelect {...responsiveHooks()}
+      useProjection={(_key: string, selector?: (value: undefined) => unknown) => selector?.(undefined)}
+      locked={false} available directory={directory}
       load={vi.fn()} select={select} openModelSettings={openModelSettings}
       resolveText={text => typeof text === 'string' ? text : text.en} t={makeTranslate(en)} renderSlot={() => null} />)
     return { directory, openModelSettings, select, view }
@@ -197,7 +201,9 @@ describe('keyless catalog', () => {
       failures: [{ id: 'deepseek-official', name: 'DeepSeek API', reason: 'missing-api-key' }],
       status: 'ready', pending: null, error: null,
     })
-    render(<ModelSelect {...responsiveHooks()} locked={false} available directory={directory} load={vi.fn()} select={vi.fn()}
+    render(<ModelSelect {...responsiveHooks()}
+      useProjection={(_key: string, selector?: (value: undefined) => unknown) => selector?.(undefined)}
+      locked={false} available directory={directory} load={vi.fn()} select={vi.fn()}
       openModelSettings={vi.fn()} resolveText={text => typeof text === 'string' ? text : text.en}
       t={makeTranslate(en)} renderSlot={() => null} />)
     // The selected route is gone, but the catalog is usable: the unset trigger stays as before.

@@ -1,5 +1,5 @@
 /** One file-mutation call's whole diff in a right-Sidebar content tab. */
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { DiffBlock, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DiffHunk } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -36,11 +36,15 @@ export function DiffPanel({ useTabInfo, sessionId, t }: DiffPanelProps) {
   const content = contentOf(tab.navigation.params)
   const labels = useMemo(() => diffBlockLabels(t), [t])
   const diffs = useMemo(() => content === undefined ? [] : [...content.diffs], [content])
+  const openFile = useCallback((): void => {
+    if (content === undefined) return
+    tab.actions.openResource(fileAddressFor(sessionId, undefined, content.path))
+  }, [content, sessionId, tab.actions])
   return <section className={css.body} aria-label={t('diff.panelTitle')} data-tool-diff-panel>
     {content === undefined
       ? <p className={css.status} role="status">{t('diff.panelExpired')}</p>
       : <DiffBlock diffs={diffs} labels={labels} maxLines={Infinity}
-        onOpenFile={() => { tab.actions.openResource(fileAddressFor(sessionId, undefined, content.path)) }} />}
+        onOpenFile={openFile} />}
   </section>
 }
 

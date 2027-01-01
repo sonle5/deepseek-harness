@@ -1,0 +1,9 @@
+- region "Environment":
+  - heading "Environment" [level=2]:
+    - button "Environment" [expanded]
+  - text: Service
+  - button "Edit workspace"
+  - button "Main folder {{workspace}}, and 1 more, 1 unavailable" [expanded]: {{workspace}} +1
+  - button "Main folder actions"
+  - text: docs Unavailable
+  - button "Actions for docs"

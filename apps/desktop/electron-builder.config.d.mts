@@ -9,11 +9,7 @@ export interface DesktopElectronBuilderConfig {
   readonly directories: {
     readonly output: string
   }
-  readonly files: readonly [
-    ...string[],
-    { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] },
-    { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] },
-  ]
+  readonly files: readonly [...string[], { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] }, { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] }]
   readonly extraMetadata: {
     readonly dshDesktopAppId: string
     readonly dshBuildCommit?: string
@@ -21,11 +17,7 @@ export interface DesktopElectronBuilderConfig {
     readonly dshBuildNumber?: number
   }
   readonly asarUnpack: readonly string[]
-  readonly extraResources: readonly [
-    { readonly from: string, readonly to: 'runtime' },
-    { readonly from: string, readonly to: 'icon.png' },
-    ...{ readonly from: string, readonly to: 'tray.ico' }[],
-  ]
+  readonly extraResources: readonly { readonly from: string, readonly to: 'runtime' | 'composer' | 'icon.png' | 'tray.ico' }[]
   readonly mac: {
     readonly icon: string
     readonly bundleVersion?: string

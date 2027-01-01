@@ -66,6 +66,7 @@
       - listitem:
         - button "Edit shortcut for Close current page or window"
         - text: Close current page or window ⌥ ⌘ W
+      - listitem: Find in file ⌘ F
       - listitem:
         - button "Edit shortcut for Feedback"
         - text: Feedback No shortcut

@@ -13,7 +13,9 @@ import { z } from 'zod'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { SESSION_FORMAT_VERSION, KNOWN_SESSION_EVENT_TYPES, SessionLogOffset, SessionId as sessionIdentity } from '@deepseek-ai/dsh-session'
 import type { SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
-import { assertContiguous, materializeAppendBatch, validateStoredEvents, SessionAlreadyExistsError,
+import {
+  SESSION_FORK_INHERITED_COUNT_MISMATCH, assertContiguous, checkForkSource, materializeAppendBatch, validateStoredEvents,
+  SessionAlreadyExistsError,
   SessionAlreadyOwnedError, SessionFormatUnsupportedError, SessionHandleClosedError, SessionPersistenceCorruptionError,
   SessionPersistenceNotFoundError, SessionPersistenceRevision, SessionReadOnlyError,
   sessionFormatVersionRefusal } from '@deepseek-ai/dsh-session-persistence'
@@ -222,6 +224,8 @@ export class SqliteStore {
   private readonly chains = new Map<SessionId, { head: number; nodes: Map<number, Segment> }>()
   private readonly handles = new Set<SqliteSessionHandle>()
   private readonly writers = new Map<SessionId, SqliteSessionHandle>()
+  /** Session write claims held by deletion reservations in this process; blocks write opens and creation. */
+  private readonly deletionReservations = new Set<SessionId>()
   /** Appended batches awaiting the next group commit, in arrival order. */
   private readonly commitQueue: PendingAppend[] = []
   private commitDrain: Promise<void> | undefined
@@ -866,6 +870,21 @@ export class SqliteStore {
 
     const meta = materializeHeader(header, options?.inheritedEventCount)
     const inheritedCount = options?.inheritedEventCount ?? 0
+    const forkSource = options?.parentSource === undefined
+      ? undefined
+      : {
+        source: options.parentSource,
+        events: materializeAppendBatch(options.parentSource.continuation),
+        signal: options.signal,
+      }
+    if (forkSource !== undefined) {
+      const mismatch = checkForkSource(meta.id, meta, inheritedCount, {
+        endSeq: forkSource.source.endSeq,
+        continuation: forkSource.events,
+      })
+      if (mismatch !== undefined) throw new HarnessError(mismatch, SESSION_FORK_INHERITED_COUNT_MISMATCH)
+    }
+    if (this.deletionReservations.has(meta.id)) throw new SessionAlreadyOwnedError(meta.id)
     if (this.creating.has(meta.id) || this.pendingCreates.has(meta.id) || this.writers.has(meta.id)) {
       throw new SessionAlreadyExistsError(meta.id)
     }
@@ -875,8 +894,8 @@ export class SqliteStore {
       await this.assertRoutingDatabase()
       this.check()
       options?.signal?.throwIfAborted()
-      if (options?.parentSource !== undefined) {
-        return await this.createFork(meta, inheritedCount, options.parentSource, options.signal)
+      if (forkSource !== undefined) {
+        return await this.createFork(meta, inheritedCount, forkSource.source, forkSource.events, forkSource.signal)
       }
       this.pendingCreates.set(meta.id, {
         header: meta,
@@ -894,13 +913,12 @@ export class SqliteStore {
 
   /** Share the parent's persisted prefix and commit the child's remaining events under one creation lease. */
   private async createFork(header: SessionHeader, inheritedCount: number,
-    source: NonNullable<SessionPersistenceCreateOptions['parentSource']>, signal?: AbortSignal): Promise<SqliteSessionHandle> {
+    source: NonNullable<SessionPersistenceCreateOptions['parentSource']>, events: readonly SessionEvent[],
+    signal?: AbortSignal): Promise<SqliteSessionHandle> {
     // A live parent writer drains its admitted events first so the shared prefix is durable.
     const writer = this.writers.get(source.sessionId)
     if (writer !== undefined) await (writer.closeCompletion ?? writer.flush())
     signal?.throwIfAborted()
-    const events = materializeAppendBatch(source.events.slice(source.endSeq))
-    assertContiguous(header.id, events, source.endSeq)
     const encoded = await this.encodeBatch(events)
     const db = await this.database()
     const handle = await this.admit(header, 'write', inheritedCount, false,
@@ -961,6 +979,7 @@ export class SqliteStore {
     if (row === undefined) throw new SessionPersistenceNotFoundError(id)
     const header = this.parseHeader(id, row.header)
     if (header.id !== id) throw new HarnessError('SQLite Session identity mismatch', 'SESSION_STORAGE_CORRUPT')
+    if (access === 'write' && this.deletionReservations.has(id)) throw new SessionAlreadyOwnedError(id)
     let retriedLease = false
     for (;;) {
       this.check(); signal?.throwIfAborted()
@@ -1078,7 +1097,7 @@ export class SqliteStore {
    */
   private async admit(header: SessionHeader, access: SessionAccess, inheritedCount = 0, created = false,
     ownership?: { release(): Promise<void> }): Promise<SqliteSessionHandle> {
-    if (access === 'write' && this.writers.has(header.id)) throw new SessionAlreadyOwnedError(header.id)
+    if (access === 'write' && (this.writers.has(header.id) || this.deletionReservations.has(header.id))) throw new SessionAlreadyOwnedError(header.id)
     let lease = access === 'write' && !created
       ? ownership ?? await this.acquireWriteLease(header, false)
       : undefined
@@ -1413,6 +1432,47 @@ export class SqliteStore {
       if (entry !== undefined) entries.push(entry)
     }
     return { entries, omitted }
+  }
+
+  /**
+   * Take the Session's write ownership for deletion without a handle: claim the
+   * id in this process and, when a row is stored, hold its database and artifact
+   * leases until the reservation ends. Write opens and creation of the id are
+   * refused while held; reads keep working.
+   * @param id - the Session to reserve.
+   * @param header - the stored Session header.
+   * @param signal - optional cancellation checked before acquisition.
+   * @returns the held reservation: `delete` removes the rows, `release` keeps them.
+   * @throws {SessionAlreadyOwnedError} when a writer or another reservation holds the id.
+   */
+  async reserveDeletion(
+    id: SessionId, header: SessionHeader, signal?: AbortSignal,
+  ): Promise<{ delete(): Promise<void>; release(): Promise<void> }> {
+    this.check(); signal?.throwIfAborted()
+    if (this.creating.has(id) || this.pendingCreates.has(id) || this.writers.has(id) || this.deletionReservations.has(id)) {
+      throw new SessionAlreadyOwnedError(id)
+    }
+    this.deletionReservations.add(id)
+    let lease: { release(): Promise<void> } | undefined
+    try {
+      lease = await this.acquireWriteLease(header, false)
+    } catch (error: unknown) {
+      this.deletionReservations.delete(id)
+      throw error
+    }
+    let state: 'held' | 'released' = 'held'
+    const release = async (): Promise<void> => {
+      if (state === 'released') return
+      state = 'released'
+      try { await lease.release() } finally { this.deletionReservations.delete(id) }
+    }
+    return {
+      delete: async () => {
+        if (state !== 'held') throw /* plain-error: Reusing an ended reservation is a caller defect. */ new Error(`session "${id}": the deletion reservation is already ${state}`)
+        try { await this.remove(id) } finally { await release() }
+      },
+      release,
+    }
   }
 
   /**

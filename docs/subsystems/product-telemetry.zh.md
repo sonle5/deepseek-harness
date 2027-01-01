@@ -2,7 +2,7 @@
 
 [English](product-telemetry.md) | 中文
 
-[产品埋点插件](../../packages/host/product-telemetry-otel/README.zh.md) 通过 OTLP/HTTP 发送明确选定的分析事件。`productTelemetry` 服务仅负责提交；产品消费方决定事件发生时机与获准采集的字段。导出器不自动采集 Session 数据或标识。[桌面埋点消费方](../../packages/client/product-analytics/README.zh.md)选择交互与实时压缩事件，补充缓存的静态环境和可用的登录身份，仅在用户开启「设置 → 通用」中默认关闭的**共享使用数据**开关后采集；仅当构建指定了采集端时，桌面端才装配导出器。普通 Web 客户端不采集产品事件。
+[产品埋点插件](../../packages/host/product-telemetry-otel/README.zh.md) 通过 OTLP/HTTP 发送明确选定的分析事件。`productTelemetry` 服务仅负责提交；产品消费方决定事件发生时机与获准采集的字段。导出器不自动采集 Session 数据或标识。[产品埋点消费方](../../packages/client/product-analytics/README.zh.md)在桌面端和 Web 上报交互事件和实时会话压缩事件，补充 Host 环境和可用的登录身份，且仅在用户开启「设置 → 通用」中默认关闭的**共享使用数据**开关后采集；桌面端还会产生原生交互事件，且仅当构建指定了采集端时才装配导出器。
 
 `ProductTelemetryRecord` 要求事件名称、字符串 body 和 Unix 毫秒时间戳。属性接受字符串、数字、布尔标量，以及这些值组成的单层对象（`ProductTelemetryScalar`）。可选的严重程度使用 OTel 严重程度数字，默认为 INFO。记录入队时填写观测时间。
 
@@ -39,7 +39,7 @@ Authenticated event intake; disabled instances do not inspect identity or accept
 ```ts cordis-catalog
 /**
  * Read the collection policy.
- * @returns whether this Host currently accepts Desktop analytics.
+ * @returns whether this Host currently accepts analytics for its profile.
  */
 @Remote enabled(): boolean
 
@@ -51,7 +51,7 @@ Authenticated event intake; disabled instances do not inspect identity or accept
 @Remote({ mode: 'stream' }) async *watchPolicy(signal: AbortSignal): AsyncIterable<boolean>
 
 /**
- * Submit selected Desktop fields with cached static environment and fresh identity.
+ * Add the Host environment and available account identity to accepted events.
  * The first intake waits for bounded environment queries; concurrent intakes share them.
  * Missing identity is omitted; failed environment fields carry fixed reasons.
  * @param event - typed product event without message contents or credentials.

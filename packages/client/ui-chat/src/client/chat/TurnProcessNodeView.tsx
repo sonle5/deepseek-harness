@@ -20,8 +20,10 @@ export const TurnProcessNodeView = memo(function TurnProcessNodeView({
   const reason = turn.end?.data.reason.kind
   const stopped = reason === 'aborted' || reason === 'interrupted'
   const counted = (count: number, one: 'message.turnProcess.failedToolCalls.one' | 'message.turnProcess.deniedToolCalls.one',
-    other: 'message.turnProcess.failedToolCalls.other' | 'message.turnProcess.deniedToolCalls.other') => count === 0 ? ''
-    : t(count === 1 ? one : other, { count })
+    other: 'message.turnProcess.failedToolCalls.other' | 'message.turnProcess.deniedToolCalls.other') => {
+    if (count === 0) return ''
+    return t(count === 1 ? one : other, { count })
+  }
   const failures = counted(node.data.failedToolCallCount,
     'message.turnProcess.failedToolCalls.one', 'message.turnProcess.failedToolCalls.other')
   const denials = counted(node.data.deniedToolCallCount,

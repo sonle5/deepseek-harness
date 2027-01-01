@@ -67,6 +67,10 @@ on:
     types: [completed]
   workflow_dispatch:
 
+env:
+  # Experimental TypeScript compiler switch (docs/development.md#typescript-project-layout).
+  DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER: ${{ vars.DSH_EXPERIMENTAL_TYPESCRIPT_COMPILER }}
+
 permissions:
   contents: write
   pull-requests: write

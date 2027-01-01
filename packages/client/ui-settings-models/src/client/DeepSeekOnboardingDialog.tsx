@@ -6,7 +6,7 @@
  * the onboarding plugin's shared modal, so the key is entered once.
  */
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ObservableSnapshot, SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsRuntime, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -61,7 +61,7 @@ function assertNever(_value: never): never {
  * @returns the onboarding modal or null when onboarding needs no intervention.
  */
 export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): ReactNode {
-  const { complete, controller, useModels, useAutomatic, operations, schema, t, renderSlot, explicit = false } = props
+  const { complete, controller, useModels, useAutomatic, operations, schema, t, renderSlot, track, explicit = false } = props
   const [apiKey, setApiKey] = useState(explicit)
   const automaticOnMount = useAutomatic(value => value)
   const [automatic] = useState(automaticOnMount)
@@ -80,6 +80,16 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
       || readiness.kind === 'unavailable'
     ) complete()
   }, [complete, readiness.kind, explicit, automatic])
+
+  const finishCredential = useCallback((changed: boolean): void => {
+    if (!changed) {
+      complete()
+      return
+    }
+    void controller.load()
+  }, [complete, controller])
+
+  const onSubmitCredential = useCallback((): void => { track?.('api_key_save_click', {}) }, [track])
 
   if (!automatic && !explicit) return null
 
@@ -106,14 +116,6 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
   /* v8 ignore next 2 -- credential-missing is derived only from this exact joined row. */
   if (row === undefined || namespace === undefined) return null
 
-  const finishCredential = (changed: boolean): void => {
-    if (!changed) {
-      complete()
-      return
-    }
-    void controller.load()
-  }
-
   const editor = (
     <OnboardingModal title={t('onboardingTitle')}>
       <p className={styles.description}>{t('onboardingDescription')}</p>
@@ -130,7 +132,7 @@ export function DeepSeekOnboardingDialog(props: DeepSeekOnboardingDialogProps): 
           hideTitle
           credentialOnly
           hideDeveloperDetails={props.hideDeveloperDetails === true}
-          onSubmitCredential={() => { props.track?.('api_key_save_click', {}) }}
+          onSubmitCredential={onSubmitCredential}
           credentialRequired
           autoFocusCredential
           cancelLabelKey="onboardingLater"

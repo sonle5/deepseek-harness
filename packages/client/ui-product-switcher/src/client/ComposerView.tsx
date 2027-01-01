@@ -16,7 +16,7 @@
  * rectangle starts below that band while the seat is mounted; the seat stays
  * visible and clickable, exactly as it does over every other main panel.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -88,6 +88,12 @@ Pick<ComposerSurfaceProps, 'state' | 'retryComposer' | 'revealReport' | 't'>) {
   // A report is revealed in the file manager; a report that disappeared since it
   // was written keeps the action in place rather than turning into a second failure.
   const [revealFailed, setRevealFailed] = useState(false)
+  const retry = useCallback((): void => {
+    void retryComposer().catch(() => { /* the pushed state carries the failure */ })
+  }, [retryComposer])
+  const showReport = useCallback((): void => {
+    void revealReport().then(() => { setRevealFailed(false) }, () => { setRevealFailed(true) })
+  }, [revealReport])
   const cause = state.error
   const permanent = state.incompatible === true
   return (
@@ -116,7 +122,7 @@ Pick<ComposerSurfaceProps, 'state' | 'retryComposer' | 'revealReport' | 't'>) {
           ? null
           : (
             <Button variant="outline" className={css.retry}
-              onClick={() => { void retryComposer().catch(() => { /* the pushed state carries the failure */ }) }}>
+              onClick={retry}>
               {t('status.retry')}
             </Button>
           )}
@@ -124,9 +130,7 @@ Pick<ComposerSurfaceProps, 'state' | 'retryComposer' | 'revealReport' | 't'>) {
           ? null
           : (
             <Button variant="outline" className={css.retry}
-              onClick={() => {
-                void revealReport().then(() => { setRevealFailed(false) }, () => { setRevealFailed(true) })
-              }}>
+              onClick={showReport}>
               {t('status.showLog')}
             </Button>
           )}
@@ -295,6 +299,5 @@ export function ComposerView({ useSwitcher, show, setBounds, hide, retry, reveal
   const state = useSwitcher(current => current.state)
   if (product !== 'composer') return null
   return <ComposerSurface state={state} t={t}
-    show={bounds => show(bounds)} setBounds={bounds => setBounds(bounds)} hide={() => hide()} retryComposer={() => retry()}
-    revealReport={() => revealReport()} />
+    show={show} setBounds={setBounds} hide={hide} retryComposer={retry} revealReport={revealReport} />
 }

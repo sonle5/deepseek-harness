@@ -163,7 +163,8 @@ describe('web e2e: settings modal and General preferences', () => {
     await linkPage.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
     await openSettings(linkPage, 'zh')
     const dialog = linkPage.getByRole('dialog', { name: '设置', exact: true })
-    const sections = await dialog.getByRole('navigation').getByRole('button').allTextContents()
+    const settingsNav = dialog.locator('nav').first()
+    const sections = await settingsNav.getByRole('button').allTextContents()
     // The entry holds the position between Models and Agent presets.
     expect(sections.indexOf('插件管理')).toBe(sections.indexOf('模型') + 1)
     expect(sections.indexOf('Agent 预设')).toBe(sections.indexOf('插件管理') + 1)
@@ -176,7 +177,7 @@ describe('web e2e: settings modal and General preferences', () => {
     expect(await pluginsEntry.getAttribute('aria-current')).toBeNull()
     // The page fills the content area beside the section sidebar.
     const pageBox = (await dialog.locator('[data-plugin-panel]').boundingBox())!
-    const navBox = (await dialog.getByRole('navigation').boundingBox())!
+    const navBox = (await settingsNav.boundingBox())!
     expect(pageBox.x).toBeGreaterThanOrEqual(navBox.x + navBox.width)
     expect(Math.round(pageBox.x + pageBox.width)).toBe(1680)
     // Escape returns to the view Settings covered.

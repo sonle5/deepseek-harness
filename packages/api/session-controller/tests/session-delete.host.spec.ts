@@ -16,7 +16,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
-import SessionStore from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import { MemorySessionDataService, createLiveSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SessionProjectionCache, { projectionCacheDomainSpec } from '@deepseek-ai/dsh-session-projection-cache'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
@@ -46,6 +48,7 @@ interface Fixture {
 
 async function fixture(options: Fixture = {}) {
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -54,10 +57,14 @@ async function fixture(options: Fixture = {}) {
   ctx.provide('workspaceRegistry', { forgetSession } as never)
   if (options.persistence !== false) {
     ctx.provide('sessionPersistence', {
-      delete: vi.fn(async (sessionId: SessionId) => {
-        order.push(`delete:${sessionId}`)
-        if (options.failure !== undefined) throw options.failure
-      }),
+      reserveDeletion: vi.fn(async (sessionId: SessionId) => ({
+        delete: async () => {
+          order.push(`delete:${sessionId}`)
+          if (options.failure !== undefined) throw options.failure
+        },
+        release: async () => {},
+        [Symbol.asyncDispose]: async () => {},
+      })),
     } as never)
   }
   // Eviction is the registry's teardown capability; this fixture stands in for
@@ -80,7 +87,7 @@ describe('deleteSession projection-cache removal', () => {
     // peer, so this case pins the order the required ones cannot vary.
     const source = readFileSync(fileURLToPath(new URL('../src/commands.ts', import.meta.url)), 'utf8')
     const body = source.slice(source.indexOf('async deleteSession('), source.indexOf('async fork('))
-    const log = body.indexOf('await persisted.delete(sessionId)')
+    const log = body.indexOf('await persisted.reserveDeletion(sessionId)')
     const record = body.indexOf("this.ctx.get('sessionProjectionCache')?.deletedSession(sessionId)")
     expect(log).toBeGreaterThan(-1)
     expect(record).toBeGreaterThan(log)
@@ -115,13 +122,20 @@ describe('sessions.deleteSession', () => {
 describe('sessions.deleteSession live-agent refusal', () => {
   it('refuses with the running reason while an Agent the registry does not own is still live', async () => {
     const ctx = new Context()
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
-    const session = ctx.sessions.create(SESSION, { meta: { cwd: '/source' } })
-    await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as never)
+    const session = await createLiveSession(ctx, { id: SESSION, meta: { cwd: '/source' } })
+    await registerTestAgent(ctx, { id: session.id, session, status: 'idle', ctx } as never)
     ctx.provide('workspaceRegistry', { forgetSession: vi.fn(async () => {}) } as never)
-    ctx.provide('sessionPersistence', { delete: vi.fn(async () => {}) } as never)
+    ctx.provide('sessionPersistence', {
+      reserveDeletion: vi.fn(async () => ({
+        delete: vi.fn(async () => {}),
+        release: vi.fn(async () => {}),
+        [Symbol.asyncDispose]: vi.fn(async () => {}),
+      })),
+    } as never)
     const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
 
     // A startup-registered agent keeps its own teardown, so eviction reports false and the delete must refuse.
@@ -138,9 +152,10 @@ async function boot(root: string): Promise<Context> {
   const ctx = new Context()
   cleanups.push(() => ctx.fiber.dispose())
   await ctx.plugin(SessionStore)
+  await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'logs'), compression: 'none' })
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
-  await ctx.plugin(JsonlSessionPersistence, { root: join(root, 'logs'), compression: 'none' })
   // The Workspace registry and the projection cache persist through the storage stack.
   await ctx.plugin(Storage)
   await ctx.plugin(StorageJson, { root: join(root, 'storage') })

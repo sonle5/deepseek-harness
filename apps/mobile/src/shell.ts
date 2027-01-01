@@ -40,9 +40,9 @@ export interface PageOrigin {
  * @throws When the prefix does not end in `/` or is not an absolute URL.
  */
 export function deploymentUrl(base: string): URL {
-  if (!base.endsWith('/')) throw new Error(`apps/mobile: deployment prefix must end in "/", got ${base}`)
+  if (!base.endsWith('/')) throw /* plain-error: a deployment prefix without a trailing slash is a build-input defect; the launch screen reports it */ new Error(`apps/mobile: deployment prefix must end in "/", got ${base}`)
   const url = new URL(base)
-  if (url.origin === 'null') throw new Error(`apps/mobile: deployment prefix has no origin: ${base}`)
+  if (url.origin === 'null') throw /* plain-error: a deployment prefix without an origin is a build-input defect; the launch screen reports it */ new Error(`apps/mobile: deployment prefix has no origin: ${base}`)
   return url
 }
 

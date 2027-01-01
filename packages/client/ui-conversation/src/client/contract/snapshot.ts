@@ -14,6 +14,8 @@ export interface ConversationSnapshot {
    * list, and the SDK always keep the current version.
    */
   readonly selectedTurnVersion: number | undefined
+  /** Whether loaded rows before the Session's latest inherited `session/end-seed` marker are withheld; absent means none. */
+  readonly inheritedHistoryFolded?: boolean
 }
 
 /** Empty Conversation value used before a Session binding is available. */

@@ -15,8 +15,10 @@ export type ComposerTarget = typeof COMPOSER_TARGETS[number]
 
 /** Composer artifact each Desktop release target embeds. */
 export const DESKTOP_COMPOSER_TARGETS = {
+  'linux-x64': 'linux-x64',
   'mac-arm64': 'darwin-arm64',
   'mac-x64': 'darwin-x64',
+  'win-arm64': 'win32-arm64',
   'win-x64': 'win32-x64',
 } as const satisfies Record<ReturnType<typeof resolveDesktopBuildTarget>, ComposerTarget>
 

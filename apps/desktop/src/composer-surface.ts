@@ -121,7 +121,7 @@ export class DesktopComposerSurface {
 
   constructor(private readonly options: ComposerSurfaceOptions) {
     this.view = new DesktopComposerView(options.preload, options.resources.dist, ({ title, message }) => {
-      options.onError(new Error(`${title}: ${message}`), 'view')
+      options.onError(/* plain-error: The view's fatal payload is reported to the shell's crash reporter as one message. */ new Error(`${title}: ${message}`), 'view')
     }, () => options.viewMessages?.() ?? CRASH_LOOP_FALLBACK)
     this.#shell = new ComposerShell({
       ...options.shell,
@@ -171,7 +171,7 @@ export class DesktopComposerSurface {
   /** Show the current failure's report in the system file manager. */
   async revealReport(): Promise<void> {
     const path = this.#reportPath
-    if (path === undefined) throw new Error('nexus composer has no crash report to show')
+    if (path === undefined) throw /* plain-error: The renderer's reveal invoke rejects while no report was written; Electron transports only the message. */ new Error('nexus composer has no crash report to show')
     await this.options.revealReport?.(path)
   }
 
@@ -198,7 +198,7 @@ export class DesktopComposerSurface {
 
   /** Start the sidecar once; failures are reported, not thrown into application startup. */
   start(): Promise<ComposerReady> {
-    if (this.#closed) return Promise.reject(new Error('nexus composer surface is closed'))
+    if (this.#closed) return Promise.reject(/* plain-error: A closed surface cannot start; the caller gets this rejection and the surface never spawns. */ new Error('nexus composer surface is closed'))
     if (this.#status.state === 'failed') return Promise.reject(this.#status.error)
     return this.#starting ??= this.spawn()
   }
@@ -219,7 +219,7 @@ export class DesktopComposerSurface {
    * A sidecar that is starting or recovering is already being replaced; the restart joins it.
    */
   restart(): Promise<ComposerReady> {
-    if (this.#closed) return Promise.reject(new Error('nexus composer surface is closed'))
+    if (this.#closed) return Promise.reject(/* plain-error: A closed surface cannot restart; the caller gets this rejection and no sidecar spawns. */ new Error('nexus composer surface is closed'))
     if (this.#status.state === 'failed') return this.retry().then(ready => this.reloadView(ready))
     const previous = this.#sidecar
     if (this.#status.state !== 'ready' || this.#recovery !== undefined || previous === undefined) return this.start()
@@ -260,7 +260,7 @@ export class DesktopComposerSurface {
     this.#sidecar = sidecar
     try {
       const ready = await sidecar.start()
-      if (this.#closed) throw new Error('nexus composer surface is closed')
+      if (this.#closed) throw /* plain-error: The surface closed while the sidecar was starting, so the start promise rejects and the surface stops. */ new Error('nexus composer surface is closed')
       this.#readyAt = this.now()
       this.#ready = ready
       this.#events.connect(sidecar.eventsEndpoint())
@@ -386,7 +386,7 @@ export class DesktopComposerSurface {
   }
 
   private invoke(event: IpcMainInvokeEvent, command: unknown, args: unknown) {
-    if (!isComposerSender(event, this.view.contents)) throw new Error('Rejected Composer command')
+    if (!isComposerSender(event, this.view.contents)) throw /* plain-error: Electron serializes this rejection to the renderer; unauthorized frames get no Composer command result. */ new Error('Rejected Composer command')
     const request = composerInvokeRequest(command, args)
     if (request === undefined) return composerBridgeError('invalid_arguments')
     return this.call(request.command, request.args)
@@ -413,7 +413,7 @@ export class DesktopComposerSurface {
 }
 
 function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
+  return error instanceof Error ? error : /* plain-error: Status and crash reports need an Error, not a code. */ new Error(String(error))
 }
 
 function sleep(ms: number): Promise<void> {

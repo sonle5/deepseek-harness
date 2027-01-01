@@ -18,9 +18,10 @@ function fixture() {
   document.body.append(row)
   const sizes = { row: 400, tools: 180, trailing: 220, permissionText: 0 }
   row.getBoundingClientRect = () => new DOMRect(0, 0, sizes.row, 36)
-  tools.getBoundingClientRect = () => new DOMRect(0, 0, tools.hidden
-    ? 0
-    : sizes.tools + (row.hasAttribute('data-permission-compact') ? 0 : sizes.permissionText), 28)
+  tools.getBoundingClientRect = () => {
+    if (tools.hidden) return new DOMRect(0, 0, 0, 28)
+    return new DOMRect(0, 0, sizes.tools + (row.hasAttribute('data-permission-compact') ? 0 : sizes.permissionText), 28)
+  }
   trailing.getBoundingClientRect = () => new DOMRect(0, 0,
     row.hasAttribute('data-model-compact') ? 70 : sizes.trailing, 28)
   const observe = vi.fn()

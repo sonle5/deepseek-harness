@@ -31,9 +31,9 @@ export interface ShellBoot {
  * @throws The missing-injection error: no shell can render a page the client can boot.
  */
 export function renderDocument(indexHtml: string, boot: ShellBoot): string {
-  if (!indexHtml.includes(ROOT_ELEMENT)) throw new Error('apps/mobile: bundled index.html has no #root mount point')
+  if (!indexHtml.includes(ROOT_ELEMENT)) throw /* plain-error: a bundle without #root is a build defect; the launch screen reports its message */ new Error('apps/mobile: bundled index.html has no #root mount point')
   void boot.transport
-  throw new Error(MISSING_INJECTIONS)
+  throw /* plain-error: MISSING_INJECTIONS is the documented launch failure until the adapter lands */ new Error(MISSING_INJECTIONS)
 }
 
 /**
@@ -44,5 +44,5 @@ export function renderDocument(indexHtml: string, boot: ShellBoot): string {
  */
 export function pageScript(boot: ShellBoot): string {
   void boot.transport
-  throw new Error(MISSING_INJECTIONS)
+  throw /* plain-error: pageScript cannot boot without Host injections; it reports MISSING_INJECTIONS */ new Error(MISSING_INJECTIONS)
 }

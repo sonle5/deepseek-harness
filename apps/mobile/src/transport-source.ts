@@ -24,7 +24,7 @@ export const TRANSPORT_GLOBAL = '__DSH_TRANSPORT__'
 export function transportSource(documentBase: string): string {
   const base = new URL(documentBase)
   if ((base.protocol !== 'http:' && base.protocol !== 'https:') || !documentBase.endsWith('/') || base.search !== '' || base.hash !== '') {
-    throw new Error(`apps/mobile: document base must be http(s) with a trailing slash, got ${documentBase}`)
+    throw /* plain-error: the page document base is a build input; the launch screen reports the invalid value */ new Error(`apps/mobile: document base must be http(s) with a trailing slash, got ${documentBase}`)
   }
   return `(${install.toString()})(${JSON.stringify(base.href)});`
 }
@@ -103,7 +103,10 @@ function install(documentBase: string): void {
         this.readyState = CLOSED
         this.onclose?.({ ...event.code === undefined ? {} : { code: event.code } })
       }
-      const detail = event.type === 'message' ? { data: event.data } : event.type === 'close' && event.code !== undefined ? { code: event.code } : {}
+      let detail: unknown
+      if (event.type === 'message') detail = { data: event.data }
+      else if (event.type === 'close' && event.code !== undefined) detail = { code: event.code }
+      else detail = {}
       for (const listener of [...this.listeners[event.type] ?? []]) {
         listener(detail)
         if (this.onceListeners.delete(listener)) this.listeners[event.type]?.delete(listener)

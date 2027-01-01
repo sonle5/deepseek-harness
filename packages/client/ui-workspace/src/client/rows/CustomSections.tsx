@@ -4,7 +4,7 @@
  * view state; the owning list decides which rows a block contains and what a
  * drop onto it moves.
  */
-import { type ReactNode, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useId, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -102,6 +102,34 @@ export function CustomSectionBlock({
   )
 }
 
+/** Confirmation dialog for deleting one custom section, bound to its section id. */
+function DeleteSectionDialog({ sectionId, name, deleteSection, settle, t }: {
+  readonly sectionId: string
+  readonly name: string
+  readonly deleteSection: (sectionId: string) => void
+  readonly settle: () => void
+  readonly t: WorkspaceBrowserProps['t']
+}) {
+  const confirmDelete = useCallback((): void => { deleteSection(sectionId); settle() }, [deleteSection, sectionId, settle])
+  return (
+    <Modal
+      open
+      onClose={settle}
+      closeLabel={t('close')}
+      title={t('section.delete')}
+      description={t('section.delete.desc', { name })}
+      footer={(
+        <>
+          <Button variant="secondary" onClick={settle}>{t('cancel')}</Button>
+          <Button variant="outline" className={css.deleteAction} onClick={confirmDelete}>
+            {t('section.delete')}
+          </Button>
+        </>
+      )}
+    />
+  )
+}
+
 /**
  * The create, rename, or delete dialog for one section request.
  * @param props.request - the pending request.
@@ -123,37 +151,15 @@ export function SectionDialog({ request, createSection, renameSection, deleteSec
   const [draft, setDraft] = useState(request.action === 'rename' ? request.name : '')
   const composing = useRef(false)
   const name = draft.trim()
-  if (request.action === 'delete') {
-    return (
-      <Modal
-        open
-        onClose={settle}
-        closeLabel={t('close')}
-        title={t('section.delete')}
-        description={t('section.delete.desc', { name: request.name })}
-        footer={(
-          <>
-            <Button variant="secondary" onClick={settle}>{t('cancel')}</Button>
-            <Button
-              variant="outline"
-              className={css.deleteAction}
-              onClick={() => {
-                deleteSection(request.sectionId)
-                settle()
-              }}
-            >
-              {t('section.delete')}
-            </Button>
-          </>
-        )}
-      />
-    )
-  }
-  const confirm = (): void => {
+  const confirm = useCallback((): void => {
     if (name === '') return
     if (request.action === 'create') createSection(name, request.memberKey)
     else renameSection(request.sectionId, name)
     settle()
+  }, [createSection, name, renameSection, request, settle])
+  if (request.action === 'delete') {
+    return <DeleteSectionDialog sectionId={request.sectionId} name={request.name} deleteSection={deleteSection}
+      settle={settle} t={t} />
   }
   return (
     <Modal

@@ -1,5 +1,5 @@
 /** Permanent-delete confirmation: names the Sessions, warns about running turns, and cannot be undone. */
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   SessionDeleteConfirmInjected, SessionDeleteConfirmProps, SessionDeleteConfirmRequest,
@@ -41,11 +41,11 @@ function DeleteConfirmForm({ request, deleteSessions, onSettle, t }: {
   const stopsRunning = request.sessions.some(session => session.running)
   // Escape, the mask, and the header close button all reach this guard, so a
   // dismissal request cannot drop a request whose outcome is still unknown.
-  const close = (): void => {
+  const close = useCallback((): void => {
     if (deleting) return
     onSettle()
-  }
-  const confirm = () => {
+  }, [deleting, onSettle])
+  const confirm = useCallback((): void => {
     setDeleting(true)
     setError(null)
     deleteSessions(request.sessions.map(session => session.sessionId)).then(() => {
@@ -55,7 +55,7 @@ function DeleteConfirmForm({ request, deleteSessions, onSettle, t }: {
       setDeleting(false)
       setError(reason instanceof Error ? reason.message : String(reason))
     })
-  }
+  }, [deleteSessions, onSettle, request.sessions])
   return (
     <Modal
       open

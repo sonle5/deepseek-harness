@@ -2605,7 +2605,8 @@ describe('Weighted approval workflow', () => {
       'cancel-in-progress': false,
     })
     expect(job).toMatchObject({
-      if: "(github.event_name != 'pull_request_target' || github.event.pull_request.state == 'open') && "
+      if: 'github.event.repository.fork != true && '
+        + "(github.event_name != 'pull_request_target' || github.event.pull_request.state == 'open') && "
         + "(github.event_name != 'pull_request_target' || github.event.action != 'edited' || github.event.changes.base.ref != null) && "
         + "(github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && "
         + "(github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.issue.state == 'open' &&\n"
@@ -2699,14 +2700,14 @@ describe('Weighted approval workflow', () => {
     // JavaScript evaluation.
     const approvalAppUserId = 345_756_341
     const pullRequest = { number: 42 }
-    const pullRequestEvent = (action: string, changes: Record<string, unknown>, title = 'New title'): Record<string, unknown> => ({
+    const pullRequestEvent = (action: string, changes: Record<string, unknown>, title = 'New title', fork = false): Record<string, unknown> => ({
       event_name: 'pull_request_target',
       run_id: '9001',
-      event: { action, changes, pull_request: { ...pullRequest, state: 'open', title } },
+      event: { action, changes, pull_request: { ...pullRequest, state: 'open', title }, repository: { fork } },
     })
     const titleEdit = (from: string, title: string): Record<string, unknown> =>
       pullRequestEvent('edited', { base: {}, title: { from } }, title)
-    const comment = (body: string, previous: string | null = null, userId = 4): Record<string, unknown> => ({
+    const comment = (body: string, previous: string | null = null, userId = 4, fork = false): Record<string, unknown> => ({
       event_name: 'issue_comment',
       run_id: '9001',
       event: {
@@ -2714,16 +2715,18 @@ describe('Weighted approval workflow', () => {
         comment: { body, user: { id: userId } },
         changes: { body: { from: previous } },
         pull_request: pullRequest,
+        repository: { fork },
       },
     })
     const appComment = (body: string, previous: string | null = null): Record<string, unknown> =>
       comment(body, previous, approvalAppUserId)
-    const workflowRun = (conclusion: string): Record<string, unknown> => ({
+    const workflowRun = (conclusion: string, fork = false): Record<string, unknown> => ({
       event_name: 'workflow_run',
       run_id: '9001',
       event: {
         workflow_run: { conclusion, display_title: 'weighted-approval-review-event:42' },
         pull_request: pullRequest,
+        repository: { fork },
       },
     })
     const condition = (value: string, github: Record<string, unknown>): unknown =>
@@ -2760,6 +2763,19 @@ describe('Weighted approval workflow', () => {
       const suffix = scores ? 'weighted-approval-review-event:42' : 'ignored:9001'
       expect(condition(publishCondition, github), label).toBe(scores)
       expect(group(publisher.concurrency, github), label).toBe(`weighted-approval-${suffix}`)
+    }
+    const forkCases: Array<[string, Record<string, unknown>]> = [
+      ['fork pull request', pullRequestEvent('opened', {}, 'New title', true)],
+      ['fork delegation comment', comment('/delegate @reviewer', null, 4, true)],
+      ['fork review signal', workflowRun('success', true)],
+    ]
+    for (const [label, github] of forkCases) {
+      expect(condition(publishCondition, github), label).toBe(false)
+    }
+    const forkGuard = 'github.event.repository.fork != true'
+    expect(publishCondition).toContain(forkGuard)
+    for (const [label, github] of forkCases) {
+      expect(condition(publishCondition.replace(forkGuard, 'true'), github), label).toBe(true)
     }
     // Only the machine workflow evaluates title keywords and review requests.
     cases.push(

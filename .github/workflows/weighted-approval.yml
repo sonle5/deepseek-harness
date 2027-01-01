@@ -31,7 +31,9 @@ env:
 
 jobs:
   reconcile-delegations:
+    # Fork repositories do not carry the upstream approval App credentials.
     if: >-
+      github.event.repository.fork != true &&
       (github.event_name != 'pull_request_target' || github.event.pull_request.state == 'open') &&
       (github.event_name != 'pull_request_target' || github.event.action != 'edited' || github.event.changes.base.ref != null) &&
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') &&

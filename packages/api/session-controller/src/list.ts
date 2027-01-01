@@ -5,7 +5,9 @@ import { scheduler, setImmediate } from 'node:timers/promises'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import type { ImageAttachmentLimits } from '@deepseek-ai/dsh-attachment'
+import { checkSessionLog } from '@deepseek-ai/dsh-session'
 import type { Session, SessionHeader, SessionId, SessionOrigin } from '@deepseek-ai/dsh-session'
+import { ReadonlyArraySessionData } from '@deepseek-ai/dsh-session-data'
 import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
 import { readColdSessionLog, SessionQueryError, type SessionRecord, type SessionSearchCursor } from '@deepseek-ai/dsh-session-query'
@@ -206,9 +208,9 @@ export class ApiSessionList {
     try {
       const visible = await provider.listSessions(signal)
       signal.throwIfAborted()
-      // Subagent children and side conversations are not sidebar rows, so they take no result slot.
+      // Subagent children and side conversations are not sidebar rows, so they take no result slot; a rewind child is one.
       const visibleIds = new Set(visible
-        .filter(record => record.header.cwd !== undefined && record.header.origin === undefined)
+        .filter(record => record.header.cwd !== undefined && record.header.origin !== 'subagent' && record.header.origin !== 'side')
         .map(record => record.header.id))
       if (visibleIds.size === 0) return { items: [], hasMore: false }
       const authorized: SessionSearchItem[] = []
@@ -332,17 +334,21 @@ export class ApiSessionList {
     }
   }
 
-  /** Fold one cold Session's stored log through the projection cache, which writes the rebuilt rows back. */
+  /** Fold one cold Session's stored log through the projection registry to rebuild its activity row. */
   private async rebuildActivity(header: SessionHeader, signal: AbortSignal): Promise<void> {
     const persistence = this.ctx.get('sessionPersistence')
-    const cache = this.ctx.get('sessionProjectionCache')
-    if (persistence === undefined || cache === undefined) return
+    if (persistence === undefined) return
     const loaded = await readColdSessionLog(persistence, header.id, signal)
     // An attached Session folds and checkpoints its own projections.
     if (signal.aborted || this.ctx.sessions.get(header.id) !== undefined) return
-    // Interrupted-turn closers stay out of the checkpoint until a resume writes them.
+    // Interrupted-turn closers stay out of the fold until a resume writes them.
     const stored = loaded.events.slice(0, loaded.persistedEventCount)
-    const snapshot = cache.coldSnapshot(loaded.header, loaded.inheritedEventCount, stored)
+    const data = new ReadonlyArraySessionData(
+      checkSessionLog(loaded.header.id, loaded.header, stored, loaded.inheritedEventCount, 'detached'),
+      this.ctx.sessionData,
+    )
+    const snapshot = this.ctx.sessionProjections.getProjections(data, ['sessionListActivity'])
+    if ('error' in snapshot) throw snapshot.error
     this.ctx.emit('api-session/activity', header.id, sessionListUpdatedAt(loaded.header.createdAt, snapshot.values))
   }
 
@@ -359,13 +365,18 @@ export class ApiSessionList {
       if (session !== undefined) {
         // The live registry computes the block for this Session: its watermark
         // shares the sequence space of the Session's baselines and frames.
-        return hintsOf('sequenced', this.ctx.sessionProjections.snapshot(session, keys))
+        const snapshot = this.ctx.sessionProjections.getProjections(session, keys)
+        // A unit stopped by a failed transition drops the column as its own fold did.
+        if ('error' in snapshot) throw snapshot.error
+        return hintsOf('sequenced', snapshot)
       }
-      // A cold row reads the persisted cache by header alone; the cache serves
+      // A cold row reads the persisted states by header alone; they serve
       // seeded and unseeded lifecycles alike because a listing never seeds a
-      // fold. The watermark is the stored record's own.
-      const cache = this.ctx.get('sessionProjectionCache')
-      return hintsOf('cached', cache?.cachedSnapshot(header, keys) ?? cache?.cachedPredecessorTitle(header))
+      // fold. The watermark is the stored record's own. A record written under
+      // an earlier Session format still lends its title.
+      const projections = this.ctx.sessionProjections
+      return hintsOf('cached', projections.getProjectionsFromCache(header, keys)
+        ?? projections.getProjectionsFromCache(header, ['title'], { acceptLowerFormatVersion: true }))
     } catch (error) {
       this.ctx.logger.warn(
         `api-session.list: projection column for "${header.id}" failed; serving the row without it: ${String(error)}`,

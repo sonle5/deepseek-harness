@@ -340,6 +340,14 @@ export function PendingSteeringBubble({ content, loadImage, renderFactorySlot, t
   renderFactorySlot: PropsRenderFactories['renderFactorySlot']
   t: ChatViewSlotProps['t']
 } & Pick<ChatNodeOwnerProps, 'loadImage'>): ReactNode {
+  const renderActions = useCallback((text: string) => (
+    <MessageIconActions
+      text={text}
+      clock="start"
+      className={css.actions}
+      t={t}
+    />
+  ), [t])
   return (
     <UserStyleBubble
       node={UNDECORATED_ROW}
@@ -348,14 +356,7 @@ export function PendingSteeringBubble({ content, loadImage, renderFactorySlot, t
       renderFactorySlot={renderFactorySlot}
       loadImage={loadImage}
       pending
-      actions={text => (
-        <MessageIconActions
-          text={text}
-          clock="start"
-          className={css.actions}
-          t={t}
-        />
-      )}
+      actions={renderActions}
     />
   )
 }
@@ -393,6 +394,15 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
       : { type: 'file', file: attachment.value }),
     [submission.attachments],
   )
+  const renderActions = useCallback((text: string) => (
+    <MessageIconActions
+      text={text}
+      time={submission.time}
+      clock="start"
+      className={css.actions}
+      t={t}
+    />
+  ), [submission.time, t])
   return (
     <UserStyleBubble
       node={UNDECORATED_ROW}
@@ -403,15 +413,7 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
       loadImage={loadImage}
       pending={submission.placement === 'steering'}
       echo
-      actions={text => (
-        <MessageIconActions
-          text={text}
-          time={submission.time}
-          clock="start"
-          className={css.actions}
-          t={t}
-        />
-      )}
+      actions={renderActions}
     />
   )
 }
@@ -424,10 +426,12 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
  * bubble without asking for it.
  */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderFactorySlot, loadImage, renderSlotChain, replaceTurn, t, useSession, useProjection, useAccess,
+  node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, replaceTurn, t, useSession, useProjection, useAccess,
 }: ChatNodeViewProps<'user' | 'steering'> & {
   /** Bound by the `user` keyed registration, the only entry that declares the seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
+  /** Bound by the `user` keyed registration, the only entry that declares the action list. */
+  renderSlot: PropsRenderSlots<'conversation.chat.user-actions'>['renderSlot']
 }) {
   const data = node.data
   const [draft, setDraft] = useState<string | null>(null)
@@ -437,12 +441,28 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
   const replaceAllowed = useAccess('session/replaceTurn')
   // Only the opening prompt of the latest replaceable Turn offers Edit, and only while the Session is idle.
   const editable = node.kind === 'user' && turn !== undefined && latestTurn === turn && !running && replaceAllowed
+  // A steering row shares the renderer without the action list; a synthetic projection names no durable message.
+  const userActions = node.kind === 'user' && data.messageId !== undefined
+    ? renderSlot('conversation.chat.user-actions', { messageId: data.messageId })
+    : null
+  const renderActions = useCallback((text: string) => (
+    <MessageIconActions
+      text={text}
+      time={data.time}
+      clock="start"
+      className={css.actions}
+      replace={editable ? { kind: 'edit', run: () => { setDraft(text) } } : undefined}
+      extraActions={userActions}
+      t={t}
+    />
+  ), [data.time, editable, t, userActions])
+  const cancelEdit = useCallback((): void => { setDraft(null) }, [])
+  const saveEdit = useCallback((): void => {
+    if (draft === null || draft.trim() === '' || turn === undefined) return
+    setDraft(null)
+    replaceTurn(turn, { kind: 'edit', text: draft })
+  }, [draft, replaceTurn, turn])
   if (draft !== null && editable) {
-    const save = (): void => {
-      if (draft.trim() === '') return
-      setDraft(null)
-      replaceTurn(turn, { kind: 'edit', text: draft })
-    }
     return (
       <div className={css.userRow}>
         <div className={css.userEditor}>
@@ -450,19 +470,19 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
             value={draft}
             label={t('message.editLabel')}
             onChange={setDraft}
-            onSave={save}
-            onCancel={() => { setDraft(null) }}
+            onSave={saveEdit}
+            onCancel={cancelEdit}
           />
           <div className={css.userEditorActions}>
             <Tooltip label={t('message.editCancel')} side="bottom">
               <button type="button" className={css.userEditorAction} aria-label={t('message.editCancel')}
-                onClick={() => { setDraft(null) }}>
+                onClick={cancelEdit}>
                 <IconCloseOutlineRegular />
               </button>
             </Tooltip>
             <Tooltip label={t('message.editSend')} side="bottom">
               <button type="button" className={css.userEditorAction} aria-label={t('message.editSend')}
-                disabled={draft.trim() === ''} onClick={save}>
+                disabled={draft.trim() === ''} onClick={saveEdit}>
                 <IconCheckOutlineRegular />
               </button>
             </Tooltip>
@@ -482,16 +502,7 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
       batchStart={node.kind === 'steering' && node.data.batchStart === true}
       {...data.referenceLabels === undefined ? {} : { referenceLabels: data.referenceLabels }}
       {...data.skillNames === undefined ? {} : { skillNames: data.skillNames }}
-      actions={text => (
-        <MessageIconActions
-          text={text}
-          time={data.time}
-          clock="start"
-          className={css.actions}
-          replace={editable ? { kind: 'edit', run: () => { setDraft(text) } } : undefined}
-          t={t}
-        />
-      )}
+      actions={renderActions}
     />
   )
 })
@@ -526,8 +537,13 @@ export const CompactionNodeView = memo(function CompactionNodeView({
   return <CompactionItem node={data} openCompaction={available ? openCompaction : undefined} t={t} />
 })
 
-/** Divider between a forked Session's inherited history and its own messages. */
-export const InheritedHistoryNodeView = memo(function InheritedHistoryNodeView({ t }: ChatNodeViewProps<'inherited-history'>) {
+/**
+ * Divider between a forked Session's inherited history and its own messages. A rewind child draws none: it
+ * takes its source's place, so the inherited history is this conversation's own.
+ */
+export const InheritedHistoryNodeView = memo(function InheritedHistoryNodeView({ sessionId, useSessions, t }: ChatNodeViewProps<'inherited-history'>) {
+  const origin = useSessions(s => s.byId[sessionId]?.origin)
+  if (origin === 'rewind') return null
   return (
     <div className={css.inheritedHistoryRow} role="separator" aria-label={t('message.inheritedHistory')}>
       <span className={css.inheritedHistoryLine} aria-hidden />
@@ -566,12 +582,13 @@ export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView({ t }: 
 /** Explicit unknown-surface keyed Chat renderer. */
 export const UnknownNodeView = memo(function UnknownNodeView({ node, t }: ChatNodeViewProps<'unknown'>) {
   const data = node.data
+  const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
   return (
     <div className={css.contextRow}>
       <JsonBlock
         label={t('message.unknownSurface', { type: data.type })}
         payload={data.data}
-        truncatedLabel={total => t('json.truncated', { total })}
+        truncatedLabel={truncatedLabel}
       />
     </div>
   )

@@ -56,10 +56,13 @@ function harness(script: Array<'ready' | 'fail' | 'incompatible' | 'missing'>, r
       }
       created.push(entry)
       return {
-        start: () => script[index] === 'ready' ? Promise.resolve(READY)
-          : Promise.reject(script[index] === 'incompatible'
-            ? new ComposerIncompatibleError('nexus composer sidecar speaks bridge protocol 2, expected 1')
-            : script[index] === 'missing' ? spawnFailure() : new Error(`start ${String(index)} failed`)),
+        start: () => {
+          const outcome = script[index]
+          if (outcome === 'ready') return Promise.resolve(READY)
+          if (outcome === 'incompatible') return Promise.reject(new ComposerIncompatibleError('nexus composer sidecar speaks bridge protocol 2, expected 1'))
+          if (outcome === 'missing') return Promise.reject(spawnFailure())
+          return Promise.reject(new Error(`start ${String(index)} failed`))
+        },
         invoke: vi.fn(() => Promise.resolve({ ok: index })),
         stop: entry.stop,
         restore: entry.restore,

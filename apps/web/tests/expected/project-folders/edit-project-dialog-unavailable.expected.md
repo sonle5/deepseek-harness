@@ -1,0 +1,17 @@
+- dialog "Edit project":
+  - heading "Edit project" [level=2]
+  - button "Close"
+  - textbox "Project name": Service
+  - text: Folders
+  - list "Folders":
+    - listitem:
+      - text: {{workspace}} {{parent}} Main folder
+      - button "Remove {{workspace}}"
+    - listitem:
+      - text: docs Unavailable
+      - button "Set as main folder" [disabled]
+      - button "Remove docs"
+  - button "Add folder"
+  - paragraph: Folder changes apply to every session in this project. Existing sessions use the new folders from their next turn.
+  - button "Cancel"
+  - button "Save"

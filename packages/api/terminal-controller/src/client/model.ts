@@ -8,7 +8,7 @@ import { RemoteError, remoteErrorOf, type RemoteResult, type RemoteStreamHandle,
 import type {} from '@deepseek-ai/dsh-api-terminal-controller/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  TerminalInput, TerminalEnvironment, TerminalFrame,
+  TerminalInput, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome,
   WebTerminalId, WebTerminalInfo,
 } from '../types.ts'
 
@@ -302,6 +302,16 @@ export class TerminalView {
   }
 
   /**
+   * Ask the Host to return input control of this Agent terminal to its Agent.
+   * @param confirmed - the person accepted that a program other than the shell may receive the Agent's input.
+   * @returns the Host's outcome; the changed control arrives through the terminal's state frames.
+   * @throws RemoteError when the request fails; the view and its attachment are unaffected.
+   */
+  async handBack(confirmed: boolean): Promise<TerminalHandBackOutcome> {
+    return valueOf(await this.remote.handBack(this.sessionId, this.id, confirmed))
+  }
+
+  /**
    * Explicitly terminate this view's process independently of its DOM lifetime.
    * @returns after Host process cleanup succeeds; failures remain retryable by the owner.
    */
@@ -405,7 +415,11 @@ export class TerminalView {
 
   private fail(error: unknown): void {
     const failure = remoteErrorOf(error)
-    const issue = failure?.code === 'terminal/view' ? failure.details.issue : failure?.code === 'terminal/limit-reached' ? 'terminalLimit' : failure?.code === 'terminal/missing-directory' ? 'missingDirectory' : failure?.code === 'terminal/unavailable' ? 'missingTerminal' : undefined
+    let issue: TerminalViewIssue | undefined
+    if (failure?.code === 'terminal/view') issue = failure.details.issue
+    else if (failure?.code === 'terminal/limit-reached') issue = 'terminalLimit'
+    else if (failure?.code === 'terminal/missing-directory') issue = 'missingDirectory'
+    else if (failure?.code === 'terminal/unavailable') issue = 'missingTerminal'
     if (!this.stopped() && issue === 'missingTerminal') this.inventory.remove(this.id)
     this.patch({ phase: isRemoteStreamCarrierFailure(error) ? 'disconnected' : 'failed', writable: false, issue, error: error instanceof Error ? error.message : String(error) })
   }

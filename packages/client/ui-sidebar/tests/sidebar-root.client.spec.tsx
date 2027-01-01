@@ -592,6 +592,11 @@ it('keeps the macOS sidebar toggle in its top strip', () => {
   expect(screen.getByTestId('custom-brand-mark')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'New thread' }))
   expect(shell.trackEntryClick).toHaveBeenCalledExactlyOnceWith({ menu_name: 'new_session', position: 'sidebar' })
+  // The desktop shell folds macOS chrome into one drag row that keeps the toggle at every width.
+  expect(document.querySelector('[data-window-drag]')?.className).toContain('darwinLogoRow')
+  cleanup()
+  mountShell({ collapsed: true, width: 0 })
+  expect(document.querySelector('[class*="darwinLogoRow"]')?.hasAttribute('data-window-drag')).toBe(true)
 })
 
 it('wires the shell.leading controls to the shared sidebar actions', () => {

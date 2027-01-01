@@ -224,9 +224,9 @@ try {
     assert.ok(!('code' in edited))
     assert.equal(readTask(unrelated.id).record.title, 'Edited after failed creation')
 
-    // The Loader persists the disposal as `disabled: true` asynchronously; re-enabling through the tree journals the
-    // change, so a later apply of that pending write cannot dispose the replacement provider.
-    await controller.parent.tree.update(controller.options.id, { disabled: false })
+    // The Loader records the self-disposal as `disabled: true` in cordis.yml. Re-enabling through the config tree
+    // journals the reversal, so the asynchronous write of that record cannot disable the replacement again.
+    await ctx.loader.update(controller.id, { disabled: false })
     const replacementFiber = controller.fiber
     assert.ok(replacementFiber)
     assert.notEqual(replacementFiber, originalFiber)

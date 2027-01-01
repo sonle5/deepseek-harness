@@ -1,21 +1,22 @@
-/** Desktop-only analytics RPC and live compaction collection. */
+/** Product analytics RPC and Session compaction collection. */
 import { type Context, type Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-host-product-telemetry-otel'
+import { collectEnvironment, type EnvironmentAttributes } from '@deepseek-ai/dsh-host-environment'
 import type {} from '@deepseek-ai/dsh-deepseek-account'
 import type {} from '@deepseek-ai/dsh-settings'
+import type {} from '@deepseek-ai/dsh-app-boot'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-compaction/types'
 import type { ProductEvent } from './events.ts'
-import { collectEnvironment, type EnvironmentAttributes } from './environment.ts'
 
 /** Usage-data consent and environment query bounds. */
 export interface Config {
   /** Live user consent from Settings → General → Share usage data; off until the user turns it on. */
   enabled: Volatile<boolean>
-  /** Running Desktop release, absent when unavailable. */
+  /** Running application release, absent when unavailable. */
   appVersion?: string
   /** Maximum execution time per static environment query, in milliseconds. */
   environmentQueryTimeoutMillis: number
@@ -64,7 +65,7 @@ export default class ProductAnalytics extends TypertRemoteService {
 
   /**
    * Read the collection policy.
-   * @returns whether this Host currently accepts Desktop analytics.
+   * @returns whether this Host currently accepts analytics for its profile.
    */
   @Remote
   enabled(): boolean { return this.active && this.config.enabled.get() }
@@ -93,7 +94,7 @@ export default class ProductAnalytics extends TypertRemoteService {
   }
 
   /**
-   * Submit selected Desktop fields with cached static environment and fresh identity.
+   * Add the Host environment and available account identity to accepted events.
    * The first intake waits for bounded environment queries; concurrent intakes share them.
    * Missing identity is omitted; failed environment fields carry fixed reasons.
    * @param event - typed product event without message contents or credentials.
@@ -121,6 +122,7 @@ export default class ProductAnalytics extends TypertRemoteService {
         attributes: {
           ...event.attributes,
           ...metadata,
+          client_type: this.ctx.get('profileContext')?.name === 'web' ? 'web' : 'desktop',
           ...missing === '' ? {} : { missing_fields: missing },
           ...identity?.deviceId === undefined ? {} : { device_id: identity.deviceId },
           ...identity?.userId === undefined ? {} : { user_id: identity.userId },

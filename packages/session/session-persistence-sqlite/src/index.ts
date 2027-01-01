@@ -47,10 +47,4 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     yield service.dispose
   }, 'session-persistence-sqlite resources')
   await service.await()
-  // The legacy reader's delete tombstones are reclaimed before any listing.
-  try {
-    await (ctx.sessionPersistence as SqliteSessionPersistence).sweepDeleted()
-  } catch (error: unknown) {
-    ctx.logger.warn(`session-persistence-sqlite: leftover legacy delete tombstones were not removed: ${String(error)}`)
-  }
 }

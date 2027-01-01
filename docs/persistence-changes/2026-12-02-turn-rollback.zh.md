@@ -40,7 +40,7 @@ changes:
 <a id="verification"></a>
 ## 验证
 
-pnpm exec vitest run packages/core/session/tests/turn-rollback.spec.ts：重放校验、surface 折叠、ignorable 标记，以及非相邻或空 shadowed 范围的拒绝。packages/api/session-controller/tests/replace-turn.host.spec.ts：编辑与重试的事件对及投影重放。packages/llm/token-meter/tests 与 packages/session/session-turn-outline/tests/projection.spec.ts：读取该事件的各个折叠。packages/sdk/server/tests/resume.spec.ts：带有该事件的持久化日志可以恢复，且只有替换后的 Turn 进入模型。
+pnpm exec vitest run packages/core/session-store/tests/turn-rollback.spec.ts：重放校验、surface 折叠、ignorable 标记，以及非相邻或空 shadowed 范围的拒绝。packages/api/session-controller/tests/replace-turn.host.spec.ts：编辑与重试的事件对及投影重放。packages/llm/token-meter/tests 与 packages/session/session-turn-outline/tests/projection.spec.ts：读取该事件的各个折叠。packages/sdk/server/tests/resume.spec.ts：带有该事件的持久化日志可以恢复，且只有替换后的 Turn 进入模型。
 
 <a id="dev-note"></a>
 ## 开发备注

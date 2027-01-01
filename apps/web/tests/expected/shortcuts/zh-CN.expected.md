@@ -66,6 +66,7 @@
       - listitem:
         - button "修改关闭当前页面／窗口快捷键"
         - text: 关闭当前页面／窗口 ⌥ ⌘ W
+      - listitem: 在文件中查找 ⌘ F
       - listitem:
         - button "修改意见反馈快捷键"
         - text: 意见反馈 暂无快捷键

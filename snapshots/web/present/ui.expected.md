@@ -14,7 +14,7 @@
 - button "Completed in {{duration}} · 1 failed tool call" [expanded]
 - button "Analysis completed" [expanded]
 - button "Think The user wants one run_code program that:"
-- button "Present files then deliberately throw AFTER_PRESENT Failed" [expanded]
+- button "Tool call ×3 Present files then deliberately throw AFTER_PRESENT Failed" [expanded]
 - text: Failed
 - 'button "Source code Error: code run failed (exception): AFTER_PRESENT"'
 - button "Present files Delivery failed missing.txt"

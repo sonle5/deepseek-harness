@@ -4,7 +4,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { MenuRegistry } from '@deepseek-ai/dsh-client-ui-context-menu/src/client/registry.ts'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
+import type { EnvironmentId, WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { registerSessionMenus } from '../src/client/session-actions/context-menus.tsx'
 import { EMPTY_SELECTION, type SessionSelection } from '../src/client/selection.ts'
@@ -174,7 +174,7 @@ it('offers Copy link after Copy Session ID only when Desktop supplies thread lin
 
 function workspace(id: string, title: string, sessionIds: readonly string[]): WorkspaceView {
   return {
-    workspaceId: brandString<WorkspaceId>(id), path: `/${title}`, title,
+    workspaceId: brandString<WorkspaceId>(id), defaultEnvironmentId: brandString<EnvironmentId>(`env-${id}`), path: `/${title}`, title,
     sessionIds: sessionIds.map(sessionId => brandString<SessionId>(sessionId)), createdAt: '', updatedAt: '',
   }
 }

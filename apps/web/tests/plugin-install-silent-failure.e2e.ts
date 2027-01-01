@@ -45,6 +45,8 @@ it('reports a failed install whose pnpm printed nothing with its command line, o
       expect(await readFile(join(profile, 'package.json'), 'utf8')).not.toContain('silent-package')
       const snapshot = (await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd))
         .split(process.execPath).join('{{node}}')
+        // Shell-escaping may quote a Node path that contains an @ (for example Homebrew's node@24).
+        .replaceAll("'{{node}}'", '{{node}}')
         .split(scaffold.harnessHome).join('{{harnessHome}}')
         .replace(/operation-[A-Za-z0-9]+/g, 'operation-{{suffix}}')
       await compareOrRefreshGolden(

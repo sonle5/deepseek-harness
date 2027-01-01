@@ -21,7 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { ComposerApp, ComposerBounds, ComposerChoice, ComposerGlobal, ComposerSwitcherState } from './composer-bridge.ts'
+import type { ComposerApp, ComposerBounds, ComposerChoice, ComposerGlobal, ComposerProduct, ComposerSwitcherState } from './composer-bridge.ts'
 import { readComposerBridge } from './composer-bridge.ts'
 import { ComposerNavigation } from './ComposerNavigation.tsx'
 import { ComposerView } from './ComposerView.tsx'
@@ -84,9 +84,9 @@ export async function apply(ctx: ClientContext): Promise<void> {
 
   const select = (choice: ComposerChoice): void => {
     // A repeat selection is a no-op: main resends the accelerator that produced it.
-    const next = choice === 'toggle'
-      ? store.getSnapshot().product === 'composer' ? 'superharness' : 'composer'
-      : choice
+    let next: ComposerProduct
+    if (choice === 'toggle') next = store.getSnapshot().product === 'composer' ? 'superharness' : 'composer'
+    else next = choice
     const current = store.getSnapshot()
     if (next === current.product) return
     // Remember the choice before publishing it, so a launch that crashes while
@@ -131,7 +131,9 @@ export async function apply(ctx: ClientContext): Promise<void> {
   const retryComposer = (): Promise<void> => bridge.retry()
   // Older Desktop builds predate the report action; the surface simply omits it.
   const revealReport = (): Promise<void> => bridge.revealReport?.()
-    ?? Promise.reject(new Error('this Superharness build cannot show the Composer log'))
+    ?? Promise.reject(/* plain-error: older Desktop builds omit the bridge method; the surface reads no code */ new Error(
+      'this Superharness build cannot show the Composer log',
+    ))
   const navigateComposer = (view: string, app?: ComposerApp): Promise<void> => bridge.navigate(
     app === undefined ? { view } : { view, app },
   )

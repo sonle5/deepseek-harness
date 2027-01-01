@@ -7,6 +7,7 @@
  * document. The plugin also registers the Appearance, font, and Reduce motion rows
  * into the settings General section — the theme feature owns its own settings
  * surface. Desktop shortcuts adjust text, code, and terminal font sizes together.
+ * @see [Appearance and font size](../../README.md#appearance-and-font-size)
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { BoundActions, RootStandardSourceContribution, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'

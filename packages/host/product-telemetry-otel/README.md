@@ -25,7 +25,7 @@ Send selected product usage events to an OTLP/HTTP collector. Events carry a nam
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount the plugin in a Cordis composition with the application identity and a collector endpoint. The Desktop composition mounts it only when the build sets `DSH_PRODUCT_ANALYTICS_OTLP_URL`; [product analytics](../../client/product-analytics/README.md) submits events only after user consent. Ordinary Web does not mount it. The standalone example below reads `DSH_APP_VERSION`; Desktop supplies `DSH_CLIENT_VERSION` through its native launcher. Both must name the running release; the schema rejects an absent version.
+Mount the plugin in a Cordis composition with the application identity and a collector endpoint. Desktop and Web mount it under the [product analytics policy](../../client/product-analytics/README.md), and only when the build sets `DSH_PRODUCT_ANALYTICS_OTLP_URL`; the exporter has no built-in collector, and [product analytics](../../client/product-analytics/README.md) submits events only after user consent. Web supplies the running dsh version through the profile context. The standalone example below reads `DSH_APP_VERSION`; Desktop supplies `DSH_CLIENT_VERSION` through its native launcher. Both must name the running release; the schema rejects an absent version.
 
 ```yaml
 - name: '@deepseek-ai/dsh-otel'

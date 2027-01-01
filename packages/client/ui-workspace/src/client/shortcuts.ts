@@ -161,7 +161,8 @@ export function installWorkspaceShortcuts(
           .flatMap(row => row.dataset.rowKey?.slice('session:'.length) ?? []).map(key => key as SessionId)
           .filter(sessionId => !hidden.has(sessionId))
         const index = ids.indexOf(current()?.id as SessionId)
-        const target = ids.at(index < 0 ? (step < 0 ? -1 : 0) : (index + step) % ids.length)
+        const edgeIndex = step < 0 ? -1 : 0
+        const target = ids.at(index < 0 ? edgeIndex : (index + step) % ids.length)
         if (target === undefined) return { status: 'blocked', reason: t('shortcut.noSidebarSessions') }
         return { status: 'handled', run: () => { if (target !== current()?.id) navigation.openSession(target) } }
       })

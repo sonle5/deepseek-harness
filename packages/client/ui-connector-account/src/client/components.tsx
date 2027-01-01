@@ -4,14 +4,14 @@
  * this browser's state and calls the Host through the injected callbacks. A section whose stream is down shows the
  * outage in place of its last status, with the action that opens the stream again.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Button, IconRefreshOutlineRegular, IconWarningOutlineRegular, Modal, StateDot, Tag, Toast, type StateDotState, type TagTone,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import type { ConnectorAccountButton, ConnectorAccountCommand, ConnectorAccountEntry, ConnectorAccountPhase } from '../types.ts'
+import type { ConnectorAccountButton, ConnectorAccountCommand, ConnectorAccountConfirmation, ConnectorAccountEntry, ConnectorAccountPhase } from '../types.ts'
 import css from './ConnectorAccount.module.css'
 import type { ConnectorAccountKey } from './locales.ts'
 import { authorizationPage, openAuthorizationPage } from './state.ts'
@@ -47,7 +47,7 @@ function useAccountCommand(
   // A second click before the re-render still finds the first call pending.
   const pending = useRef(false)
   // `operation` resolves to whether the Host accepted the call.
-  const call = (operation: () => Promise<boolean>): void => {
+  const call = useCallback((operation: () => Promise<boolean>): void => {
     if (pending.current) return
     pending.current = true
     setBusy(true)
@@ -56,8 +56,8 @@ function useAccountCommand(
       .then((accepted) => { if (!accepted) face.failed() })
       .catch(() => { face.failed() })
       .finally(() => { pending.current = false; setBusy(false) })
-  }
-  const run = (entry: ConnectorAccountEntry, command: ConnectorAccountCommand): void => {
+  }, [face])
+  const run = useCallback((entry: ConnectorAccountEntry, command: ConnectorAccountCommand): void => {
     const { key } = entry
     switch (command.kind) {
       case 'start':
@@ -80,7 +80,7 @@ function useAccountCommand(
       /* v8 ignore next -- closed command union */
       default: assertNever(command)
     }
-  }
+  }, [call, face])
   return { busy, linked, run }
 }
 
@@ -95,15 +95,74 @@ function Confirm(props: {
   readonly onConfirm: () => void
 }): ReactNode {
   const { t, title, body, label, disabled, onClose, onConfirm } = props
+  const confirm = useCallback((): void => {
+    onClose()
+    onConfirm()
+  }, [onClose, onConfirm])
   return (
     <Modal open title={title} closeLabel={t('close')} onClose={onClose}
       footer={<>
         <Button variant="ghost" onClick={onClose}>{t('action.cancel')}</Button>
-        <Button variant="primary" data-modal-autofocus disabled={disabled} onClick={() => { onClose(); onConfirm() }}>{label}</Button>
+        <Button variant="primary" data-modal-autofocus disabled={disabled} onClick={confirm}>{label}</Button>
       </>}>
       <p>{body}</p>
     </Modal>
   )
+}
+
+/** Runner of one account's command against the Host. */
+type AccountRun = (entry: ConnectorAccountEntry, command: ConnectorAccountCommand) => void
+
+/** One account button, running its own command or asking its own confirmation. */
+function AccountButton({ item, label, disabled, entry, run, setConfirming }: {
+  readonly item: ConnectorAccountButton
+  readonly label: string
+  readonly disabled: boolean
+  readonly entry: ConnectorAccountEntry
+  readonly run: AccountRun
+  readonly setConfirming: (item: ConnectorAccountButton) => void
+}) {
+  const onClick = useCallback((): void => {
+    if (item.confirm === undefined) run(entry, item.command)
+    else setConfirming(item)
+  }, [entry, item, run, setConfirming])
+  return <Button variant={item.variant ?? 'outline'} size="sm" disabled={disabled} onClick={onClick}>{label}</Button>
+}
+
+/** The confirmation one account button asked for; the dialog closes before it confirms. */
+function AccountConfirm({ item, confirm, disabled, entry, run, resolveText, t, onDismiss }: {
+  readonly item: ConnectorAccountButton
+  readonly confirm: ConnectorAccountConfirmation
+  readonly disabled: boolean
+  readonly entry: ConnectorAccountEntry
+  readonly run: AccountRun
+  readonly resolveText: BundleFaceProps['resolveText']
+  readonly t: Translate<ConnectorAccountKey>
+  readonly onDismiss: () => void
+}) {
+  const confirmed = useCallback((): void => { run(entry, item.command) }, [entry, item, run])
+  return (
+    <Confirm t={t} title={resolveText(confirm.title)} body={resolveText(confirm.body)} label={resolveText(confirm.label)}
+      disabled={disabled} onClose={onDismiss} onConfirm={confirmed} />
+  )
+}
+
+/** Action opening the authorization page again while the Host stream is down. */
+function OutageOpenPageButton({ canOpenPage, entryKey, openPage, message, label }: {
+  readonly canOpenPage: boolean
+  readonly entryKey: string
+  readonly openPage: (key: string) => void
+  readonly message: string
+  readonly label: string
+}) {
+  const open = useCallback((): void => { openPage(entryKey) }, [entryKey, openPage])
+  return canOpenPage ? (
+    <p className={css.detail}>
+      {message}
+      {' '}
+      <Button variant="ghost" size="sm" onClick={open}>{label}</Button>
+    </p>
+  ) : null
 }
 
 /**
@@ -120,71 +179,69 @@ export function ConnectorAccountSectionEntry(props: BundleFaceProps): ReactNode 
   const { busy, linked, run } = useAccountCommand(props)
   const disabled = busy || !linked
   const [confirming, setConfirming] = useState<ConnectorAccountButton>()
+  const dismissConfirm = useCallback((): void => { setConfirming(undefined) }, [])
   if (entry === undefined) return null
   const { display } = entry
-  const button = (item: ConnectorAccountButton): ReactNode => {
-    const label = resolveText(item.label)
-    const onClick = item.confirm === undefined ? () => { run(entry, item.command) } : () => { setConfirming(item) }
-    return <Button key={label} variant={item.variant ?? 'outline'} size="sm" disabled={disabled} onClick={onClick}>{label}</Button>
-  }
   const details = display.failure?.details ?? []
   const confirm = confirming?.confirm
+  const linkedStatus = (
+    <div className={css.status}>
+      <StateDot state={TONE[display.phase]} />
+      <span className={css.label}>{resolveText(display.status)}</span>
+      <div className={css.actions}>{display.buttons.map(item => (
+        <AccountButton key={resolveText(item.label)} item={item} label={resolveText(item.label)} disabled={disabled}
+          entry={entry} run={run} setConfirming={setConfirming} />
+      ))}</div>
+    </div>
+  )
+  const outageStatus = (
+    <>
+      <div className={css.status} role="status">
+        <StateDot state="warning" />
+        <span className={css.label}>{t('outage.status')}</span>
+        <div className={css.actions}>
+          <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={13} />} onClick={reconnect}>
+            {t('outage.reconnect')}
+          </Button>
+        </div>
+      </div>
+      <p className={css.detail}>{t('outage.hint')}</p>
+      <OutageOpenPageButton canOpenPage={canOpenPage} entryKey={entry.key} openPage={openPage}
+        message={t('outage.operation')} label={t('outage.open')} />
+    </>
+  )
+  const linkedExtras = (
+    <>
+      {display.notes.map((note) => {
+        const text = resolveText(note.text)
+        return (
+          <div key={text} className={css.status}>
+            <span className={css.detail}>{text}</span>
+            {note.button === undefined ? null : <div className={css.actions}>
+              <AccountButton item={note.button} label={resolveText(note.button.label)} disabled={disabled}
+                entry={entry} run={run} setConfirming={setConfirming} />
+            </div>}
+          </div>
+        )
+      })}
+      {display.failure === undefined ? null : (
+        <p className={css.failure} role="alert">
+          {resolveText(display.failure.text)}
+          {details.length === 0 ? null : <> {t('failure.details', { details: details.join(' · ') })}</>}
+        </p>
+      )}
+    </>
+  )
   return (
     <div className={css.section} data-connector-account={linked ? display.phase : 'outage'} data-connector-account-key={entry.key}>
       <h4 className={css.title}>{resolveText(entry.copy.title)}</h4>
-      {linked
-        ? (
-          <div className={css.status}>
-            <StateDot state={TONE[display.phase]} />
-            <span className={css.label}>{resolveText(display.status)}</span>
-            <div className={css.actions}>{display.buttons.map(button)}</div>
-          </div>
-        )
-        : (
-          <>
-            <div className={css.status} role="status">
-              <StateDot state="warning" />
-              <span className={css.label}>{t('outage.status')}</span>
-              <div className={css.actions}>
-                <Button variant="outline" size="sm" icon={<IconRefreshOutlineRegular size={13} />} onClick={reconnect}>
-                  {t('outage.reconnect')}
-                </Button>
-              </div>
-            </div>
-            <p className={css.detail}>{t('outage.hint')}</p>
-            {canOpenPage ? (
-              <p className={css.detail}>
-                {t('outage.operation')}
-                {' '}
-                <Button variant="ghost" size="sm" onClick={() => { openPage(entry.key) }}>{t('outage.open')}</Button>
-              </p>
-            ) : null}
-          </>
-        )}
+      {linked ? linkedStatus : outageStatus}
       {!linked || display.detail === undefined ? null : <p className={css.detail}>{resolveText(display.detail)}</p>}
-      {!linked ? null : (
-        <>
-          {display.notes.map((note) => {
-            const text = resolveText(note.text)
-            return (
-              <div key={text} className={css.status}>
-                <span className={css.detail}>{text}</span>
-                {note.button === undefined ? null : <div className={css.actions}>{button(note.button)}</div>}
-              </div>
-            )
-          })}
-          {display.failure === undefined ? null : (
-            <p className={css.failure} role="alert">
-              {resolveText(display.failure.text)}
-              {details.length === 0 ? null : <> {t('failure.details', { details: details.join(' · ') })}</>}
-            </p>
-          )}
-        </>
-      )}
+      {linked ? linkedExtras : null}
       <p className={css.hint}>{resolveText(entry.copy.hint)}</p>
       {confirming === undefined || confirm === undefined ? null : (
-        <Confirm t={t} title={resolveText(confirm.title)} body={resolveText(confirm.body)} label={resolveText(confirm.label)}
-          disabled={disabled} onClose={() => { setConfirming(undefined) }} onConfirm={() => { run(entry, confirming.command) }} />
+        <AccountConfirm item={confirming} confirm={confirm} disabled={disabled} entry={entry} run={run}
+          resolveText={resolveText} t={t} onDismiss={dismissConfirm} />
       )}
     </div>
   )
@@ -248,18 +305,17 @@ export function ConnectorAccountActivationEntry(
   useEffect(() => {
     if (phase === 'connected' || phase === 'unavailable') onDismiss()
   }, [phase, onDismiss])
+  const connectAccount = useCallback((): void => {
+    onOpenDetails()
+    if (entry !== undefined && entry.display.connect !== undefined) run(entry, entry.display.connect)
+  }, [entry, onOpenDetails, run])
   if (entry === undefined) return null
   const { activation } = entry.copy
-  const { connect } = entry.display
-  const onConnect = (): void => {
-    onOpenDetails()
-    if (connect !== undefined) run(entry, connect)
-  }
   return (
     <Modal open={phase === 'disconnected'} title={resolveText(activation.title)} closeLabel={t('close')} onClose={onDismiss}
       footer={<>
         <Button variant="ghost" onClick={onDismiss}>{t('activation.later')}</Button>
-        <Button variant="primary" data-modal-autofocus disabled={!linked} onClick={onConnect}>{resolveText(activation.connect)}</Button>
+        <Button variant="primary" data-modal-autofocus disabled={!linked} onClick={connectAccount}>{resolveText(activation.connect)}</Button>
       </>}>
       <p>{resolveText(activation.body)}</p>
     </Modal>

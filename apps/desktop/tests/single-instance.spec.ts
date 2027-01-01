@@ -17,16 +17,32 @@ describe('desktop single-instance ownership', () => {
   })
 
   it('routes a later launch and its command line to the primary process', () => {
-    let secondInstance: ((event: unknown, argv: string[]) => void) | undefined
+    let secondInstance: Parameters<DesktopSingleInstanceApplication['on']>[1] | undefined
     const focus = vi.fn()
     const application = {
-      requestSingleInstanceLock: () => true,
+      requestSingleInstanceLock: vi.fn(() => true),
       quit: vi.fn(),
-      on: vi.fn((_event: 'second-instance', listener: (event: unknown, argv: string[]) => void) => { secondInstance = listener }),
+      on: vi.fn((_event: 'second-instance', listener: Parameters<DesktopSingleInstanceApplication['on']>[1]) => { secondInstance = listener }),
     } satisfies DesktopSingleInstanceApplication
 
     expect(claimDesktopSingleInstance(application, focus)).toBe(true)
-    secondInstance?.({}, ['/app', 'dsh://thread/session-1'])
-    expect(focus).toHaveBeenCalledExactlyOnceWith(['/app', 'dsh://thread/session-1'])
+    secondInstance?.({}, ['/app', 'dsh://thread/session-1'], '/', undefined)
+    expect(focus).toHaveBeenCalledExactlyOnceWith(['/app', 'dsh://thread/session-1'], undefined)
+  })
+
+  it('forwards the AppImage launch identity to the primary process', () => {
+    let secondInstance: Parameters<DesktopSingleInstanceApplication['on']>[1] | undefined
+    const focus = vi.fn()
+    const application = {
+      requestSingleInstanceLock: vi.fn(() => true),
+      quit: vi.fn(),
+      on: vi.fn((_event: 'second-instance', listener: Parameters<DesktopSingleInstanceApplication['on']>[1]) => { secondInstance = listener }),
+    } satisfies DesktopSingleInstanceApplication
+
+    const launch = { appImagePath: '/old', appVersion: '1.0' }
+    expect(claimDesktopSingleInstance(application, focus, launch)).toBe(true)
+    expect(application.requestSingleInstanceLock).toHaveBeenCalledWith(launch)
+    secondInstance?.({}, [], '/', { ...launch, appImagePath: '/new' })
+    expect(focus).toHaveBeenCalledExactlyOnceWith([], { ...launch, appImagePath: '/new' })
   })
 })

@@ -23,7 +23,7 @@ async function fixture() {
     reportArchive: () => {} })
   const jsonl: JsonlBackend = {
     hasStoredJsonl: async () => true, list: async () => [],
-    deleteJsonl: async () => false, sweepDeleted: async () => {},
+    reserveDeletion: async () => { throw new Error('unexpected reserveDeletion') },
     stat: async () => ({ header, revision: SessionPersistenceRevision('legacy'), eventCount: 0 }),
     prepare: async () => ({ header, inheritedEventCount: SessionLogOffset(0), events: [],
       commit: async publish => publish({ header, inheritedEventCount: SessionLogOffset(0), events: [] }) }),

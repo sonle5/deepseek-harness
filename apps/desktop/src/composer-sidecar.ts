@@ -10,7 +10,7 @@ import { z } from 'zod'
 export const COMPOSER_BRIDGE_PROTOCOL = 1
 
 /** The sidecar speaks another bridge protocol: retrying cannot help until Superharness or Composer updates. */
-export class ComposerIncompatibleError extends Error {
+export class ComposerIncompatibleError extends /* plain-error: Restart policy and switcher classify it by instanceof. */ Error {
   override readonly name = 'ComposerIncompatibleError'
 }
 
@@ -18,7 +18,7 @@ export class ComposerIncompatibleError extends Error {
  * The OS could not start the sidecar program: a missing binary, or a program it
  * may not execute. Spawning it again fails the same way.
  */
-export class ComposerSpawnError extends Error {
+export class ComposerSpawnError extends /* plain-error: The surface withholds Retry for it by instanceof, not by a code. */ Error {
   override readonly name = 'ComposerSpawnError'
 }
 
@@ -226,7 +226,7 @@ export class ComposerSidecar {
       const child = (this.options.spawn ?? defaultSpawn)(this.options.binary, this.#restoring ? ['--sidecar', '--restore-and-exit'] : ['--sidecar'], env)
       this.#child = child
       let authenticated = false
-      const timer = setTimeout(() => { fail(new Error('nexus composer sidecar did not become ready')) }, this.options.startupTimeoutMs ?? 60_000)
+      const timer = setTimeout(() => { fail(/* plain-error: A handshake timeout rejects the start promise that the supervisor reports by message. */ new Error('nexus composer sidecar did not become ready')) }, this.options.startupTimeoutMs ?? 60_000)
       const fail = (error: Error): void => {
         clearTimeout(timer)
         const settledBefore = this.#ready !== undefined
@@ -246,26 +246,26 @@ export class ComposerSidecar {
       this.#exited = new Promise<void>((exited) => {
         child.once('close', (code) => {
           const suffix = this.#stderr.trim() === '' ? '' : `: ${this.#stderr.trim().slice(-2_000)}`
-          fail(new Error(`nexus composer sidecar exited with ${String(code)}${suffix}`))
+          fail(/* plain-error: An unexpected exit rejects the start promise; the supervisor reports its message and stderr tail. */ new Error(`nexus composer sidecar exited with ${String(code)}${suffix}`))
           exited()
         })
       })
       const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })
       lines.on('line', (line) => {
         const frame = parseComposerFrame(line)
-        if (frame === undefined) { fail(new Error('nexus composer sidecar wrote an invalid control frame')); return }
+        if (frame === undefined) { fail(/* plain-error: Unexpected stdout is a protocol violation that rejects the start promise by message. */ new Error('nexus composer sidecar wrote an invalid control frame')); return }
         if (frame.type === 'starting') {
-          if (authenticated) { fail(new Error('nexus composer sidecar restarted its handshake')); return }
+          if (authenticated) { fail(/* plain-error: A second handshake is a protocol violation that rejects the start promise by message. */ new Error('nexus composer sidecar restarted its handshake')); return }
           authenticated = true
           child.stdin.write(`${JSON.stringify({ type: 'auth', secret: this.#secret })}\n`)
         } else if (frame.type === 'ready') {
-          if (!authenticated || this.#ready !== undefined) { fail(new Error('nexus composer sidecar sent an unexpected ready frame')); return }
+          if (!authenticated || this.#ready !== undefined) { fail(/* plain-error: A ready frame before authentication or after ready is a protocol violation. */ new Error('nexus composer sidecar sent an unexpected ready frame')); return }
           if (frame.bridgeProtocol !== COMPOSER_BRIDGE_PROTOCOL) {
             fail(new ComposerIncompatibleError(`nexus composer sidecar speaks bridge protocol ${String(frame.bridgeProtocol)}, expected ${String(COMPOSER_BRIDGE_PROTOCOL)}`))
             return
           }
           if (!isOwnedComposerUrl(frame.url.endsWith('/') ? frame.url : `${frame.url}/`)) {
-            fail(new Error('nexus composer sidecar announced a non-loopback bridge'))
+            fail(/* plain-error: The bridge secret may only reach a loopback origin, so a non-loopback URL is rejected by message. */ new Error('nexus composer sidecar announced a non-loopback bridge'))
             return
           }
           clearTimeout(timer)
@@ -276,7 +276,7 @@ export class ComposerSidecar {
           }
           resolve(this.#ready)
         } else if (frame.type === 'ownership') {
-          if (this.#ready === undefined) { fail(new Error('nexus composer sidecar changed ownership before ready')); return }
+          if (this.#ready === undefined) { fail(/* plain-error: An ownership frame before ready is a protocol violation that rejects the start promise. */ new Error('nexus composer sidecar changed ownership before ready')); return }
           this.#ready = {
             ...this.#ready, ownership: frame.ownership,
             // A frame without the object replaces the previous one so a stale owner never lingers.
@@ -284,14 +284,14 @@ export class ComposerSidecar {
           }
           this.options.onOwnership?.(frame.ownership, frame.reason, frame.externalOwner)
         } else if (frame.type === 'restored' || frame.type === 'restore-failed') {
-          if (!this.#restoring || !authenticated) { fail(new Error('nexus composer sidecar sent an unexpected restore result')); return }
+          if (!this.#restoring || !authenticated) { fail(/* plain-error: A restore result without an authenticated restore run is a protocol violation. */ new Error('nexus composer sidecar sent an unexpected restore result')); return }
           clearTimeout(timer)
-          if (frame.type === 'restore-failed') { fail(new Error(`nexus composer could not restore client routing: ${frame.error}`)); return }
+          if (frame.type === 'restore-failed') { fail(/* plain-error: The restore failure lands in the surface's restoreError and crash report; no code is routed on. */ new Error(`nexus composer could not restore client routing: ${frame.error}`)); return }
           this.#stopping = true
           this.#restored?.({ ownership: frame.ownership, codexRestartRequired: frame.codexRestartRequired })
         } else if ('id' in frame && frame.id !== undefined) {
           const pending = this.#pending.get(frame.id)
-          if (pending === undefined) { fail(new Error('nexus composer sidecar answered an unknown request')); return }
+          if (pending === undefined) { fail(/* plain-error: A response whose id matches no in-flight request is a protocol violation. */ new Error('nexus composer sidecar answered an unknown request')); return }
           this.#pending.delete(frame.id)
           pending.resolve(frame)
         }
@@ -306,11 +306,11 @@ export class ComposerSidecar {
    * @returns what the sidecar released once it exited.
    */
   async restore(): Promise<ComposerRestored> {
-    if (this.#readyPromise !== undefined) throw new Error('nexus composer sidecar already started')
+    if (this.#readyPromise !== undefined) throw /* plain-error: Restore requires a fresh instance; calling it twice is sidecar-supervisor misuse. */ new Error('nexus composer sidecar already started')
     this.#restoring = true
     const restored = new Promise<ComposerRestored>((resolve) => { this.#restored = resolve })
     // A restore never reaches ready; the start promise settles only with a failure, including the exit after success.
-    const failed = this.start().then(() => { throw new Error('nexus composer sidecar served instead of restoring') })
+    const failed = this.start().then(() => { throw /* plain-error: A restore run that reaches ready is a sidecar defect; the promise rejects with this message. */ new Error('nexus composer sidecar served instead of restoring') })
     failed.catch(() => { /* Observed through the race below. */ })
     const outcome = await Promise.race([restored, failed])
     await this.#exited
@@ -353,7 +353,7 @@ export class ComposerSidecar {
    */
   async inspectQuit(): Promise<string[]> {
     const frame = await this.#request({ type: 'inspect-quit' })
-    if (frame.type !== 'quit-inspection') throw new Error(`nexus composer sidecar answered inspect-quit with ${frame.type}`)
+    if (frame.type !== 'quit-inspection') throw /* plain-error: A mismatched inspect-quit answer is a sidecar protocol violation reported by message. */ new Error(`nexus composer sidecar answered inspect-quit with ${frame.type}`)
     return frame.routedClients
   }
 
@@ -376,13 +376,13 @@ export class ComposerSidecar {
   #request(frame: Record<string, unknown>): Promise<ComposerFrame> {
     const child = this.#child
     if (this.#ready === undefined || child === undefined || this.#failed || this.#stopping || !child.stdin.writable) {
-      return Promise.reject(new Error('nexus composer sidecar is not running'))
+      return Promise.reject(/* plain-error: Quit and release callers report a stopped sidecar by message; no code is routed on. */ new Error('nexus composer sidecar is not running'))
     }
     const id = this.#nextRequest++
     return new Promise<ComposerFrame>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id)
-        reject(new Error(`nexus composer sidecar did not answer ${String(frame.type)}`))
+        reject(/* plain-error: A request timeout rejects the caller's request promise; callers report its message. */ new Error(`nexus composer sidecar did not answer ${String(frame.type)}`))
       }, REQUEST_TIMEOUT_MS)
       this.#pending.set(id, {
         resolve: (answer) => { clearTimeout(timer); resolve(answer) },
@@ -406,7 +406,7 @@ export class ComposerSidecar {
         child.kill('SIGTERM')
         if (!await exitsWithin(this.#exited, 5_000)) {
           child.kill('SIGKILL')
-          if (!await exitsWithin(this.#exited, 5_000)) throw new Error('nexus composer sidecar did not exit after SIGKILL')
+          if (!await exitsWithin(this.#exited, 5_000)) throw /* plain-error: A sidecar that ignores SIGKILL cannot be waited on; stop() rejects so the caller reports the stuck process. */ new Error('nexus composer sidecar did not exit after SIGKILL')
         }
       }
     }
@@ -421,7 +421,7 @@ function releaseOutcome(frame: ComposerFrame): ComposerRelease {
     case 'release-cancelled': return { status: 'cancelled' }
     case 'release-failed': return { status: 'failed', error: frame.error }
     case 'error': return { status: 'failed', error: frame.code }
-    default: throw new Error(`nexus composer sidecar answered a release with ${frame.type}`)
+    default: throw /* plain-error: A release answer other than the handled release frames is a sidecar protocol violation. */ new Error(`nexus composer sidecar answered a release with ${frame.type}`)
   }
 }
 

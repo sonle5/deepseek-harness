@@ -36,7 +36,7 @@ export async function startRuntime(inputs: {
   readonly readAsset: () => Promise<Uint8Array>
 }): Promise<ShellRuntime> {
   const credential = await readCredential()
-  if (credential === null) throw new Error('This device has no gateway credential. Sign in on this device first.')
+  if (credential === null) throw /* plain-error: the launch screen prompts for sign-in with this message; the phone has no coded recovery path */ new Error('This device has no gateway credential. Sign in on this device first.')
   const base = deploymentBaseUrl({ gatewayUrl: inputs.gatewayUrl, deploymentId: inputs.deploymentId })
   const bundle = await loadBundle(inputs.readAsset, base)
   return { base, bundle, transport: transportSource(base), credential }

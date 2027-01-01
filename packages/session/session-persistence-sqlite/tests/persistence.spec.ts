@@ -1,14 +1,22 @@
 /** Shared persistence semantics and SQLite plugin activation. @module */
 import { describe, expect, it } from 'vitest'
 import { DatabaseSync } from 'node:sqlite'
-import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionAlreadyOwnedError } from '@deepseek-ai/dsh-session-persistence'
+import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { meta, oneTurnLog, runPersistenceContract } from '../../session-persistence/tests/contract.ts'
 import { persistenceFixture } from './fixtures/persistence.ts'
-import type { SqliteSessionPersistence } from '../src/persistence.ts'
 import { headSegment, routeOf, storedEvents } from './fixtures/store.ts'
+
+/** Permanently remove one stored Session through the reservation seam. */
+async function deleteSession(persistence: SessionPersistence, id: SessionId): Promise<void> {
+  const reservation = await persistence.reserveDeletion(id)
+  await reservation.delete()
+}
 
 runPersistenceContract('sqlite', async () => {
   const fixture = await persistenceFixture()
@@ -69,7 +77,8 @@ describe('SQLite persistence plugin', () => {
   it('drains live Session events before provider disposal', async () => {
     const fixture = await persistenceFixture()
     const { persistence, context } = await fixture.mount('sqlite')
-    const session = context.sessions.create(meta('shutdown-drain').id)
+    await context.plugin(MemorySessionDataService)
+    const session = await createLiveSession(context, { id: meta('shutdown-drain').id })
     await persistence.create(session.header)
     const events = [
       session.append('turn/start', { turn: 1 }),
@@ -106,12 +115,12 @@ describe('permanent delete', () => {
       parentSource: {
         sessionId: parent.id,
         endSeq: SessionLogOffset(cut),
-        events: [...events.slice(0, cut), marker, ...events.slice(cut + 1)],
+        continuation: [marker, ...events.slice(cut + 1)],
       },
     })
     await child.close()
 
-    await persistence.delete(child.id)
+    await deleteSession(persistence, child.id)
 
     expect(await persistence.stat(child.id)).toBeUndefined()
     const reader = await persistence.open(parent.id, 'read')
@@ -135,11 +144,11 @@ describe('permanent delete', () => {
     const childEvents = [...events, marker, ...secondTurn(cut + 1)]
     const child = await persistence.create({ ...meta('fork-child', '/work'), isSeeded: true }, {
       inheritedEventCount: SessionLogOffset(cut),
-      parentSource: { sessionId: parent.id, endSeq: SessionLogOffset(cut), events: childEvents },
+      parentSource: { sessionId: parent.id, endSeq: SessionLogOffset(cut), continuation: [marker, ...secondTurn(cut + 1)] },
     })
     await child.close()
 
-    await persistence.delete(parent.id)
+    await deleteSession(persistence, parent.id)
 
     expect(await persistence.stat(parent.id)).toBeUndefined()
     const reader = await persistence.open(child.id, 'read')
@@ -150,16 +159,16 @@ describe('permanent delete', () => {
     }
   })
 
-  it('reclaims legacy JSONL tombstones at startup through its legacy reader', async () => {
+  it('reclaims legacy JSONL deletion residue when listing through its legacy reader', async () => {
     const fixture = await persistenceFixture()
     const { persistence } = await fixture.mount('sqlite')
-    // A tombstone beside a real project directory is what a crashed JSONL delete leaves.
+    // Residue beside a real project directory is what a crashed JSONL delete leaves.
     const project = join(fixture.root, '--work--')
     await mkdir(project, { recursive: true })
-    const tombstone = join(project, '.gone.deleting-0123456789ab')
-    await mkdir(tombstone)
+    const residue = join(project, 'gone~deleting-0123456789ab')
+    await mkdir(residue)
 
-    await (persistence as SqliteSessionPersistence).sweepDeleted()
+    await persistence.list()
 
     expect(await readdir(project)).toEqual([])
   })
@@ -174,11 +183,11 @@ describe('permanent delete', () => {
     await legacy.context.fiber.dispose()
     const { persistence } = await fixture.mount('sqlite')
 
-    await persistence.delete(m.id)
+    await deleteSession(persistence, m.id)
 
     expect(await persistence.stat(m.id)).toBeUndefined()
     // An unknown id stays a no-op later in the same run.
-    await expect(persistence.delete(m.id)).resolves.toBeUndefined()
+    await expect(deleteSession(persistence, m.id)).resolves.toBeUndefined()
   })
 
   it('reports an unknown Session whose database row was removed outside the provider', async () => {
@@ -197,8 +206,8 @@ describe('permanent delete', () => {
       db.close()
     }
 
-    await expect(persistence.delete(writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
-    await expect(persistence.delete(writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
+    await expect(deleteSession(persistence, writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
+    await expect(deleteSession(persistence, writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
   })
 
   it('removes defensively when the database or the row is absent', async () => {
@@ -211,8 +220,11 @@ describe('permanent delete', () => {
 
     const writer = await fresh.persistence.create(meta('row-less', '/work'))
     await writer.append(oneTurnLog())
-    await writer.close()
+    const openWriter = await fresh.persistence.create(meta('still-open', '/work'))
     const store = fixture.storeOf(fresh.persistence)
+    await expect(store.remove(openWriter.id)).rejects.toBeInstanceOf(SessionAlreadyOwnedError)
+    await openWriter.close()
+    await writer.close()
     const db = new DatabaseSync(join(fixture.root, '.segments', 'sessions.sqlite'))
     try {
       db.prepare('DELETE FROM sessions WHERE session_id = ?').run(writer.id)
@@ -241,7 +253,7 @@ describe('permanent delete', () => {
 
     // A fresh provider reads the record, then finds no row: the Session is gone.
     const fresh = await fixture.mount('sqlite')
-    await expect(fresh.persistence.delete(writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
+    await expect(deleteSession(fresh.persistence, writer.id)).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
   })
 
   it('drops cached handles for the Session it removes', async () => {
@@ -253,11 +265,27 @@ describe('permanent delete', () => {
     // A read handle open at delete time describes rows the delete removes.
     const reader = await persistence.open(writer.id, 'read')
 
-    await persistence.delete(writer.id)
+    await deleteSession(persistence, writer.id)
 
     expect(await persistence.stat(writer.id)).toBeUndefined()
     // The open handle is dropped with the rows, so it can no longer read them.
     await expect(reader.read()).rejects.toMatchObject({ name: 'SessionPersistenceNotFoundError' })
+  })
+
+  it('rejects reusing a direct store reservation after release or delete', async () => {
+    const fixture = await persistenceFixture()
+    const { persistence } = await fixture.mount('sqlite')
+    const header = meta('direct-reservation', '/work')
+    const writer = await persistence.create(header)
+    await writer.append(oneTurnLog())
+    await writer.close()
+    const store = fixture.storeOf(persistence)
+    const released = await store.reserveDeletion(header.id, header)
+    await released.release()
+    await expect(released.delete()).rejects.toThrow('the deletion reservation is already released')
+    const deleted = await store.reserveDeletion(header.id, header)
+    await deleted.delete()
+    await expect(deleted.delete()).rejects.toThrow('the deletion reservation is already released')
   })
 
   it('leaves the append-only guards in place after a delete', async () => {
@@ -266,7 +294,7 @@ describe('permanent delete', () => {
     const writer = await persistence.create(meta('guarded', '/work'))
     await writer.append(oneTurnLog())
     await writer.close()
-    await persistence.delete(writer.id)
+    await deleteSession(persistence, writer.id)
 
     // The fixture's own store mounts the database under the storage root.
     const db = new DatabaseSync(join(fixture.root, '.segments', 'sessions.sqlite'))

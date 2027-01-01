@@ -30,16 +30,16 @@ export interface ComposerResources {
  */
 export function developmentComposerResources(directory: string | undefined): ComposerResources | undefined {
   if (directory === undefined || directory === '') return undefined
-  if (!isAbsolute(directory)) throw new Error('dsh desktop: DSH_DESKTOP_COMPOSER_DIR must be an absolute path')
+  if (!isAbsolute(directory)) throw /* plain-error: Development configuration is validated at startup; a bad path fails loud instead of disabling Composer. */ new Error('dsh desktop: DSH_DESKTOP_COMPOSER_DIR must be an absolute path')
   const dist = join(directory, 'dist')
   const binaryName = process.platform === 'win32' ? 'nexus-composer.exe' : 'nexus-composer'
   const binary = [join(directory, 'src-tauri', 'target', 'debug', binaryName), join(directory, 'src-tauri', 'target', 'release', binaryName)]
     .find(candidate => existsSync(candidate) && statSync(candidate).isFile())
   if (!existsSync(join(dist, 'index.html'))) {
-    throw new Error(`dsh desktop: DSH_DESKTOP_COMPOSER_DIR has no built renderer at ${dist}; run pnpm build:renderer there`)
+    throw /* plain-error: A configured Composer checkout without a built renderer fails startup instead of silently disabling the surface. */ new Error(`dsh desktop: DSH_DESKTOP_COMPOSER_DIR has no built renderer at ${dist}; run pnpm build:renderer there`)
   }
   if (binary === undefined) {
-    throw new Error(`dsh desktop: DSH_DESKTOP_COMPOSER_DIR has no sidecar binary; run cargo build in ${join(directory, 'src-tauri')}`)
+    throw /* plain-error: A configured Composer checkout without a sidecar binary fails startup instead of silently disabling the surface. */ new Error(`dsh desktop: DSH_DESKTOP_COMPOSER_DIR has no sidecar binary; run cargo build in ${join(directory, 'src-tauri')}`)
   }
   return { dist, binary }
 }

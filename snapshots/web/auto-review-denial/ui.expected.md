@@ -16,13 +16,14 @@
 - text: Failed
 - button "Tool call Rejected by Auto review"
 - button "Ran code and ran commands" [expanded]
-- button "Catch an Auto-denied inner call 1 tool call" [expanded]
+- button "Run command Catch an Auto-denied inner call" [expanded]
 - button "Source code"
 - text: Failed
 - button "Bash Rejected by Auto review"
 - textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto review"': Auto review
+- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "1 turn 2 steps"
@@ -47,7 +48,7 @@
 - text: "OUT Tool was not executed. Reason: raw reason"
 - button "Inspect"
 - button "Ran code and ran commands" [expanded]
-- button "Catch an Auto-denied inner call 1 tool call" [expanded]
+- button "Run command Catch an Auto-denied inner call" [expanded]
 - button "Source code"
 - text: Failed
 - button "Bash Rejected by Auto review" [expanded]
@@ -56,6 +57,7 @@
 - textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto review"': Auto review
+- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "1 turn 2 steps"
@@ -121,6 +123,7 @@
 - textbox "Message or run a task"
 - button "Add files or run commands"
 - 'button "Access mode, current: Auto review"': Auto review
+- 'button "Agent preset: Standard mode"': Standard mode
 - button "Select model, current DeepSeek-V4-Flash": DeepSeek-V4-Flash
 - button "Send message" [disabled]
 - button "1 turn 2 steps"

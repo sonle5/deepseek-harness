@@ -9,12 +9,12 @@ export interface DesktopPolicyEnvironment {
 
 /**
  * Decide whether a package embeds, and therefore requires, the mandatory-update policy.
- * macOS packages embed it only when signed and the product ships updates; Windows packages always do.
+ * macOS and Linux packages embed it only when signed and the product ships updates; Windows packages always do.
  * @param platform Target platform.
  * @param unsigned Whether the package is a local unsigned build.
  * @returns Whether packaging must resolve the selected policy origin.
  */
-export function desktopPackageRequiresPolicy(platform: 'win32' | 'darwin', unsigned: boolean): boolean
+export function desktopPackageRequiresPolicy(platform: 'win32' | 'darwin' | 'linux', unsigned: boolean): boolean
 
 /**
  * Resolve policy settings before artifact preparation or signing.

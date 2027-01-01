@@ -48,15 +48,17 @@ it('rejects login origins in production', () => {
     .toThrow('must not configure allowedAuthOrigins')
 })
 
-it('requires policy on Windows always and on macOS only for signed builds of an updating product', () => {
+it('requires policy on Windows always and on macOS and Linux only for signed builds of an updating product', () => {
   expect(desktopPackageRequiresPolicy('win32', true)).toBe(true)
   expect(desktopPackageRequiresPolicy('win32', false)).toBe(true)
   expect(desktopPackageRequiresPolicy('darwin', true)).toBe(false)
   expect(desktopPackageRequiresPolicy('darwin', false)).toBe(PRODUCT_IDENTITY.updatesEnabled)
+  expect(desktopPackageRequiresPolicy('linux', true)).toBe(false)
+  expect(desktopPackageRequiresPolicy('linux', false)).toBe(PRODUCT_IDENTITY.updatesEnabled)
 })
 
 it.each([{ unsigned: true }, { prepareOnly: true }, {}])('requires policy only where the package embeds it in %j', (options) => {
-  for (const platform of ['win32', 'darwin'] as const) {
+  for (const platform of ['win32', 'darwin', 'linux'] as const) {
     if (!desktopPackageRequiresPolicy(platform, options.unsigned === true)) {
       // Signed macOS validation still fails later, on the missing Apple identity, never on the policy origin.
       expect(() => { validateDesktopPackageEnvironment({ DSH_DESKTOP_APP_ID: 'com.example.test' }, { platform, arch: 'x64' }, options) })

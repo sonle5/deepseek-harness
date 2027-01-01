@@ -90,9 +90,10 @@ function mount(options: {
     return result
   }
   const ensure = vi.fn(() => {
-    const result = results === null
-      ? options.ensureResult ?? { ok: true }
-      : results.length > 1 ? results.shift()! : results[0]!
+    let result: MessageFeedbackActionResult
+    if (results === null) result = options.ensureResult ?? { ok: true }
+    else if (results.length > 1) result = results.shift()!
+    else result = results[0]!
     publish({ status: 'loading', error: null })
     return Promise.resolve().then(() => settleView(result))
   })
@@ -565,7 +566,7 @@ describe('MessageFeedbackActions', () => {
     expect(errors).toEqual([])
   })
 
-  it('prefers the action failure over the load notice', async () => {
+  it('surfaces a rejected retraction even while the read failed', async () => {
     const ui = mount({
       current: item({ rating: 'positive' }),
       status: 'error',

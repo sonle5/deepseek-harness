@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/product-telemetry.md
 /product-telemetry:
-  en: a6139ef106b06eac
-  zh: 9dfa29fc33572274
+  en: b6adb4f6312d7c95
+  zh: e314acc8348f7fd5
 /product-telemetry/record-types:
   en: bf5eadedbc896f5a
   zh: 158fce1609a85d6d

@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { toolFileInject, type ToolFileInjected } from '../file-menu.ts'
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -69,6 +70,12 @@ export function FileMutationRow({
   const diffPanel = useDiffPanel(available => available)
   const kilobytes = contentKilobytes(block)
   const size = kilobytes === null ? null : t('tool.preparing.content', { kilobytes })
+  const fileTargetContextMenuProps = useCallback((target: string) => getTriggerProps(() => ({
+    kind: 'file', value: { sessionId, path: resolveFilePath(target) },
+  })), [getTriggerProps, resolveFilePath, sessionId])
+  const openDiff = useCallback((diffPath: string, diffs: DiffHunk[]): void => {
+    openDiffPanel(callId, diffPath, diffs)
+  }, [callId, openDiffPanel])
   return (
     <ToolRow
       fileContextMenuProps={getTriggerProps(path === undefined ? undefined : () => ({
@@ -85,13 +92,11 @@ export function FileMutationRow({
       output={model.output}
       errorSummary={model.errorSummary}
       diff={diff}
-      onOpenDiff={diffPanel ? (diffPath, diffs) => { openDiffPanel(callId, diffPath, diffs) } : undefined}
+      onOpenDiff={diffPanel ? openDiff : undefined}
       state={model.state}
       filePath={model.filePath}
       fileTargets={model.fileTargets}
-      fileTargetContextMenuProps={target => getTriggerProps(() => ({
-        kind: 'file', value: { sessionId, path: resolveFilePath(target) },
-      }))}
+      fileTargetContextMenuProps={fileTargetContextMenuProps}
       onOpenFile={openFile}
       inspect={inspect}
     />

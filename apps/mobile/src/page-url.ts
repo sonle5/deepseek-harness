@@ -23,14 +23,14 @@ export interface DeploymentInputs {
  */
 export function gatewayOrigin(gatewayUrl: string | undefined): string {
   const value = gatewayUrl?.trim() ?? ''
-  if (value === '') throw new Error('apps/mobile: EXPO_PUBLIC_GATEWAY_URL is required')
+  if (value === '') throw /* plain-error: EXPO_PUBLIC_GATEWAY_URL is a build input; the launch screen reports the missing value as its message */ new Error('apps/mobile: EXPO_PUBLIC_GATEWAY_URL is required')
   const url = new URL(value)
   const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
-    throw new Error(`apps/mobile: EXPO_PUBLIC_GATEWAY_URL must be an https origin, got ${url.origin}`)
+    throw /* plain-error: the launch screen renders the invalid gateway origin; no caller routes on a code */ new Error(`apps/mobile: EXPO_PUBLIC_GATEWAY_URL must be an https origin, got ${url.origin}`)
   }
   if (`${url.origin}/` !== `${value.replace(/\/+$/, '')}/`) {
-    throw new Error(`apps/mobile: EXPO_PUBLIC_GATEWAY_URL must be an origin without a path, got ${value}`)
+    throw /* plain-error: the launch screen renders the invalid gateway origin; no caller routes on a code */ new Error(`apps/mobile: EXPO_PUBLIC_GATEWAY_URL must be an origin without a path, got ${value}`)
   }
   return url.origin
 }
@@ -44,9 +44,9 @@ export function gatewayOrigin(gatewayUrl: string | undefined): string {
 export function deploymentBaseUrl(inputs: DeploymentInputs): string {
   const origin = gatewayOrigin(inputs.gatewayUrl)
   const deploymentId = inputs.deploymentId?.trim() ?? ''
-  if (deploymentId === '') throw new Error('apps/mobile: EXPO_PUBLIC_DEPLOYMENT_ID is required')
+  if (deploymentId === '') throw /* plain-error: EXPO_PUBLIC_DEPLOYMENT_ID is a build input; the launch screen reports the missing value as its message */ new Error('apps/mobile: EXPO_PUBLIC_DEPLOYMENT_ID is required')
   if (!/^[a-z0-9][a-z0-9-]*$/.test(deploymentId)) {
-    throw new Error(`apps/mobile: EXPO_PUBLIC_DEPLOYMENT_ID is not a deployment id: ${deploymentId}`)
+    throw /* plain-error: the launch screen renders the invalid deployment id; no caller routes on a code */ new Error(`apps/mobile: EXPO_PUBLIC_DEPLOYMENT_ID is not a deployment id: ${deploymentId}`)
   }
   return `${origin}/gateway/native/${deploymentId}/`
 }

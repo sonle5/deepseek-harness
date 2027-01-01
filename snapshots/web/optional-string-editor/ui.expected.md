@@ -4,7 +4,7 @@
 - status: Completed
 - button "Completed in {{duration}}" [expanded]
 - button "Ran code and called tools" [expanded]
-- button "Create a file with the optional editor 1 tool call" [expanded]
+- button "Edit file Create a file with the optional editor" [expanded]
 - button "Source code"
 - button "Tool call str_replace_editor · create"
 - paragraph: DONE
